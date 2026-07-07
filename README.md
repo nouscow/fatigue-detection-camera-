@@ -1,6 +1,6 @@
 # team-emergency-Food
 
-应急食品管理系统 —— 团队协作课程项目
+应急食品管理系统 —— emergency-Food 团队课程项目
 
 ## 项目简介
 
@@ -8,7 +8,7 @@
 
 ## 技术栈
 
-- **语言**：Java
+- **语言**：Java 17
 - **开发工具**：IntelliJ IDEA
 - **版本控制**：Git + Gitee
 
@@ -27,7 +27,7 @@ team-emergency-Food/
 
 ### 环境要求
 
-- JDK 1.8+
+- JDK 17
 - IntelliJ IDEA（推荐）
 
 ### 运行方式
