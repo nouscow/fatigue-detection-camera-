@@ -1,0 +1,121 @@
+/*
+ * 全局样式表 — 人物疲劳监测摄像头
+ *
+ * 【樊】这是你的 CSS 工作区。
+ * 所有 styleClass 对应 main.fxml 中的节点。
+ * 可以用 Scene Builder 预览效果。
+ *
+ * 配色建议（沈出方案后替换）：
+ *   背景：#1e1e2e（暗色主题）或 #f5f5f5（亮色）
+ *   正常：#4CAF50（绿色）
+ *   预警：#FFC107（黄色）
+ *   报警：#F44336（红色）
+ */
+
+/* ===== 根容器 ===== */
+.root-pane {
+    -fx-background-color: #2b2b3d;
+}
+
+/* ===== 顶部工具栏 ===== */
+.tool-bar {
+    -fx-background-color: #1e1e2e;
+    -fx-padding: 8 16 8 16;
+    -fx-spacing: 12;
+}
+
+.title-label {
+    -fx-text-fill: #e0e0e0;
+    -fx-font-weight: bold;
+}
+
+.fps-label {
+    -fx-text-fill: #aaaaaa;
+    -fx-font-size: 12px;
+}
+
+.status-label {
+    -fx-text-fill: #cccccc;
+    -fx-font-size: 12px;
+}
+
+/* ===== 开始/停止按钮 ===== */
+.toggle-button {
+    -fx-background-color: #4CAF50;
+    -fx-text-fill: white;
+    -fx-font-size: 14px;
+    -fx-padding: 8 20 8 20;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.toggle-button:hover {
+    -fx-background-color: #45a049;
+}
+
+.toggle-button:pressed {
+    -fx-background-color: #3d8b40;
+}
+
+/* ===== 视频区域 ===== */
+.video-pane {
+    -fx-background-color: #000000;
+    -fx-border-color: #333333;
+    -fx-border-width: 1;
+}
+
+/* ===== 右侧仪表盘 ===== */
+.dashboard {
+    -fx-background-color: #252538;
+    -fx-min-width: 220;
+    -fx-max-width: 260;
+}
+
+.section-title {
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+}
+
+.metric-label {
+    -fx-text-fill: #aaaaaa;
+    -fx-font-size: 12px;
+}
+
+.metric-value {
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+/* ===== EAR 进度条 ===== */
+.ear-bar .bar {
+    -fx-background-color: #2196F3;
+}
+
+.ear-bar .track {
+    -fx-background-color: #3a3a5c;
+}
+
+/* ===== 疲劳指数进度条（颜色由 Controller 动态设置） ===== */
+.fatigue-bar .track {
+    -fx-background-color: #3a3a5c;
+}
+
+/* ===== 状态文字 ===== */
+.state-label {
+    -fx-text-fill: #4CAF50;
+    -fx-font-weight: bold;
+}
+
+/* ===== 进度条通用 ===== */
+.progress-bar {
+    -fx-pref-height: 12;
+}
+
+.progress-bar > .bar {
+    -fx-background-radius: 4;
+}
+
+.progress-bar > .track {
+    -fx-background-radius: 4;
+}

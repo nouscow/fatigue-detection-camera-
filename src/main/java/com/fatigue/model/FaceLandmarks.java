@@ -1,0 +1,106 @@
+package com.fatigue.model;
+
+import java.util.List;
+
+/**
+ * 人脸关键点数据类
+ *
+ * <p>封装 MediaPipe Face Mesh 输出的 468 个面部关键点坐标，
+ * 并提供眼部、嘴部关键点的快捷访问方法。</p>
+ *
+ * <p>MediaPipe Face Mesh 关键点索引参考：
+ * <ul>
+ *   <li>左眼轮廓：33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246</li>
+ *   <li>右眼轮廓：362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398</li>
+ *   <li>左眼 EAR 6点：33(左角), 160(上1), 158(上2), 133(右角), 153(下1), 145(下2) — 参考值，可调整</li>
+ *   <li>右眼 EAR 6点：362(左角), 385(上1), 387(上2), 263(右角), 373(下1), 374(下2) — 参考值，可调整</li>
+ * </ul>
+ *
+ * <p>【李】在 FaceDetector 中构造此对象，在 EarCalculator 中消费。</p>
+ * <p>【樊】如需在画面上绘制关键点，遍历 {@link #getAllPoints()} 即可。</p>
+ */
+public class FaceLandmarks {
+
+    /**
+     * 单个关键点坐标（归一化到 0.0–1.0 范围，需乘以画面宽高得到像素坐标）
+     */
+    public record Point(double x, double y, double z) {
+        public Point(double x, double y) {
+            this(x, y, 0);
+        }
+    }
+
+    /** 全部 468 个关键点 */
+    private final List<Point> allPoints;
+
+    /** 画面宽度（像素），用于将归一化坐标转为像素坐标 */
+    private final int imageWidth;
+
+    /** 画面高度（像素） */
+    private final int imageHeight;
+
+    public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
+        this.allPoints = allPoints;
+        this.imageWidth = imageWidth;
+        this.imageHeight = imageHeight;
+    }
+
+    /** 获取全部 468 个关键点 */
+    public List<Point> getAllPoints() {
+        return allPoints;
+    }
+
+    public int getImageWidth() {
+        return imageWidth;
+    }
+
+    public int getImageHeight() {
+        return imageHeight;
+    }
+
+    /**
+     * 按 MediaPipe 索引获取关键点（像素坐标）。
+     *
+     * @param index 关键点索引（0–467）
+     * @return 像素坐标的 Point
+     * @throws IndexOutOfBoundsException 索引越界时抛出
+     */
+    public Point getPoint(int index) {
+        Point p = allPoints.get(index);
+        return new Point(p.x() * imageWidth, p.y() * imageHeight, p.z());
+    }
+
+    // ========== EAR 专用：左眼 6 个关键点 ==========
+
+    /** 左眼 EAR 关键点索引（MediaPipe Face Mesh 标准） */
+    public static final int[] LEFT_EYE_INDICES = {33, 160, 158, 133, 153, 145};
+
+    /** 右眼 EAR 关键点索引 */
+    public static final int[] RIGHT_EYE_INDICES = {362, 385, 387, 263, 373, 374};
+
+    /**
+     * 获取左眼 EAR 计算所需的 6 个关键点（像素坐标）。
+     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
+     */
+    public Point[] getLeftEyePoints() {
+        return getPointsByIndices(LEFT_EYE_INDICES);
+    }
+
+    /**
+     * 获取右眼 EAR 计算所需的 6 个关键点（像素坐标）。
+     */
+    public Point[] getRightEyePoints() {
+        return getPointsByIndices(RIGHT_EYE_INDICES);
+    }
+
+    /**
+     * 按索引数组批量获取像素坐标点。
+     */
+    private Point[] getPointsByIndices(int[] indices) {
+        Point[] result = new Point[indices.length];
+        for (int i = 0; i < indices.length; i++) {
+            result[i] = getPoint(indices[i]);
+        }
+        return result;
+    }
+}
