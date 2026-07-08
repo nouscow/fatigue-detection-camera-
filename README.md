@@ -17,7 +17,7 @@
 本项目的最小可交付版本聚焦以下五项核心能力：
 
 1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
-2. **人脸关键点检测** — 基于 OpenCV DNN 加载 MediaPipe Face Mesh ONNX 模型，提取面部 468 个关键点，在画面上叠加眼部、嘴部轮廓。
+2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点，在画面上叠加眼部、嘴部轮廓。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
@@ -49,7 +49,7 @@
 │                  Service 层                  │
 │         ┌─────────────┼──────────────┐       │
 │    人脸检测引擎    EAR 特征提取    疲劳判定器  │
-│   (OpenCV DNN)   (关键点计算)    (滑窗+阈值) │
+│  (ONNX Runtime)   (关键点计算)    (滑窗+阈值) │
 └─────────────────────────────────────────────┘
 ```
 
@@ -59,7 +59,7 @@
 |------|------|------|
 | 开发语言 | Java 17 | 主语言 |
 | GUI 框架 | JavaFX 17 | 桌面界面、CSS 美化 |
-| 计算机视觉 | JavaCV (OpenCV) + Face Mesh ONNX 模型 | 摄像头采集、OpenCV DNN 推理、人脸 468 关键点提取 |
+| 计算机视觉 | JavaCV (OpenCV) + ONNX Runtime + Face Mesh ONNX 模型 | 摄像头采集、ONNX Runtime 推理、人脸 478 关键点提取 |
 | 构建工具 | Maven 3.8+ | 依赖管理、打包 |
 | 版本控制 | Git + Gitee | 协作、备份 |
 
@@ -83,16 +83,22 @@
         <artifactId>javafx-media</artifactId>
         <version>17.0.6</version>
     </dependency>
-    <!-- JavaCV (OpenCV) — 已包含 DNN 模块，可加载 ONNX 模型 -->
+    <!-- JavaCV (OpenCV) — 摄像头采集 + 图像预处理 -->
     <dependency>
         <groupId>org.bytedeco</groupId>
         <artifactId>javacv-platform</artifactId>
         <version>1.5.10</version>
     </dependency>
+    <!-- ONNX Runtime — MediaPipe Face Mesh 推理（支持 NHWC 输入布局） -->
+    <dependency>
+        <groupId>com.microsoft.onnxruntime</groupId>
+        <artifactId>onnxruntime</artifactId>
+        <version>1.17.0</version>
+    </dependency>
 </dependencies>
 ```
 
-> ⚠️ MediaPipe 没有官方 Java/Maven 绑定，本项目改用 OpenCV DNN 加载 MediaPipe Face Mesh 的 ONNX 模型实现等价功能。模型文件需手动下载到 `models/` 目录，详见 `models/README.md`。
+> MediaPipe 没有官方 Java/Maven 绑定，本项目使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型。模型文件需手动下载到 `models/` 目录，详见 `models/README.md`。
 
 ### EAR 算法原理
 
@@ -141,7 +147,7 @@ opencv_project/
 │   │       │   └── MainController.java   # 视频帧处理、事件分发
 │   │       ├── service/
 │   │       │   ├── CameraService.java    # 摄像头采集线程
-│   │       │   ├── FaceDetector.java     # OpenCV DNN + Face Mesh ONNX
+│   │       │   ├── FaceDetector.java     # ONNX Runtime + Face Mesh ONNX
 │   │       │   ├── EarCalculator.java    # EAR 计算
 │   │       │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
 │   │       ├── model/
@@ -174,9 +180,12 @@ opencv_project/
 
 ### 环境要求
 
-- JDK 17（推荐 Adoptium Temurin 或 Microsoft OpenJDK）
-- USB 摄像头（或笔记本内置摄像头）
-- Face Mesh ONNX 模型（下载到 `models/` 目录，详见 `models/README.md`）
+- **JDK 17**（任意发行版：Adoptium Temurin、Zulu、Microsoft OpenJDK、Oracle JDK 等均可）
+- **USB 摄像头**（或笔记本内置摄像头）
+- **Face Mesh ONNX 模型**（下载到 `models/` 目录，详见 `models/README.md`）
+- **操作系统**：Windows 10/11、macOS、Linux 均可（JavaCV 和 ONNX Runtime 均提供各平台原生库）
+
+> 本项目**无硬编码路径**，所有文件路径均为相对路径。将整个项目文件夹复制到另一台电脑即可运行。
 
 ### 运行
 
@@ -219,12 +228,13 @@ fatigue.red=60
 
 | 风险 | 对策 |
 |------|------|
-| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 OpenCV DNN + ONNX 模型，javacv-platform 内置支持 |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：使用 ONNX Runtime Java API 加载 Face Mesh ONNX 模型 |
+| ~~ONNX 模型 NCHW/NHWC 兼容性~~ | ✅ 已解决：ONNX Runtime 原生支持 NHWC 输入布局，无需修改模型图 |
 | ONNX 模型文件获取 | 从 GitHub 社区项目下载转换好的 face_mesh.onnx，放入 models/ 目录 |
 | 摄像头 Frame → JavaFX Image 转换卡顿 | 使用 PixelWriter + ByteBuffer 直接写 WritableImage，复用缓存避免每帧分配 |
 | 不同光照下 EAR 误判 | 增加滑动平均滤波（5 帧），config.properties 支持运行时调参 |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
-| 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用 |
+| 打包后原生库加载失败 | javacv-platform + onnxruntime 已包含各平台原生库，fat jar 直接可用 |
 
 ## 许可证
 
