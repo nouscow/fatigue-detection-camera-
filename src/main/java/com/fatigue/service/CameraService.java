@@ -144,7 +144,8 @@ public class CameraService {
 
                 Frame frame = grabber.grab();
                 if (frame != null && callback != null) {
-                    callback.onFrame(frame);
+                    // clone 防止下次 grab() 覆盖底层 buffer
+                    callback.onFrame(frame.clone());
                 }
 
                 // 控制帧率

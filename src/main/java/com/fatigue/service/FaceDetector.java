@@ -1,46 +1,44 @@
 package com.fatigue.service;
 
+import ai.onnxruntime.NodeInfo;
+import ai.onnxruntime.OnnxTensor;
+import ai.onnxruntime.OnnxValue;
+import ai.onnxruntime.OrtEnvironment;
+import ai.onnxruntime.OrtSession;
+
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_core;
-import org.bytedeco.opencv.global.opencv_dnn;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
-import org.bytedeco.opencv.opencv_core.Rect;
-import org.bytedeco.opencv.opencv_core.Scalar;
 import org.bytedeco.opencv.opencv_core.Size;
-import org.bytedeco.opencv.opencv_dnn.Net;
-import org.bytedeco.javacpp.indexer.FloatIndexer;
 
 import java.io.File;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
- * 人脸检测服务 — 基于 OpenCV DNN + MediaPipe Face Mesh ONNX 模型
+ * 人脸检测服务 — 基于 ONNX Runtime + MediaPipe Face Mesh ONNX 模型
  *
- * <p>⚠️ 技术说明：MediaPipe 没有官方 Java/Maven 绑定，因此采用 OpenCV DNN 方案 —
- * 加载 MediaPipe 团队发布的 Face Mesh ONNX 模型，通过 javacv-platform 内置的
- * OpenCV DNN 模块进行推理。</p>
+ * <p>技术方案：使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型，
+ * 原生支持 NHWC 输入布局，无需修改模型图结构。</p>
  *
  * <p>【模型文件】
- * 需要手动下载以下模型文件，放入项目根目录的 models/ 文件夹：
- * <ul>
- *   <li><b>face_detection_short_range.onnx</b> — 人脸检测（0–2米范围）
- *       <br>下载：https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
- *       <br>或使用 OpenCV Haar 级联替代（已内置，无需下载）</li>
- *   <li><b>face_landmarker.onnx</b> — 468 关键点检测
- *       <br>下载：https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
- *       <br>备选：https://github.com/hpc203/MediaPipe-opencv-dnn-cpp 项目中提供了转换好的 ONNX</li>
- * </ul>
+ * 需要手动下载 face_mesh.onnx 放入项目根目录的 models/ 文件夹。
+ * 模型输入：NHWC [1, 256, 256, 3] RGB 图像，像素值 0–1。
+ * 模型输出：468 个面部关键点的 (x, y, z) 坐标。
+ * </p>
  *
  * <p>【李】这是整个项目最核心的模块。实现步骤：
  * <ol>
- *   <li>先用 Haar 级联检测人脸矩形框（简单快速，无需额外模型）</li>
- *   <li>裁剪人脸区域，送入 Face Mesh DNN 模型推理</li>
- *   <li>解析输出的 468 个关键点坐标</li>
+ *   <li>将 Frame 转为 OpenCV Mat（BGR），再转为 NHWC float 数组（RGB, 归一化）</li>
+ *   <li>通过 ONNX Runtime 推理，获取关键点坐标</li>
+ *   <li>构造 FaceLandmarks 返回</li>
  * </ol>
  * </p>
  *
@@ -48,38 +46,31 @@ import java.util.List;
  */
 public class FaceDetector {
 
-    /**
-     * 模型文件路径（相对于项目根目录）。
-     * TODO【李】如果模型文件放在其他位置，修改这里。
-     */
+    /** 模型文件路径（相对于项目根目录） */
     private static final String FACE_MESH_MODEL = "models/face_mesh.onnx";
 
-    /** Face Mesh 模型的输入尺寸（MediaPipe 标准：192×192） */
-    private static final int INPUT_SIZE = 192;
+    /** Face Mesh 模型的输入尺寸：256×256 */
+    private static final int INPUT_SIZE = 256;
 
-    /** OpenCV DNN 网络实例 */
-    private Net faceMeshNet;
+    /** ONNX Runtime 环境 */
+    private OrtEnvironment ortEnv;
 
-    /** Haar 级联人脸检测器（用于第一步：找到人脸位置） */
-    // TODO【李】如需使用 Haar 级联做初步人脸检测：
-    // private CascadeClassifier faceCascade;
+    /** ONNX Runtime 推理会话 */
+    private OrtSession session;
 
-    /** Frame ↔ Mat 转换器 */
+    /** 模型输入 tensor 的名称（从模型中读取） */
+    private String inputName;
+
+    /** Frame ↔ Mat 转换器（复用 JavaCV 的摄像头采集能力） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
     /**
-     * 初始化人脸检测和关键点模型。
+     * 初始化人脸关键点模型。
      *
-     * <p>TODO【李】实现要点：
-     * <ol>
-     *   <li>检查模型文件是否存在</li>
-     *   <li>加载 ONNX 模型到 OpenCV DNN</li>
-     *   <li>（可选）加载 Haar 级联做初步人脸检测</li>
-     *   <li>预热模型（跑一次空推理，避免首帧延迟）</li>
-     * </ol>
+     * <p>检查模型文件 → 创建 ONNX Runtime Session → 预热模型。</p>
      */
     public void init() {
-        System.out.println("[FaceDetector] 模型初始化...");
+        System.out.println("[FaceDetector] 模型初始化 (ONNX Runtime)...");
 
         // Step 1: 检查模型文件
         File modelFile = new File(FACE_MESH_MODEL);
@@ -87,57 +78,53 @@ public class FaceDetector {
             System.err.println("[FaceDetector] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
             System.err.println("[FaceDetector] 请将 face_mesh.onnx 放入 models/ 目录");
             System.err.println("[FaceDetector] 下载地址: https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases");
-            // 不抛异常 — 允许在没有模型的情况下启动（detect 会返回 null）
             return;
         }
 
-        // Step 2: 加载 DNN 模型
-        faceMeshNet = opencv_dnn.readNetFromONNX(FACE_MESH_MODEL);
-        if (faceMeshNet == null || faceMeshNet.empty()) {
-            System.err.println("[FaceDetector] 模型加载失败");
-            faceMeshNet = null;
-            return;
+        try {
+            // Step 2: 创建 ONNX Runtime 环境和会话
+            ortEnv = OrtEnvironment.getEnvironment();
+            OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
+
+            // Step 3: 读取模型输入名称
+            inputName = session.getInputNames().iterator().next();
+            System.out.println("[FaceDetector] 模型输入名称: " + inputName);
+
+            // 打印输入 shape 信息
+            Map<String, NodeInfo> inputInfos = session.getInputInfo();
+            for (Map.Entry<String, NodeInfo> entry : inputInfos.entrySet()) {
+                System.out.println("[FaceDetector] 输入 '" + entry.getKey() + "': " + entry.getValue());
+            }
+
+            // 打印输出名称
+            System.out.println("[FaceDetector] 模型输出: " + session.getOutputNames());
+
+            // Step 4: 预热
+            warmup();
+
+            System.out.println("[FaceDetector] 模型初始化完成 ✓");
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 模型加载失败: " + e.getMessage());
+            e.printStackTrace();
+            session = null;
+            ortEnv = null;
         }
-
-        // Step 3: 设置推理后端（优先使用 CUDA，不支持则回退到 CPU）
-        // faceMeshNet.setPreferableBackend(opencv_dnn.DNN_BACKEND_CUDA);    // GPU
-        // faceMeshNet.setPreferableTarget(opencv_dnn.DNN_TARGET_CUDA);
-        faceMeshNet.setPreferableBackend(opencv_dnn.DNN_BACKEND_OPENCV);  // CPU
-        faceMeshNet.setPreferableTarget(opencv_dnn.DNN_TARGET_CPU);
-
-        // Step 4:（可选）加载 Haar 级联
-        // String haarPath = "models/haarcascade_frontalface_default.xml";
-        // faceCascade = new CascadeClassifier(haarPath);
-
-        // Step 5: 预热 — 用一张空白图跑一次推理
-        warmup();
-
-        System.out.println("[FaceDetector] 模型初始化完成 ✓");
     }
 
     /**
-     * 从帧中检测人脸并提取 468 个关键点。
-     *
-     * <p>TODO【李】实现要点：
-     * <ol>
-     *   <li>将 Frame 转为 OpenCV Mat（BGR）</li>
-     *   <li>（可选）用 Haar 级联检测人脸矩形区域</li>
-     *   <li>裁剪人脸区域 → resize 到 192×192 → 归一化</li>
-     *   <li>blobFromImage → setInput → forward</li>
-     *   <li>解析输出 tensor 为 468 个 (x, y, z) 坐标</li>
-     *   <li>坐标还原到原图尺寸，构造 FaceLandmarks 返回</li>
-     *   <li>无人脸时返回 null</li>
-     * </ol>
+     * 从帧中检测人脸并提取关键点。
      *
      * @param frame 摄像头采集的原始帧
-     * @return 人脸关键点数据，未检测到人脸返回 null
+     * @return 人脸关键点数据，未检测到人脸或模型未加载时返回 null
      */
     public FaceLandmarks detect(Frame frame) {
-        if (faceMeshNet == null) {
-            return null; // 模型未加载
+        if (session == null) {
+            return null;
         }
 
-        // Step 1: Frame → Mat
+        // Step 1: Frame → Mat (BGR)
         Mat bgr = converter.convert(frame);
         if (bgr == null || bgr.empty()) {
             return null;
@@ -146,64 +133,52 @@ public class FaceDetector {
         int imgW = bgr.cols();
         int imgH = bgr.rows();
 
-        // Step 2:（可选）Haar 级联检测人脸位置
-        // TODO【李】如果不用 Haar，可以跳过此步，直接对整张图做 face mesh
-        // Rect faceRect = detectFaceROI(bgr);
-        // if (faceRect == null) return null;
+        // Step 2: 预处理 — resize + BGR→RGB + 归一化 → NHWC float 数组
+        Mat resized = new Mat();
+        opencv_imgproc.resize(bgr, resized, new Size(INPUT_SIZE, INPUT_SIZE));
+        float[] nhwcData = matToNHWC(resized);
+        resized.release();
 
-        // Step 3: 预处理 — resize + 归一化
-        Mat input = new Mat();
-        opencv_imgproc.resize(bgr, input, new Size(INPUT_SIZE, INPUT_SIZE));
+        try {
+            // Step 3: 创建 ONNX 输入 tensor — NHWC [1, 256, 256, 3]
+            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+            OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
 
-        // blobFromImage 产生 NCHW [1,3,192,192]，但此模型期望 NHWC [1,192,192,3]
-        // 使用自定义方法构建 NHWC 格式的 blob
-        Mat blob = createBlobNHWC(input);
+            // Step 4: 推理
+            OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
 
-        // Step 4: 推理
-        faceMeshNet.setInput(blob);
-        Mat output = faceMeshNet.forward();
+            // Step 5: 解析输出 → 关键点列表
+            List<Point> points = parseOutput(result);
 
-        // Step 5: 解析 468 个关键点
-        // TODO【李】输出 tensor 的格式取决于具体模型：
-        //   - 常见格式：[1, 468, 3] 或 [1, 1404]（468×3 展平）
-        //   - 需要根据实际模型的输出来调整解析逻辑
-        //
-        // 以下为 [1, 468, 3] 格式的示例解析：
-        List<Point> points = new ArrayList<>();
-        FloatIndexer indexer = output.createIndexer(true);
+            // Step 6: 释放资源
+            inputTensor.close();
+            result.close();
 
-        // 注意：实际的 output shape 需要通过 output.size(0), output.size(1), output.size(2) 确认
-        // TODO【李】用 System.out.println 打印 output 的 shape，确认格式
-        int numLandmarks = 468;
-        for (int i = 0; i < numLandmarks; i++) {
-            // TODO【李】根据实际输出格式调整偏移量计算
-            float x = indexer.get(i * 3);      // 归一化 x (0–1)
-            float y = indexer.get(i * 3 + 1);  // 归一化 y (0–1)
-            float z = indexer.get(i * 3 + 2);  // 深度 z
-            points.add(new Point(x, y, z));
+            if (points.isEmpty()) {
+                return null;
+            }
+
+            return new FaceLandmarks(points, imgW, imgH);
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 推理失败: " + e.getMessage());
+            return null;
         }
-        indexer.release();
-
-        // Step 6: 释放临时 Mat
-        input.release();
-        blob.release();
-        output.release();
-
-        return new FaceLandmarks(points, imgW, imgH);
     }
 
     /**
      * 释放模型资源。
      */
     public void release() {
-        if (faceMeshNet != null) {
-            faceMeshNet.close();
-            faceMeshNet = null;
+        try {
+            if (session != null) {
+                session.close();
+                session = null;
+            }
+            // OrtEnvironment 是全局单例，不需要 close
+            ortEnv = null;
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 释放资源失败: " + e.getMessage());
         }
-        // if (faceCascade != null) {
-        //     faceCascade.close();
-        //     faceCascade = null;
-        // }
         System.out.println("[FaceDetector] 资源已释放");
     }
 
@@ -211,14 +186,14 @@ public class FaceDetector {
      * 预热模型：用空白图跑一次推理，避免首帧卡顿。
      */
     private void warmup() {
-        if (faceMeshNet == null) return;
+        if (session == null) return;
         try {
-            Mat dummy = new Mat(INPUT_SIZE, INPUT_SIZE, org.bytedeco.opencv.global.opencv_core.CV_8UC3);
-            Mat blob = createBlobNHWC(dummy);
-            faceMeshNet.setInput(blob);
-            faceMeshNet.forward();
-            dummy.release();
-            blob.release();
+            float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
+            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+            OnnxTensor tensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(dummy), shape);
+            OrtSession.Result result = session.run(Map.of(inputName, tensor));
+            tensor.close();
+            result.close();
             System.out.println("[FaceDetector] 模型预热完成");
         } catch (Exception e) {
             System.err.println("[FaceDetector] 预热失败（不影响运行）: " + e.getMessage());
@@ -226,19 +201,132 @@ public class FaceDetector {
     }
 
     /**
-     * 构建模型所需的输入 blob。
+     * 将 BGR Mat 转换为 NHWC 格式的 float 数组（RGB, 归一化到 0–1）。
      *
-     * <p>模型已预处理：在 ONNX 图中添加了 NCHW→NHWC 的 Transpose 节点，
-     * 因此可以直接使用 OpenCV DNN 标准的 blobFromImage（输出 NCHW 格式）。</p>
+     * <p>MediaPipe Face Mesh 模型期望 RGB 输入，而摄像头采集的是 BGR，
+     * 此方法同时完成通道转换和归一化。</p>
      *
-     * @param bgrMat 输入的 BGR 图像（已 resize 到 INPUT_SIZE × INPUT_SIZE）
-     * @return NCHW 格式的 float32 blob，shape = [1, 3, INPUT_SIZE, INPUT_SIZE]
+     * @param bgrMat BGR 格式的 Mat（已 resize 到 INPUT_SIZE × INPUT_SIZE）
+     * @return float 数组，长度 = INPUT_SIZE × INPUT_SIZE × 3，布局为 NHWC
      */
-    private Mat createBlobNHWC(Mat bgrMat) {
-        return opencv_dnn.blobFromImage(
-                bgrMat, 1.0 / 255.0,
-                new Size(bgrMat.cols(), bgrMat.rows()),
-                new Scalar(0, 0, 0, 0),
-                true, false, opencv_core.CV_32F);
+    private float[] matToNHWC(Mat bgrMat) {
+        // 转为 float32 以便精确读取
+        Mat floatMat = new Mat();
+        bgrMat.convertTo(floatMat, opencv_core.CV_32F);
+
+        // 获取直接缓冲区（避免额外拷贝）
+        FloatBuffer buffer = floatMat.createBuffer();
+        int pixelCount = INPUT_SIZE * INPUT_SIZE;
+        float[] nhwc = new float[pixelCount * 3];
+
+        // BGR → RGB + 归一化到 [0, 1]
+        for (int i = 0; i < pixelCount; i++) {
+            nhwc[i * 3]     = buffer.get(i * 3 + 2) / 255.0f; // R
+            nhwc[i * 3 + 1] = buffer.get(i * 3 + 1) / 255.0f; // G
+            nhwc[i * 3 + 2] = buffer.get(i * 3)     / 255.0f; // B
+        }
+
+        floatMat.release();
+        return nhwc;
+    }
+
+    /**
+     * 解析 ONNX Runtime 的输出，提取面部关键点。
+     *
+     * <p>MediaPipe Face Mesh 的输出格式：
+     * 主输出包含 468 个关键点的 (x, y, z) 坐标，
+     * 可能以 [1, 1, 1, 1404] 或 [1, 468, 3] 等形状返回。</p>
+     *
+     * @param result ONNX Runtime 推理结果
+     * @return 关键点列表，可能为空
+     */
+    private List<Point> parseOutput(OrtSession.Result result) {
+        List<Point> points = new ArrayList<>();
+
+        try {
+            // 遍历所有输出，找到包含关键点数据的那个
+            for (Map.Entry<String, OnnxValue> entry : result) {
+                OnnxValue value = entry.getValue();
+                if (!(value instanceof OnnxTensor tensor)) {
+                    continue;
+                }
+                long[] tensorShape = tensor.getInfo().getShape();
+
+                System.out.println("[FaceDetector] 输出 '" + entry.getKey()
+                        + "' shape=" + java.util.Arrays.toString(tensorShape));
+
+                // 计算总元素数
+                long totalElements = 1;
+                for (long dim : tensorShape) {
+                    totalElements *= dim;
+                }
+
+                // 面部关键点数据通常是最大的那个输出
+                // 1404 = 468 × 3，或 1434 = 478 × 3
+                if (totalElements >= 468 * 3) {
+                    // getValue() 返回的 Java 类型取决于 tensor 维度：
+                    //   4D [1,1,1,N] → float[][][][]
+                    //   2D [1,N]     → float[][]
+                    // 也可能返回 FloatBuffer，需要兼容处理
+                    float[] data = new float[(int) totalElements];
+                    Object rawValue = tensor.getValue();
+                    flattenFloatArray(rawValue, data);
+
+                    int numLandmarks = (int) (totalElements / 3);
+                    System.out.println("[FaceDetector] 解析到 " + numLandmarks + " 个关键点");
+
+                    for (int i = 0; i < numLandmarks; i++) {
+                        float x = data[i * 3];
+                        float y = data[i * 3 + 1];
+                        float z = data[i * 3 + 2];
+                        points.add(new Point(x, y, z));
+                    }
+                    break; // 找到主输出后停止
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 输出解析失败: " + e.getMessage());
+            e.printStackTrace();
+        }
+
+        return points;
+    }
+
+    /**
+     * 将 OnnxTensor.getValue() 返回的任意维度 float 数组展平为一维 float[]。
+     *
+     * <p>ONNX Runtime 的 getValue() 根据 tensor 维度返回不同 Java 类型：
+     * <ul>
+     *   <li>4D → float[][][][]</li>
+     *   <li>3D → float[][][]</li>
+     *   <li>2D → float[][]</li>
+     *   <li>1D → float[]</li>
+     *   <li>也可能返回 FloatBuffer</li>
+     * </ul>
+     *
+     * @param raw   getValue() 的原始返回值
+     * @param dest  目标一维数组（长度须与 tensor 元素总数一致）
+     */
+    private void flattenFloatArray(Object raw, float[] dest) {
+        int[] offset = {0};
+        flattenRecursive(raw, dest, offset);
+    }
+
+    private void flattenRecursive(Object obj, float[] dest, int[] offset) {
+        if (obj instanceof float[] arr) {
+            System.arraycopy(arr, 0, dest, offset[0], arr.length);
+            offset[0] += arr.length;
+        } else if (obj instanceof Object[] arr) {
+            for (Object element : arr) {
+                flattenRecursive(element, dest, offset);
+            }
+        } else if (obj instanceof FloatBuffer fb) {
+            fb.rewind();
+            fb.get(dest, offset[0], dest.length - offset[0]);
+            offset[0] = dest.length;
+        } else {
+            throw new IllegalArgumentException("无法展平的 tensor 值类型: "
+                    + (obj == null ? "null" : obj.getClass().getName()));
+        }
     }
 }

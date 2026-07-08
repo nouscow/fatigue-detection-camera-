@@ -45,13 +45,12 @@
             <version>${javacv.version}</version>
         </dependency>
 
-        <!--
-            ⚠️ MediaPipe 没有官方 Java/Maven 绑定。
-            人脸关键点检测改用 OpenCV DNN 方案：
-            加载 MediaPipe Face Mesh 的 ONNX 模型，通过 OpenCV DNN 推理。
-            模型文件需手动下载到项目根目录的 models/ 文件夹。
-            详见 FaceDetector.java 中的说明。
-        -->
+        <!-- ONNX Runtime — 用于 MediaPipe Face Mesh 推理（支持 NHWC 输入布局） -->
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>1.17.0</version>
+        </dependency>
 
         <!-- 单元测试 -->
         <dependency>
