@@ -68,5 +68,9 @@ Thumbs.db
 # Runtime artifacts
 screenshots/
 
+# Model files (too large for git, download per models/README.md)
+models/*.onnx
+models/*.tflite
+
 # Sensitive files (API keys etc.)
 secrets.properties

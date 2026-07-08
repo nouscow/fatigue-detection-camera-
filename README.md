@@ -17,7 +17,7 @@
 本项目的最小可交付版本聚焦以下五项核心能力：
 
 1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
-2. **人脸关键点检测** — 基于 MediaPipe Face Mesh 提取面部 468 个关键点，在画面上叠加眼部、嘴部轮廓。
+2. **人脸关键点检测** — 基于 OpenCV DNN 加载 MediaPipe Face Mesh ONNX 模型，提取面部 468 个关键点，在画面上叠加眼部、嘴部轮廓。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
@@ -49,7 +49,7 @@
 │                  Service 层                  │
 │         ┌─────────────┼──────────────┐       │
 │    人脸检测引擎    EAR 特征提取    疲劳判定器  │
-│    (MediaPipe)    (关键点计算)    (滑窗+阈值) │
+│   (OpenCV DNN)   (关键点计算)    (滑窗+阈值) │
 └─────────────────────────────────────────────┘
 ```
 
@@ -59,7 +59,7 @@
 |------|------|------|
 | 开发语言 | Java 17 | 主语言 |
 | GUI 框架 | JavaFX 17 | 桌面界面、CSS 美化 |
-| 计算机视觉 | JavaCV (OpenCV) + MediaPipe Face Mesh | 摄像头采集、人脸 468 关键点提取 |
+| 计算机视觉 | JavaCV (OpenCV) + Face Mesh ONNX 模型 | 摄像头采集、OpenCV DNN 推理、人脸 468 关键点提取 |
 | 构建工具 | Maven 3.8+ | 依赖管理、打包 |
 | 版本控制 | Git + Gitee | 协作、备份 |
 
@@ -78,20 +78,21 @@
         <artifactId>javafx-fxml</artifactId>
         <version>17.0.6</version>
     </dependency>
-    <!-- JavaCV (OpenCV) -->
+    <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-media</artifactId>
+        <version>17.0.6</version>
+    </dependency>
+    <!-- JavaCV (OpenCV) — 已包含 DNN 模块，可加载 ONNX 模型 -->
     <dependency>
         <groupId>org.bytedeco</groupId>
         <artifactId>javacv-platform</artifactId>
         <version>1.5.10</version>
     </dependency>
-    <!-- MediaPipe Face Mesh -->
-    <dependency>
-        <groupId>org.bytedeco</groupId>
-        <artifactId>mediapipe</artifactId>
-        <version>0.10.9-1.5.10</version>
-    </dependency>
 </dependencies>
 ```
+
+> ⚠️ MediaPipe 没有官方 Java/Maven 绑定，本项目改用 OpenCV DNN 加载 MediaPipe Face Mesh 的 ONNX 模型实现等价功能。模型文件需手动下载到 `models/` 目录，详见 `models/README.md`。
 
 ### EAR 算法原理
 
@@ -165,33 +166,36 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 ```
 opencv_project/
 ├── src/
-│   └── main/
-│       └── java/
-│           └── com/fatigue/
-│               ├── App.java                  # 应用入口
-│               ├── controller/
-│               │   └── MainController.java   # 视频帧处理、事件分发
-│               ├── service/
-│               │   ├── CameraService.java    # 摄像头采集线程
-│               │   ├── FaceDetector.java     # MediaPipe Face Mesh 封装
-│               │   ├── EarCalculator.java    # EAR 计算
-│               │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
-│               ├── model/
-│               │   ├── FaceLandmarks.java    # 关键点数据类
-│               │   └── FatigueState.java     # 疲劳状态枚举
-│               ├── config/
-│               │   └── AppConfig.java        # 配置读取
-│               └── util/
-│                   └── FrameConverter.java   # JavaCV Frame → JavaFX Image
-│       └── resources/
-│           ├── fxml/
-│           │   └── main.fxml                 # FXML 布局
-│           ├── css/
-│           │   └── style.css                 # 样式
-│           └── audio/
-│               └── alarm.wav                 # 报警音效
-├── config.properties                         # 运行时配置
-├── pom.xml
+│   ├── main/
+│   │   └── java/com/fatigue/
+│   │       ├── App.java                  # 应用入口
+│   │       ├── controller/
+│   │       │   └── MainController.java   # 视频帧处理、事件分发
+│   │       ├── service/
+│   │       │   ├── CameraService.java    # 摄像头采集线程
+│   │       │   ├── FaceDetector.java     # OpenCV DNN + Face Mesh ONNX
+│   │       │   ├── EarCalculator.java    # EAR 计算
+│   │       │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
+│   │       ├── model/
+│   │       │   ├── FaceLandmarks.java    # 关键点数据类
+│   │       │   └── FatigueState.java     # 疲劳状态枚举
+│   │       ├── config/
+│   │       │   └── AppConfig.java        # 配置读取
+│   │       └── util/
+│   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image
+│   │   └── resources/
+│   │       ├── fxml/main.fxml            # FXML 布局
+│   │       ├── css/style.css             # 样式
+│   │       └── audio/                    # 报警音效（需自行添加 alarm.wav）
+│   └── test/java/com/fatigue/
+│       └── EarCalculatorTest.java        # EAR + FatigueState 单元测试
+├── models/                               # ONNX 模型文件（需手动下载）
+│   └── README.md                         # 模型下载说明
+├── .mvn/wrapper/                         # Maven Wrapper
+├── mvnw / mvnw.cmd                       # Maven Wrapper 脚本
+├── config.properties                     # 运行时配置
+├── pom.xml                               # Maven 依赖
+├── CHANGELOG.md                          # 团队协作日志
 ├── .gitignore
 └── README.md
 ```
@@ -200,18 +204,23 @@ opencv_project/
 
 ### 环境要求
 
-- JDK 17
-- Maven 3.8+
+- JDK 17（推荐 Adoptium Temurin 或 Microsoft OpenJDK）
 - USB 摄像头（或笔记本内置摄像头）
+- Face Mesh ONNX 模型（下载到 `models/` 目录，详见 `models/README.md`）
 
 ### 运行
 
 ```bash
-# 编译
-mvn clean package
+# 编译（项目自带 Maven Wrapper，无需单独安装 Maven）
+./mvnw clean package        # Linux/Mac
+mvnw.cmd clean package      # Windows
 
 # 运行
-mvn javafx:run
+./mvnw javafx:run           # Linux/Mac
+mvnw.cmd javafx:run         # Windows
+
+# 运行测试
+./mvnw test
 ```
 
 ### 配置参数（config.properties）
@@ -240,11 +249,12 @@ fatigue.red=60
 
 | 风险 | 对策 |
 |------|------|
-| MediaPipe Java 绑定不稳定 | 提前在 D1–D2 验证，若不可用降级为 OpenCV Haar 级联人脸 + 眼部 ROI 检测 |
-| 摄像头 Frame → JavaFX Image 转换卡顿 | 使用 PixelWriter 直接写 WritableImage，避免中间 byte[] 拷贝 |
-| 不同光照下 EAR 误判 | 增加滑动平均滤波，config.properties 支持运行时调参 |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 OpenCV DNN + ONNX 模型，javacv-platform 内置支持 |
+| ONNX 模型文件获取 | 从 GitHub 社区项目下载转换好的 face_mesh.onnx，放入 models/ 目录 |
+| 摄像头 Frame → JavaFX Image 转换卡顿 | 使用 PixelWriter + ByteBuffer 直接写 WritableImage，复用缓存避免每帧分配 |
+| 不同光照下 EAR 误判 | 增加滑动平均滤波（5 帧），config.properties 支持运行时调参 |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
-| 打包后原生库加载失败 | 测试 Windows 10/11 环境，fat jar 中包含 javacv-platform 的 native 库 |
+| 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用 |
 
 ## 许可证
 
