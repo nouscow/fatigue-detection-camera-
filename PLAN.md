@@ -24,7 +24,7 @@
 
 **李（已完成）**：JavaCV 依赖解析、FaceDetector DNN 代码（bytedeco 7参数 + FloatIndexer）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）。**待完成**：下载 ONNX 模型、调试 DNN 推理、实现 CameraService 采集循环。
 
-**沈**：尚未开始。
+**沈**：.............。
 
 ---
 
