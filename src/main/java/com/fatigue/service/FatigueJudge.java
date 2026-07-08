@@ -1,0 +1,119 @@
+package com.fatigue.service;
+
+import com.fatigue.config.AppConfig;
+import com.fatigue.model.FatigueState;
+
+import java.util.LinkedList;
+import java.util.Queue;
+
+/**
+ * 疲劳判定器 — 综合疲劳指数计算与预警
+ *
+ * <p>基于滑动窗口统计闭眼帧占比，归一化为 0–100 的疲劳指数，
+ * 并根据阈值判定预警等级。</p>
+ *
+ * <p>【算法流程】
+ * <ol>
+ *   <li>每帧输入当前 EAR 值</li>
+ *   <li>与 {@link AppConfig#getEarThreshold()} 比较，判断是否闭眼</li>
+ *   <li>连续闭眼帧数达到 {@link AppConfig#getEarClosedFrames()} 时，
+ *       将这些帧全部计入闭眼计数</li>
+ *   <li>在滑窗（{@link AppConfig#getWindowSize()} 帧）内统计闭眼帧占比</li>
+ *   <li>归一化为 0–100 的疲劳指数</li>
+ *   <li>根据阈值返回 {@link FatigueState}</li>
+ * </ol>
+ *
+ * <p>【李】此类的核心算法已搭好框架，需要根据实际测试调优参数。</p>
+ * <p>【樊】在 MainController 中根据返回的 FatigueState 驱动 UI 预警效果。</p>
+ */
+public class FatigueJudge {
+
+    /** 滑动窗口：记录每帧是否为闭眼帧 */
+    private final Queue<Boolean> window = new LinkedList<>();
+
+    /** 连续闭眼帧计数器 */
+    private int consecutiveClosedFrames = 0;
+
+    /** 当前疲劳指数（0–100） */
+    private double fatigueIndex = 0.0;
+
+    /** 当前疲劳状态 */
+    private FatigueState currentState = FatigueState.NORMAL;
+
+    /**
+     * 输入一帧的 EAR 值，更新疲劳指数和状态。
+     *
+     * <p>【调用时机】MainController 每帧调用一次。</p>
+     *
+     * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
+     */
+    public void update(double ear) {
+        AppConfig config = AppConfig.getInstance();
+        double earThreshold = config.getEarThreshold();
+        int closedFramesRequired = config.getEarClosedFrames();
+        int windowSize = config.getWindowSize();
+
+        // Step 1: 判断当前帧是否闭眼
+        boolean isEyeClosed = ear < earThreshold;
+
+        // Step 2: 连续闭眼计数
+        if (isEyeClosed) {
+            consecutiveClosedFrames++;
+        } else {
+            consecutiveClosedFrames = 0;
+        }
+
+        // Step 3: 确认闭眼事件 — 连续帧数达标时，才算真正的闭眼
+        //         注意：只有达到阈值的瞬间才把这批帧全部计入
+        boolean confirmedClosed = (consecutiveClosedFrames >= closedFramesRequired);
+
+        // Step 4: 维护滑窗
+        window.add(confirmedClosed);
+        while (window.size() > windowSize) {
+            window.poll();
+        }
+
+        // Step 5: 计算疲劳指数 = 窗口内闭眼帧占比 × 100
+        long closedCount = window.stream().filter(b -> b).count();
+        fatigueIndex = (window.isEmpty()) ? 0.0 : (double) closedCount / window.size() * 100.0;
+
+        // Step 6: 判定疲劳状态
+        currentState = FatigueState.fromIndex(
+                fatigueIndex,
+                config.getFatigueYellow(),
+                config.getFatigueRed()
+        );
+    }
+
+    /**
+     * 获取当前疲劳指数（0–100）。
+     */
+    public double getFatigueIndex() {
+        return fatigueIndex;
+    }
+
+    /**
+     * 获取当前疲劳状态。
+     */
+    public FatigueState getCurrentState() {
+        return currentState;
+    }
+
+    /**
+     * 获取连续闭眼帧数（调试用）。
+     */
+    public int getConsecutiveClosedFrames() {
+        return consecutiveClosedFrames;
+    }
+
+    /**
+     * 重置所有状态（切换摄像头或重新校准时调用）。
+     */
+    public void reset() {
+        window.clear();
+        consecutiveClosedFrames = 0;
+        fatigueIndex = 0.0;
+        currentState = FatigueState.NORMAL;
+        System.out.println("[FatigueJudge] 状态已重置");
+    }
+}
