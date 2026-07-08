@@ -211,7 +211,9 @@ public class MainController implements Initializable {
                 earHistory.poll();
             }
         }
-        double smoothedEar = earCalculator.smoothEar(earHistory.toArray(new double[0]));
+        double smoothedEar = earCalculator.smoothEar(
+                earHistory.stream().mapToDouble(Double::doubleValue).toArray()
+        );
 
         // Step 4: 疲劳判定
         if (faceDetected) {
