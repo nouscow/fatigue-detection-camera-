@@ -9,6 +9,7 @@ import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.chart.LineChart;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -157,23 +158,21 @@ public class MainController implements Initializable {
      */
     @FXML
     private void onToggleMonitor() {
-        // TODO【樊】实现要点：
-        // if (cameraService.isRunning()) {
-        //     cameraService.stop();
-        //     toggleButton.setText("开始监测");
-        //     statusIndicator.setFill(Color.GRAY);
-        //     stateLabel.setText("待机");
-        //     fatigueJudge.reset();
-        // } else {
-        //     try {
-        //         cameraService.start();
-        //         toggleButton.setText("停止监测");
-        //         statusIndicator.setFill(Color.GREEN);
-        //     } catch (Exception e) {
-        //         // 摄像头打开失败，弹窗提示
-        //         new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
-        //     }
-        // }
+        if (cameraService.isRunning()) {
+            cameraService.stop();
+            toggleButton.setText("开始监测");
+            statusIndicator.setFill(Color.GRAY);
+            stateLabel.setText("待机");
+            fatigueJudge.reset();
+        } else {
+            try {
+                cameraService.start();
+                toggleButton.setText("停止监测");
+                statusIndicator.setFill(Color.GREEN);
+            } catch (Exception e) {
+                new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
+            }
+        }
     }
 
     /**
