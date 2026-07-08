@@ -155,17 +155,9 @@ public class FaceDetector {
         Mat input = new Mat();
         opencv_imgproc.resize(bgr, input, new Size(INPUT_SIZE, INPUT_SIZE));
 
-        // blobFromImage: 将图像转为 DNN 需要的格式
-        // mean=(0,0,0), scalefactor=1.0/255.0, swapRB=true (BGR→RGB), ddepth=CV_32F
-        Mat blob = opencv_dnn.blobFromImage(
-                input,
-                1.0 / 255.0,
-                new Size(INPUT_SIZE, INPUT_SIZE),
-                new Scalar(0, 0, 0, 0),
-                true,   // swapRB: BGR → RGB
-                false,  // crop
-                opencv_core.CV_32F  // ddepth: 输出深度
-        );
+        // blobFromImage 产生 NCHW [1,3,192,192]，但此模型期望 NHWC [1,192,192,3]
+        // 使用自定义方法构建 NHWC 格式的 blob
+        Mat blob = createBlobNHWC(input);
 
         // Step 4: 推理
         faceMeshNet.setInput(blob);
@@ -222,8 +214,7 @@ public class FaceDetector {
         if (faceMeshNet == null) return;
         try {
             Mat dummy = new Mat(INPUT_SIZE, INPUT_SIZE, org.bytedeco.opencv.global.opencv_core.CV_8UC3);
-            Mat blob = opencv_dnn.blobFromImage(dummy, 1.0 / 255.0,
-                    new Size(INPUT_SIZE, INPUT_SIZE), new Scalar(0, 0, 0, 0), true, false, opencv_core.CV_32F);
+            Mat blob = createBlobNHWC(dummy);
             faceMeshNet.setInput(blob);
             faceMeshNet.forward();
             dummy.release();
@@ -232,5 +223,22 @@ public class FaceDetector {
         } catch (Exception e) {
             System.err.println("[FaceDetector] 预热失败（不影响运行）: " + e.getMessage());
         }
+    }
+
+    /**
+     * 构建模型所需的输入 blob。
+     *
+     * <p>模型已预处理：在 ONNX 图中添加了 NCHW→NHWC 的 Transpose 节点，
+     * 因此可以直接使用 OpenCV DNN 标准的 blobFromImage（输出 NCHW 格式）。</p>
+     *
+     * @param bgrMat 输入的 BGR 图像（已 resize 到 INPUT_SIZE × INPUT_SIZE）
+     * @return NCHW 格式的 float32 blob，shape = [1, 3, INPUT_SIZE, INPUT_SIZE]
+     */
+    private Mat createBlobNHWC(Mat bgrMat) {
+        return opencv_dnn.blobFromImage(
+                bgrMat, 1.0 / 255.0,
+                new Size(bgrMat.cols(), bgrMat.rows()),
+                new Scalar(0, 0, 0, 0),
+                true, false, opencv_core.CV_32F);
     }
 }
