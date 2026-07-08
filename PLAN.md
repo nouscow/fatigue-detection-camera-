@@ -11,7 +11,7 @@
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟡 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🔴 设计 UI 布局方案（手绘或工具出草图），确定界面分区与交互流程 |
-| D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟡 实现 OpenCV DNN + Face Mesh ONNX 方案（代码已写），下载模型并验证 468 关键点输出 | 🔴 设计配色方案（正常/预警/报警三态颜色），输出色值给樊 |
+| D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟡 模型已下载，但发现 NCHW/NHWC 兼容性问题，OpenCV DNN 加载失败，正在修复 | 🔴 设计配色方案（正常/预警/报警三态颜色），输出色值给樊 |
 | D3 | 🟡 摄像头线程管理框架已搭建（CameraService），🔴 添加眼部关键点绘制叠加层 | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
 | D4 | 🔴 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🔴 制作答辩 PPT 大纲（项目背景、技术方案、演示环节） |
 | D5 | 🔴 集成疲劳指数计算（调用李的算法），添加仪表盘（圆形 ProgressIndicator），颜色渐变绿→黄→红 | 🟢 设计疲劳指数算法（滑窗累加），实现数据结构，输出 0–100 归一化数值 | 🔴 搜集竞品参考（驾驶疲劳检测类产品截图），整理对比分析 |
@@ -22,7 +22,7 @@
 
 **樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过。
 
-**李（已完成）**：JavaCV 依赖解析、FaceDetector DNN 代码（bytedeco 7参数 + FloatIndexer）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）。**待完成**：下载 ONNX 模型、调试 DNN 推理、实现 CameraService 采集循环。
+**李（已完成）**：JavaCV 依赖解析、FaceDetector DNN 代码（bytedeco 7参数 + FloatIndexer）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop 已实现）。**待完成**：修复 ONNX 模型 NCHW/NHWC 兼容性问题、更新 INPUT_SIZE 为 256、调试 DNN 推理输出格式。
 
 **沈**：尚未开始任何工作。
 
@@ -59,9 +59,9 @@
 
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
-| P0 | 下载 face_mesh.onnx 模型到 models/ | 李 | 没有模型文件，FaceDetector 无法运行 |
-| P0 | 实现 CameraService.captureLoop | 李 | 摄像头采集循环是整条链路的数据来源 |
-| P0 | 调试 FaceDetector DNN 推理 | 李 | 确认输出 tensor 格式，解析关键点坐标 |
+| P0 | 修复 ONNX 模型加载（NCHW/NHWC 兼容性） | 李 | face_mesh.onnx 期望 NHWC 输入，OpenCV DNN 只提供 NCHW，模型加载失败。详见 CHANGELOG |
+| P0 | 更新 INPUT_SIZE 为 256 | 李 | 模型实际输入 256×256，代码中仍为 192 |
+| P1 | 调试 FaceDetector DNN 推理 | 李 | 模型加载后需确认输出 tensor 格式，解析 468 关键点坐标 |
 | P1 | 实现 MainController.onToggleMonitor | 樊 | 按钮点击后启动/停止摄像头 |
 | P1 | 预警闪烁动画（Timeline）+ 报警音效 | 樊 | 疲劳指数 ≥ 60 时触发 |
 | P1 | 眼部关键点绘制叠加层 | 樊 | 在摄像头画面上叠加眼部轮廓 |
