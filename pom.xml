@@ -38,19 +38,20 @@
             <version>${javafx.version}</version>
         </dependency>
 
-        <!-- JavaCV (OpenCV) -->
+        <!-- JavaCV (OpenCV) — 已包含 OpenCV DNN 模块，可用于人脸关键点检测 -->
         <dependency>
             <groupId>org.bytedeco</groupId>
             <artifactId>javacv-platform</artifactId>
             <version>${javacv.version}</version>
         </dependency>
 
-        <!-- MediaPipe Face Mesh -->
-        <dependency>
-            <groupId>org.bytedeco</groupId>
-            <artifactId>mediapipe</artifactId>
-            <version>0.10.9-1.5.10</version>
-        </dependency>
+        <!--
+            ⚠️ MediaPipe 没有官方 Java/Maven 绑定。
+            人脸关键点检测改用 OpenCV DNN 方案：
+            加载 MediaPipe Face Mesh 的 ONNX 模型，通过 OpenCV DNN 推理。
+            模型文件需手动下载到项目根目录的 models/ 文件夹。
+            详见 FaceDetector.java 中的说明。
+        -->
 
         <!-- 单元测试 -->
         <dependency>

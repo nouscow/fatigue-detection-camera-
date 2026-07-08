@@ -89,7 +89,7 @@ public class FrameConverter {
         writableImage.getPixelWriter().setPixels(
                 0, 0, width, height,
                 PixelFormat.getByteRgbInstance(),
-                pixelBuffer,
+                ByteBuffer.wrap(pixelBuffer),
                 width * 3 // scanline stride
         );
 
