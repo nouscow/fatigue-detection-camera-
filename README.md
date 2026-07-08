@@ -1,26 +1,196 @@
-# team-emergency-Food
+# 人物疲劳监测摄像头（Fatigue Detection Camera）
 
-应急食品管理系统 —— emergency-Food 团队课程项目
+基于 Java 17 + JavaFX 的桌面端实时疲劳监测系统，通过摄像头捕捉人脸关键点，计算眼部开合度（EAR），综合判断疲劳程度并发出预警。
 
-## 项目简介
+> 南昌航空大学 · 软件工程2025级暑期实训项目
+> 主题：Agentic 数字团队协同项目实训 —— "人作为指挥官，AI 作为数字队员"
 
-本项目是一个基于 Java 的应急食品管理系统，用于在突发情况下对食品物资进行高效的分配与管理。系统面向应急场景，提供食品入库、出库、库存查询、分配记录等核心功能。
+## 项目目标
 
-## 技术栈
+开发一款桌面应用，通过摄像头实时检测人脸，分析眼部开合度（EAR），判断疲劳程度并在界面中发出预警。系统面向驾驶、办公、课堂等场景，核心功能可在 20 天内交付。
 
-- **语言**：Java 17
-- **开发工具**：IntelliJ IDEA
-- **版本控制**：Git + Gitee
+## 核心功能（第一优先级）
+
+本项目的最小可交付版本聚焦以下五项核心能力：
+
+1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
+2. **人脸关键点检测** — 基于 MediaPipe Face Mesh 提取面部 468 个关键点，在画面上叠加眼部、嘴部轮廓。
+3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
+4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
+5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
+
+## 团队成员
+
+| 角色 | 代号 | 职责 |
+|------|------|------|
+| 架构师/组织者 | designer 樊 | 项目规划、技术选型、模块集成、Git 版本管理、答辩主讲 |
+| 核心开发者 | coder 李 | 摄像头采集、MediaPipe 人脸检测、EAR 计算、疲劳判定算法 |
+| UI 与文档 | ppter 沈 | JavaFX 界面、仪表盘、预警交互、答辩 PPT、演示视频 |
+
+## 技术方案
+
+### 总体架构
+
+```
+┌─────────────────────────────────────────────┐
+│              JavaFX 客户端                    │
+│                                              │
+│  ┌────────────┐  ┌──────────┐  ┌─────────┐  │
+│  │ 实时视频面板 │  │ 疲劳仪表盘│  │ 预警弹窗 │  │
+│  │ (摄像头画面) │  │ (指数+状态)│  │ (闪烁+音)│  │
+│  └──────┬─────┘  └────┬─────┘  └────┬────┘  │
+│         └──────────────┼─────────────┘       │
+│                  Controller 层               │
+│            (视频帧处理、事件分发)              │
+│                       │                      │
+│                  Service 层                  │
+│         ┌─────────────┼──────────────┐       │
+│    人脸检测引擎    EAR 特征提取    疲劳判定器  │
+│    (MediaPipe)    (关键点计算)    (滑窗+阈值) │
+└─────────────────────────────────────────────┘
+```
+
+### 核心技术栈
+
+| 类别 | 技术 | 用途 |
+|------|------|------|
+| 开发语言 | Java 17 | 主语言 |
+| GUI 框架 | JavaFX 17 | 桌面界面、CSS 美化 |
+| 计算机视觉 | JavaCV (OpenCV) + MediaPipe Face Mesh | 摄像头采集、人脸 468 关键点提取 |
+| 构建工具 | Maven 3.8+ | 依赖管理、打包 |
+| 版本控制 | Git + Gitee | 协作、备份 |
+
+### Maven 依赖
+
+```xml
+<dependencies>
+    <!-- JavaFX -->
+    <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-controls</artifactId>
+        <version>17.0.6</version>
+    </dependency>
+    <dependency>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-fxml</artifactId>
+        <version>17.0.6</version>
+    </dependency>
+    <!-- JavaCV (OpenCV) -->
+    <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>javacv-platform</artifactId>
+        <version>1.5.10</version>
+    </dependency>
+    <!-- MediaPipe Face Mesh -->
+    <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>mediapipe</artifactId>
+        <version>0.10.9-1.5.10</version>
+    </dependency>
+</dependencies>
+```
+
+### EAR 算法原理
+
+EAR（Eye Aspect Ratio）通过眼部 6 个关键点计算：
+
+```
+        P2    P3
+       /        \
+ P1 ——            —— P4
+       \        /
+        P6    P5
+
+EAR = (|P2-P6| + |P3-P5|) / (2 × |P1-P4|)
+```
+
+睁眼时 EAR ≈ 0.25–0.35，闭眼时 EAR 急剧下降至 < 0.2。当 EAR < 0.2 且连续 ≥ 8 帧（约 0.5 秒），判定为一次闭眼事件。
+
+### 疲劳指数计算
+
+采用 90 帧滑动窗口（约 6 秒），统计窗口内闭眼事件占比：
+
+```
+fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
+```
+
+| 疲劳指数 | 状态 | 表现 |
+|----------|------|------|
+| 0 – 29 | 正常 | 绿色，无操作 |
+| 30 – 59 | 轻度疲劳 | 黄色，界面提示 |
+| ≥ 60 | 重度疲劳 | 红色闪烁 + 报警音 |
+
+## 迭代计划（20 天）
+
+### 第一阶段：核心骨架（第 1–7 天）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| D1 | 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库 | 搭建 JavaCV 环境，编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 用 Scene Builder 生成 JavaFX 窗口骨架（BorderPane：中央 ImageView，右侧仪表盘区域） |
+| D2 | 设计帧处理管线接口，定义视频帧从采集到显示的完整流程 | 实现 MediaPipe Face Mesh 调用，提取 468 个关键点，验证输出 | 用 FXML + CSS 美化界面，添加"开始监测"按钮和帧率显示 |
+| D3 | 实现摄像头线程管理（独立线程采集，Platform.runLater 更新 UI） | 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 添加眼部关键点绘制叠加层，在画面上实时显示眼部轮廓 |
+| D4 | 设计疲劳指数算法（滑窗累加），实现数据结构 | 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 |
+| D5 | 集成疲劳指数计算，输出 0–100 归一化数值 | 调优阈值参数，在不同人脸上测试 EAR 稳定性 | 添加疲劳指数仪表盘（圆形 ProgressIndicator），颜色渐变绿→黄→红 |
+| D6 | 集成预警系统：判断疲劳指数区间，触发对应等级的预警 | 处理边界情况：人脸丢失、画面无人、光线变化 | 用 JavaFX Timeline 实现预警闪烁效果，添加 MediaPlayer 报警音 |
+| D7 | **阶段审查**：完整演示 摄像头→关键点→EAR→疲劳指数→预警 全链路 | 修复阶段审查发现的 Bug | 录制第一阶段演示视频 |
+
+### 第二阶段：稳定性与打磨（第 8–14 天）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| D8 | 代码审查，整理包结构，统一命名规范 | 优化帧传递：解决 Frame 内存泄漏（确保 release），稳定 15fps | 界面微调：统一字体、配色，添加状态栏（摄像头状态、运行时长） |
+| D9 | 编写配置文件 config.properties（摄像头编号、EAR 阈值、预警灵敏度） | 增加平滑滤波（滑动平均 EAR），减少关键点抖动带来的误判 | 添加"设置"面板，运行时可调整阈值参数 |
+| D10 | 实现配置热加载，修改配置文件后无需重启 | 处理异常场景：摄像头被占用、中途断开、权限不足 | 添加异常状态提示（弹窗或状态栏文字） |
+| D11 | 打包为可执行 fat jar（mvn package shade:shade） | 在不同机器上测试打包产物，修复原生库加载问题 | 制作操作说明文档 |
+| D12 | 端到端测试：不同光照、不同人脸、不同角度 | 根据测试结果微调阈值和滑窗参数 | 制作答辩 PPT 初稿 |
+| D13 | 编写 README 用户手册（环境要求、运行方式、参数说明） | 准备离线演示方案：若摄像头不可用，使用预录视频文件 | 制作演示视频（启动→监测→闭眼→预警→恢复正常） |
+| D14 | **阶段审查**：完整功能 + 稳定性测试，确认可以答辩 | 最终 Bug 修复 | PPT 终稿，排练演讲 |
+
+### 第三阶段：答辩准备（第 15–20 天）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| D15 | 预演答辩：模拟评委提问，准备应答 | 准备演示环境（测试摄像头、 lighting） | 排练演讲，控制时间 8 分钟内 |
+| D16 | 整理答辩话术：重点讲疲劳检测原理、EAR 算法、阈值确定依据 | 代码加 JavaDoc 注释，确保代码可读 | 制作最终版 PPT |
+| D17 | 准备 Q&A 应答材料（MediaPipe 原理、JavaFX 线程模型、性能优化） | 最终回归测试 | 录制备用演示视频 |
+| D18 | 打印纸质材料 | 检查打包产物完整性 | 打印用户手册 |
+| D19 | 设备检查，备用方案确认 | 准备两台电脑（主力 + 备用） | 确认 PPT、视频、文档齐全 |
+| D20 | **终验答辩** | 现场演示 + 回答技术问题 | 配合操作 PPT |
 
 ## 目录结构
 
 ```
-team-emergency-Food/
-├── src/                # 源代码
-├── project/            # 项目资料
-├── .gitignore          # Git 忽略规则
-├── README.md           # 项目说明
-└── team-emergency-Food.iml  # IntelliJ 模块配置
+opencv_project/
+├── src/
+│   └── main/
+│       └── java/
+│           └── com/fatigue/
+│               ├── App.java                  # 应用入口
+│               ├── controller/
+│               │   └── MainController.java   # 视频帧处理、事件分发
+│               ├── service/
+│               │   ├── CameraService.java    # 摄像头采集线程
+│               │   ├── FaceDetector.java     # MediaPipe Face Mesh 封装
+│               │   ├── EarCalculator.java    # EAR 计算
+│               │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
+│               ├── model/
+│               │   ├── FaceLandmarks.java    # 关键点数据类
+│               │   └── FatigueState.java     # 疲劳状态枚举
+│               ├── config/
+│               │   └── AppConfig.java        # 配置读取
+│               └── util/
+│                   └── FrameConverter.java   # JavaCV Frame → JavaFX Image
+│       └── resources/
+│           ├── fxml/
+│           │   └── main.fxml                 # FXML 布局
+│           ├── css/
+│           │   └── style.css                 # 样式
+│           └── audio/
+│               └── alarm.wav                 # 报警音效
+├── config.properties                         # 运行时配置
+├── pom.xml
+├── .gitignore
+└── README.md
 ```
 
 ## 快速开始
@@ -28,25 +198,50 @@ team-emergency-Food/
 ### 环境要求
 
 - JDK 17
-- IntelliJ IDEA（推荐）
+- Maven 3.8+
+- USB 摄像头（或笔记本内置摄像头）
 
-### 运行方式
+### 运行
 
-1. 克隆本仓库：
+```bash
+# 编译
+mvn clean package
 
-   ```bash
-   git clone https://gitee.com/dekao_nous/team-emergency-Food.git
-   ```
+# 运行
+mvn javafx:run
+```
 
-2. 使用 IntelliJ IDEA 打开项目目录
+### 配置参数（config.properties）
 
-3. 运行 `src/Main.java` 即可启动
+```properties
+# 摄像头编号（默认 0，即默认摄像头）
+camera.index=0
 
-## 团队成员
+# EAR 闭眼阈值（低于此值视为闭眼）
+ear.threshold=0.2
 
-| 成员 | 职责 |
+# 闭眼持续帧数（连续多少帧判定为闭眼事件）
+ear.closed.frames=8
+
+# 滑窗大小（帧数）
+window.size=90
+
+# 轻度疲劳阈值
+fatigue.yellow=30
+
+# 重度疲劳阈值
+fatigue.red=60
+```
+
+## 风险与对策
+
+| 风险 | 对策 |
 |------|------|
-|      |      |
+| MediaPipe Java 绑定不稳定 | 提前在 D1–D2 验证，若不可用降级为 OpenCV Haar 级联人脸 + 眼部 ROI 检测 |
+| 摄像头 Frame → JavaFX Image 转换卡顿 | 使用 PixelWriter 直接写 WritableImage，避免中间 byte[] 拷贝 |
+| 不同光照下 EAR 误判 | 增加滑动平均滤波，config.properties 支持运行时调参 |
+| 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
+| 打包后原生库加载失败 | 测试 Windows 10/11 环境，fat jar 中包含 javacv-platform 的 native 库 |
 
 ## 许可证
 
