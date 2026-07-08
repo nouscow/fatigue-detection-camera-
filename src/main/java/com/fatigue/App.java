@@ -5,6 +5,7 @@ import javafx.application.Application;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.stage.Stage;
 
 /**
@@ -43,8 +44,8 @@ public class App extends Application {
         primaryStage.setMinWidth(800);
         primaryStage.setMinHeight(500);
 
-        // TODO【樊】可选：设置窗口图标
-        // primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/icon.png")));
+        // 设置窗口图标
+        primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/images/icon.png")));
 
         primaryStage.show();
         System.out.println("[App] 应用已启动");
