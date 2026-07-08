@@ -20,11 +20,11 @@
 
 ### 第一阶段进度小结
 
-**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、编译验证通过。
+**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过。
 
 **李（已完成）**：JavaCV 依赖解析、FaceDetector DNN 代码（bytedeco 7参数 + FloatIndexer）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）。**待完成**：下载 ONNX 模型、调试 DNN 推理、实现 CameraService 采集循环。
 
-**沈**：.............。
+**沈**：尚未开始任何工作。
 
 ---
 

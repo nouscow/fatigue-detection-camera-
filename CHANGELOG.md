@@ -5,6 +5,25 @@
 
 ---
 
+## 2026-07-08 · Launcher 修复与应用启动验证
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 完成事项
+
+- **创建 Launcher.java**：解决 JavaFX 11+ 模块系统"missing runtime components"错误。App.java 继承 Application 且有 main 方法时，JVM 会检查模块配置。Launcher.java 不继承 Application，作为入口转发调用，绕过此限制。pom.xml 中 javafx-maven-plugin 和 shade-plugin 的 mainClass 均已更新为 `com.fatigue.Launcher`。
+- **添加应用图标**：将 icon.png 放入 `src/main/resources/images/`，App.java 中设置 `primaryStage.getIcons()`，标题栏和任务栏显示图标。
+- **启动验证**：`mvn javafx:run` → BUILD SUCCESS，应用正常启动、显示窗口、干净关闭。日志确认 AppConfig 加载、FaceDetector 初始化（模型缺失提示正常）、资源释放均无报错。
+
+### 编译验证
+
+```
+mvn compile     → 11 source files, 0 errors
+mvn javafx:run  → 应用启动成功，关闭正常
+```
+
+---
+
 ## 2026-07-08 · 项目初始化
 
 **参与人**：designer 樊、coder 李（QoderWork 辅助搭建）
