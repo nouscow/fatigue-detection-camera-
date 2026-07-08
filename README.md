@@ -135,7 +135,8 @@ opencv_project/
 ├── src/
 │   ├── main/
 │   │   └── java/com/fatigue/
-│   │       ├── App.java                  # 应用入口
+│   │       ├── App.java                  # 应用入口（JavaFX Application）
+│   │       ├── Launcher.java             # 启动器（解决 JavaFX 11+ 模块检查）
 │   │       ├── controller/
 │   │       │   └── MainController.java   # 视频帧处理、事件分发
 │   │       ├── service/
@@ -153,6 +154,7 @@ opencv_project/
 │   │   └── resources/
 │   │       ├── fxml/main.fxml            # FXML 布局
 │   │       ├── css/style.css             # 样式
+│   │       ├── images/icon.png           # 应用图标
 │   │       └── audio/                    # 报警音效（需自行添加 alarm.wav）
 │   └── test/java/com/fatigue/
 │       └── EarCalculatorTest.java        # EAR + FatigueState 单元测试
