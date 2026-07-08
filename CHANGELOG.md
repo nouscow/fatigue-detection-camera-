@@ -5,6 +5,56 @@
 
 ---
 
+## 2026-07-08 · ONNX Runtime 迁移 & 摄像头显示修复
+
+**参与人**：coder 李、designer 樊（QoderWork 辅助）
+
+### P0 问题修复：ONNX 模型加载失败
+
+**问题**：OpenCV DNN 无法加载 face_mesh.onnx 模型，因为模型期望 NHWC `[1,256,256,3]` 输入，而 OpenCV DNN 强制以 NCHW 解读所有 tensor。
+
+**解决方案**：从 OpenCV DNN 迁移到 ONNX Runtime Java API。
+
+| 文件 | 变更 |
+|------|------|
+| pom.xml | 新增 `com.microsoft.onnxruntime:onnxruntime:1.17.0` 依赖 |
+| FaceDetector.java | 完全重写：`Net faceMeshNet` → `OrtEnvironment` + `OrtSession`；`init()` 创建 OrtSession；`detect()` 使用 `OnnxTensor.createTensor()` 构建 NHWC 输入；新增 `matToNHWC()` 方法完成 BGR→RGB 转换 + /255.0 归一化；新增 `flattenFloatArray()` / `flattenRecursive()` 处理 4D 输出数组 |
+| models/face_mesh.onnx | 恢复为原始 NHWC 输入状态（perm=[0,3,1,2]） |
+| models/README.md | 更新推理引擎说明 |
+
+### P0 问题修复：摄像头黑屏
+
+**问题**：点击"开始监测"按钮后摄像头画面不显示（黑屏）。
+
+**根因**：
+1. `MainController.onToggleMonitor()` 方法体被注释掉，按钮点击无效果
+2. `CameraService.captureLoop()` 中 `grabber.grab()` 复用底层 buffer，导致帧数据被覆盖
+
+**修复**：
+
+| 文件 | 变更 |
+|------|------|
+| MainController.java | 取消注释 `onToggleMonitor()` 方法体，恢复摄像头启停逻辑 |
+| CameraService.java | `callback.onFrame(frame)` → `callback.onFrame(frame.clone())`，防止 buffer 复用导致黑帧 |
+
+### P1 问题修复：OnnxTensor 输出解析 ClassCastException
+
+**问题**：`tensor.getValue()` 返回 `float[][][][]`（4D 数组，对应 shape [1,1,1,1434]），代码错误地强制转换为 `FloatBuffer`。
+
+**修复**：在 `FaceDetector.parseOutput()` 中新增 `flattenFloatArray()` 方法，递归展平任意维度的 float 数组为 1D `float[]`，同时兼容 `FloatBuffer` 返回。
+
+### 验证结果
+
+```
+mvn compile             → 11 source files, 0 errors
+mvn javafx:run          → BUILD SUCCESS
+摄像头启动              → 正常显示画面
+人脸检测                → 每帧解析 478 个关键点，无错误
+应用关闭                → 资源正确释放
+```
+
+---
+
 ## 2026-07-08 · ONNX 模型调试 & NCHW/NHWC 兼容性问题
 
 **参与人**：coder 李（QoderWork 辅助调试）
