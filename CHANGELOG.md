@@ -5,6 +5,56 @@
 
 ---
 
+## 2026-07-08 · ONNX 模型调试 & NCHW/NHWC 兼容性问题
+
+**参与人**：coder 李（QoderWork 辅助调试）
+
+### 问题发现
+
+**ONNX 模型已成功下载到 models/ 目录**，但 OpenCV DNN 加载时报错：
+
+```
+[ERROR] DNN/ONNX: ERROR during processing node with 1 inputs and 1 outputs:
+[Transpose]:(onnx_node_output_0!input_nhwc) from domain='ai.onnx'
+> error: (-215:Assertion failed) inputs.size() > 0 in function 'cv::dnn::PermuteLayerImpl::getMemoryShapes'
+```
+
+### 根因分析
+
+1. **模型输入格式不匹配**：face_mesh.onnx 从 TensorFlow 导出，内部期望 NHWC `[1, 256, 256, 3]` 输入布局。但 OpenCV DNN 的 `blobFromImage()` 始终产出 NCHW `[1, 3, H, W]` 格式，且 OpenCV DNN 读取 blob 时**强制按 NCHW 解读**，无法更改。
+
+2. **模型实际输入尺寸**：256×256（非最初文档中写的 192×192），代码中 `INPUT_SIZE` 常量需更新。
+
+3. **ONNX 图修改尝试**：尝试用 Python `onnx` 库修改模型图 —— 将原输入重命名为 `input_nhwc`，插入新的 Transpose 节点（NCHW→NHWC, perm=[0,2,3,1]）。但 OpenCV DNN 的 ONNX 解析器无法正确连接新节点的输入，导致 `inputs.size() > 0` 断言失败。
+
+### 技术踩坑记录
+
+- OpenCV DNN 的 `readNetFromONNX()` 不支持任意 ONNX 图操作，对 Transpose 节点的输入解析有限制
+- `onnx` Python 库修改图结构后，需要确保 graph.input 的 ValueInfoProto 与新节点正确关联
+- JavaCV `Mat.createIndexer(true)` 的 `true` 参数表示 `physicalSize`，可用于多维索引
+
+### 当前阻塞项（P0）
+
+| 问题 | 说明 |
+|------|------|
+| ONNX 模型加载失败 | 需要修复模型图修改方案，或寻找兼容的 NCHW 模型，或换用 ONNX Runtime Java |
+
+### 可选解决方案
+
+1. **方案一**：修复 ONNX 图修改 — 不新增节点，而是直接修改现有第一个 Transpose 的 perm 属性和输入 shape
+2. **方案二**：寻找社区已转换好的 NCHW 兼容 face_mesh.onnx
+3. **方案三**：引入 ONNX Runtime Java 替代 OpenCV DNN（需额外 Maven 依赖）
+4. **方案四**：改用 OpenCV Haar 级联做 68 关键点检测（放弃 468 点 Face Mesh）
+
+### 代码变更
+
+| 文件 | 变更 |
+|------|------|
+| FaceDetector.java | `createBlobNHWC()` 简化为标准 `blobFromImage()` 调用；移除未使用的 `UByteIndexer` 导入 |
+| models/face_mesh.onnx | 被 Python 脚本修改过（当前状态：不可用，需恢复或重新下载） |
+
+---
+
 ## 2026-07-08 · 项目初始化
 
 **参与人**：designer 樊、coder 李（QoderWork 辅助搭建）
