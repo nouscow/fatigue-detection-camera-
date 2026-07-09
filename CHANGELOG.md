@@ -5,6 +5,56 @@
 
 ---
 
+## 2026-07-09 · 璃月星夜 → 枫丹潮汐 UI 主题迁移
+
+**参与人**：designer 樊（QoderWork 辅助实现）
+
+### 背景
+
+基于 `UI设计方案_疲劳监测系统.md` 枫丹潮汐设计方案，将原璃月星夜主题全量迁移至枫丹潮汐主题。涉及 5 个源文件的全局配色替换、文字标签更新和注释同步。
+
+### 设计差异
+
+| 元素 | 旧（璃月星夜） | 新（枫丹潮汐） |
+|------|--------------|--------------|
+| 背景 | `#0B1A2E` 渊海蓝 | `#0C1828` 深海青 |
+| 金色 | `#D4AF37` 琥珀金 | `#C9B78A` 柔金 |
+| 正常色 | `#7BE0AD` 翠青 | `#68C3A0` 柔翡翠 |
+| 轻度色 | `#F5D742` 明黄 | `#CEA85E` 金琥珀 |
+| 重度色 | `#FF6B35` 焰红 | `#D5634A` 珊瑚红 |
+| 主文字 | `#F5E6C8` 琉璃白 | `#E4D7C3` 米白暖光 |
+| 次文字 | `#908A70` | `#A09780` 灰褐 |
+
+### 文件变更
+
+| 文件 | 主要变更 |
+|------|----------|
+| `FatigueState.java` | 三态颜色值更新：NORMAL `#68C3A0`（柔翡翠）、YELLOW `#CEA85E`（金琥珀）、RED `#D5634A`（珊瑚红）；注释从翠青/明黄/焰红改为柔翡翠/金琥珀/珊瑚红，元素对应从风/岩/火改为水/金/火 |
+| `style.css` | 全量重写为枫丹潮汐主题：新增 CSS 变量声明（`.root` 下）；背景渐变 `#0C1828→#112236→#1A2D46`；工具栏渐变 `#0F1E32→#1C3255→#0F1E32`；金色装饰 `#C9B78A`；进度条轨道改为 `rgba(255,255,255,0.1)` 半透亮；fatigue-ring 添加 `dropshadow` 辉光效果；按钮 hover 背景 `rgba(201,183,138,0.2)`；所有注释从"璃月"改为"枫丹潮汐" |
+| `main.fxml` | 工具栏标题添加副标题"枫丹·水仙庭 \| 潮汐"；区块标题改为 ①水文·实时EAR、②潮汐·疲劳指数、③状态·「枫钟」；底部状态栏："⚗ 观测已启"、"模型在线"、"水仙十字结社·司巡察"；字体改为 Noto Sans CJK SC |
+| `MainController.java` | 硬编码颜色替换：`#908A70`→`#A09780`（2处状态指示灯）、`#7BE0AD`→`#68C3A0`（轮廓绘制色）、`#F5D742`→`#CEA85E`（EAR虚线色）；注释同步：翠青→柔翡翠、璃月→枫丹、明黄→金琥珀；恢复丢失的 `drawEyeLandmarks`/`drawEyeContour`/`drawEARPoints` 三个眼部绘制方法 |
+| `App.java` | 窗口标题："人物疲劳监测摄像头 · 璃月星夜" → "人物疲劳监测摄像头 · 枫丹潮汐" |
+
+### 文档同步更新
+
+| 文档 | 变更 |
+|------|------|
+| README.md | 风险表 5 项标记 ✅；删除 6 条重复旧 TODO；OpenCV DNN → ONNX Runtime；config 参数 6→7 |
+| 用户手册 | 新增 `face.lost.timeout=180` 配置项说明；FAQ 中 DNN 推理 → ONNX Runtime 推理 |
+| 答辩PPT大纲 | 技术栈描述 OpenCV DNN → ONNX Runtime；Q&A 中 DNN 推理 → ONNX Runtime 推理 |
+
+### 编译与运行验证
+
+```
+mvn compile        → 11 source files, 0 errors
+mvn javafx:run     → BUILD SUCCESS
+模型加载            → ONNX Runtime 正常，input shape [1,256,256,3]
+人脸检测            → 每帧 478 关键点，Identity tensor shape [1,1,1,1434]
+摄像头启动          → 正常
+```
+
+---
+
 ## 2026-07-09 · Fat Jar 打包验证 & 原生库加载修复
 
 **参与人**：coder 李（QoderWork 辅助）
@@ -42,6 +92,30 @@ ONNX Runtime 模型加载     → 正常（input shape [1,256,256,3]）
 - Fat jar 体积较大（766 MB），主要因为 `javacv-platform` 包含所有平台（Windows/Linux/macOS/ARM）的原生库。如需优化体积，可替换为平台特定依赖（如 `javacv` + `windows-x86_64` classifier），可将体积降至 ~200 MB。
 - 运行 fat jar 时，`models/face_mesh.onnx` 和 `config.properties` 需位于工作目录下（相对路径加载）。
 - JavaFX 会输出 `Unsupported JavaFX configuration` 警告，这是因为从 classpath（而非 module-path）加载 JavaFX，不影响功能。
+
+---
+
+## 2026-07-09 · 关键 Bug 修复（运行时稳定性）
+
+**参与人**：designer 樊（QoderWork 辅助审查）
+
+### 修复列表
+
+| # | 严重性 | 文件 | 问题 | 修复方案 |
+|---|--------|------|------|----------|
+| 1 | CRITICAL | FaceDetector.java | `OnnxTensor` 和 `OrtSession.Result` 在 `hasFace()` 分支中被二次 `close()`，导致原生内存崩溃 | 移除 `hasFace()` 检查内的重复 `close()` 调用（已在前面释放） |
+| 2 | CRITICAL | MainController.java | `CameraService.frame.clone()` 分配的 Frame 从未 `close()`，每帧泄漏 ~920KB 原生内存，数分钟内耗尽 RAM | 在 `processFrame()` 中 `convert()` + `detect()` 后立即调用 `frame.close()` |
+| 3 | CRITICAL | FrameConverter.java | 摄像头线程写 `WritableImage`、JavaFX 渲染线程读同一张图，产生画面撕裂 | 改为双缓冲（`buffers[0]` / `buffers[1]` 交替写入），写后缓冲区、读前缓冲区，互不干扰 |
+| 4 | CRITICAL | MainController.java | 无人脸时 `FatigueJudge.onNoFaceDetected()` 从未被调用，疲劳指数冻结在最后一次值不衰减 | 在 `!faceDetected` 分支中调用 `fatigueJudge.onNoFaceDetected()` 注入非闭眼帧 |
+| 5 | HIGH | MainController.java | `face.lost.timeout=180` 配置项已定义但从未使用，人脸丢失后疲劳状态永不重置 | 新增 `noFaceFrameCount` 计数器，连续超时后调用 `fatigueJudge.reset()` |
+| 6 | HIGH | MainController.java | 停止监测后 `earHistory`（5 帧平滑队列）、`frameCount`、`lastFpsTime` 未重置，重启后首几帧数据错误 | 在 `onToggleMonitor()` 停止分支中清空 `earHistory`、重置 `frameCount` / `lastFpsTime` / `noFaceFrameCount` |
+
+### 编译验证
+
+```
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，模型加载正常，应用正常启动
+```
 
 ---
 
