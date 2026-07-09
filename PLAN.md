@@ -2,7 +2,7 @@ kii# 迭代计划（20 天）
 
 > ✅ = 已完成 &nbsp;&nbsp; 📋 = 待完成 &nbsp;&nbsp; 🟡 = 部分完成
 >
-> 最后更新：2026-07-09（项目第 3 天 · 动态重排）
+> 最后更新：2026-07-09（项目第 3 天 · 动态重排 · 实际进度超前：D9 设置面板 + 系统托盘已提前完成）
 
 ---
 
@@ -46,6 +46,8 @@ kii# 迭代计划（20 天）
 - 内存泄漏修复（frame.clone），15fps 稳定运行
 - Fat Jar 打包验证（shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动成功）
 - ONNX 模型 NHWC 恢复，摄像头画面正常显示，每帧 478 关键点检测验证通过
+- **齿轮设置面板**（SettingsDialog.java）：运行时调参（模型路径、摄像头编号、EAR 阈值、闭眼帧数、滑窗大小、疲劳阈值、人脸丢失超时），读写 config.json，支持模型热切换
+- **系统托盘后台运行**（SystemTrayManager.java）：AWT SystemTray + Swing JPopupMenu（恢复窗口/暂停监测/退出），中文正常显示，双击恢复窗口
 
 ### 沈
 
@@ -70,7 +72,7 @@ kii# 迭代计划（20 天）
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | D8 | — | — | 🔴 按测试清单逐项验收功能，记录 Bug 和体验问题 |
-| D9 | — | 🔴 齿轮设置面板实现（齿轮按钮→设置对话框，运行时调参，读写 config.properties）<br>🔴 后台运行（系统托盘最小化，后台持续监测） | 🔴 设计设置面板布局方案，输出给樊实现 |
+| D9 | — | ✅ 齿轮设置面板实现（SettingsDialog.java，运行时调参，读写 config.json）<br>✅ 后台运行（SystemTrayManager.java，系统托盘最小化，后台持续监测） | ✅ 设计设置面板布局方案（已合并到最终 UI） |
 | D10 | — | — | 🔴 编写操作说明文档（图文版） |
 | D11 | — | — | 🔴 制作答辩 PPT 初稿 |
 | D12 | 🔴 端到端测试：不同光照、不同人脸、不同角度 | 🔴 根据测试结果微调阈值和滑窗参数 | 🔴 录制演示视频（启动→监测→闭眼→预警→恢复正常） |
@@ -95,6 +97,6 @@ kii# 迭代计划（20 天）
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
 | P1 | 报警音效文件放置 | 全员 | 下载 alarm.wav 放入 `src/main/resources/audio/`，取消 MainController 中报警音效加载的注释 |
-| P1 | 齿轮设置面板实现 | coder 李 | 工具栏齿轮按钮打开设置面板，支持运行时修改 EAR 阈值、滑窗大小、疲劳阈值等参数，读取/写入 config.properties |
-| P2 | 后台运行（系统托盘最小化） | coder 李 | 最小化时缩至系统托盘继续监测，托盘菜单支持恢复窗口/退出，JavaFX Stage 配合 AWT SystemTray 实现 |
 | P2 | 用户手册与实际项目对齐 | 樊 | 手册中 jar 包名 `fatigue-monitor-1.0.jar` 改为实际 `fatigue-detection-camera-1.0-SNAPSHOT.jar`；补充 haarcascade_frontalface_default.xml 说明；FAQ 添加 face_mesh.onnx 模型下载地址 |
+| P3 | 端到端实测验证 | 沈 | 在真机上体验原型，记录交互问题和改进建议（原 D3 任务尚未执行） |
+| P3 | 录制第一阶段演示视频 | 沈 | 整理阶段成果截图，录制演示视频（原 D7 任务） |
