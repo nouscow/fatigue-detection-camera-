@@ -73,6 +73,53 @@ public class FaceDetector {
     /** Frame ↔ Mat 转换器（复用 JavaCV 的摄像头采集能力） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
+    /** 项目根目录缓存（启动时自动探测） */
+    private static File projectRoot;
+
+    /**
+     * 智能解析项目文件路径 — 兼容 IDEA / Maven / 命令行等不同运行环境。
+     *
+     * <p>查找顺序：
+     * <ol>
+     *   <li>当前工作目录下的相对路径</li>
+     *   <li>从当前目录向上逐级查找项目根目录（通过 pom.xml 定位）</li>
+     * </ol>
+     * </p>
+     *
+     * @param relativePath 相对于项目根目录的路径（如 "models/face_mesh.onnx"）
+     * @return 解析后的 File 对象（不一定存在，调用方需自行检查 exists()）
+     */
+    private static File resolveProjectFile(String relativePath) {
+        // 1. 先试当前工作目录
+        File direct = new File(relativePath);
+        if (direct.exists()) {
+            return direct;
+        }
+
+        // 2. 从当前目录向上查找项目根（含 pom.xml 的目录）
+        if (projectRoot == null) {
+            File dir = new File(System.getProperty("user.dir"));
+            for (int i = 0; i < 10 && dir != null; i++) {
+                if (new File(dir, "pom.xml").exists()) {
+                    projectRoot = dir;
+                    System.out.println("[FaceDetector] 项目根目录: " + projectRoot.getAbsolutePath());
+                    break;
+                }
+                dir = dir.getParentFile();
+            }
+        }
+
+        if (projectRoot != null) {
+            File resolved = new File(projectRoot, relativePath);
+            if (resolved.exists()) {
+                return resolved;
+            }
+        }
+
+        // 3. 兜底：返回原始相对路径（让调用方报 "文件未找到" 错误）
+        return direct;
+    }
+
     /**
      * 初始化人脸关键点模型。
      *
@@ -80,9 +127,10 @@ public class FaceDetector {
      */
     public void init() {
         System.out.println("[FaceDetector] 模型初始化 (ONNX Runtime)...");
+        System.out.println("[FaceDetector] 当前工作目录: " + new File(".").getAbsolutePath());
 
-        // Step 1: 检查模型文件
-        File modelFile = new File(FACE_MESH_MODEL);
+        // Step 1: 检查模型文件（智能路径解析）
+        File modelFile = resolveProjectFile(FACE_MESH_MODEL);
         if (!modelFile.exists()) {
             System.err.println("[FaceDetector] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
             System.err.println("[FaceDetector] 请将 face_mesh.onnx 放入 models/ 目录");
@@ -116,12 +164,29 @@ public class FaceDetector {
             System.out.println("[FaceDetector] 模型初始化完成 ✓");
 
             // Step 5: 加载 Haar 级联人脸检测器（用于 detectAll）
-            File cascadeFile = new File(HAAR_CASCADE);
+            File cascadeFile = resolveProjectFile(HAAR_CASCADE);
             if (cascadeFile.exists()) {
-                faceCascade = new CascadeClassifier(cascadeFile.getAbsolutePath());
+                // OpenCV 在 Windows 上无法处理含中文字符的文件路径，
+                // 需要将 XML 复制到临时目录（纯 ASCII 路径）再加载
+                File loadFile = cascadeFile;
+                if (!isAsciiPath(cascadeFile.getAbsolutePath())) {
+                    try {
+                        File tempCascade = new File(System.getProperty("java.io.tmpdir"),
+                                "haarcascade_frontalface_default.xml");
+                        java.nio.file.Files.copy(cascadeFile.toPath(), tempCascade.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        loadFile = tempCascade;
+                        System.out.println("[FaceDetector] Haar 级联已复制到临时目录（规避中文路径）: "
+                                + loadFile.getAbsolutePath());
+                    } catch (Exception copyEx) {
+                        System.err.println("[FaceDetector] 复制 Haar 级联到临时目录失败: " + copyEx.getMessage());
+                    }
+                }
+
+                faceCascade = new CascadeClassifier(loadFile.getAbsolutePath());
                 if (faceCascade.empty()) {
                     System.err.println("[FaceDetector] ⚠️ Haar 级联文件加载失败（文件可能损坏）: "
-                            + cascadeFile.getAbsolutePath());
+                            + loadFile.getAbsolutePath());
                     faceCascade = null;
                 } else {
                     System.out.println("[FaceDetector] Haar 级联加载完成 ✓");
@@ -531,6 +596,24 @@ public class FaceDetector {
         }
 
         return points;
+    }
+
+    /**
+     * 判断路径是否只包含 ASCII 字符（code point ≤ 127）。
+     *
+     * <p>OpenCV 的 CascadeClassifier 在 Windows 上无法打开含中文等非 ASCII 字符的路径，
+     * 此方法用于检测是否需要将文件复制到临时目录再加载。</p>
+     *
+     * @param path 文件路径
+     * @return true 表示路径全部为 ASCII 字符，OpenCV 可直接加载
+     */
+    private static boolean isAsciiPath(String path) {
+        for (int i = 0; i < path.length(); i++) {
+            if (path.charAt(i) > 127) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
