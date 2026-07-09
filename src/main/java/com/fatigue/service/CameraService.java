@@ -124,18 +124,20 @@ public class CameraService {
         return running;
     }
 
+    /** 连续采集失败计数 */
+    private int consecutiveGrabFailures = 0;
+
+    /** 最大连续失败次数，超过后尝试重启摄像头 */
+    private static final int MAX_GRAB_FAILURES = 30;
+
     /**
      * 采集循环 — 在独立线程中运行。
      *
-     * <p>TODO【李】实现要点：
-     * <ol>
-     *   <li>循环条件：running == true && !Thread.interrupted()</li>
-     *   <li>每帧调用 grabber.grab() 获取 Frame</li>
-     *   <li>如果 frame != null 且 callback != null，调用 callback.onFrame(frame)</li>
-     *   <li>使用 Thread.sleep(FRAME_INTERVAL_MS) 控制帧率</li>
-     *   <li>注意：grab() 返回的 Frame 可能被下次 grab 复用，
-     *       如果需要在回调中异步使用，必须 clone 一份</li>
-     * </ol>
+     * <p>包含异常处理：
+     * <ul>
+     *   <li>grab() 返回 null → 计数，超过阈值后尝试重启摄像头</li>
+     *   <li>grab() 抛异常 → 记录日志，持续失败则通知用户</li>
+     * </ul>
      */
     private void captureLoop() {
         while (running && !Thread.currentThread().isInterrupted()) {
@@ -143,9 +145,24 @@ public class CameraService {
                 long start = System.currentTimeMillis();
 
                 Frame frame = grabber.grab();
-                if (frame != null && callback != null) {
-                    // clone 防止下次 grab() 覆盖底层 buffer
-                    callback.onFrame(frame.clone());
+                if (frame != null) {
+                    consecutiveGrabFailures = 0;
+                    if (callback != null) {
+                        // clone 防止下次 grab() 覆盖底层 buffer
+                        callback.onFrame(frame.clone());
+                    }
+                } else {
+                    consecutiveGrabFailures++;
+                    if (consecutiveGrabFailures == 10) {
+                        System.err.println("[CameraService] 连续 10 帧采集失败，摄像头可能已断开");
+                    }
+                    if (consecutiveGrabFailures >= MAX_GRAB_FAILURES) {
+                        System.err.println("[CameraService] 连续 " + MAX_GRAB_FAILURES + " 帧采集失败，尝试重启摄像头...");
+                        if (tryRestartGrabber()) {
+                            consecutiveGrabFailures = 0;
+                            System.out.println("[CameraService] 摄像头重启成功");
+                        }
+                    }
                 }
 
                 // 控制帧率
@@ -159,8 +176,41 @@ public class CameraService {
                 break;
             } catch (Exception e) {
                 System.err.println("[CameraService] 采集异常: " + e.getMessage());
-                // TODO: 是否需要重试或通知 UI？
+                consecutiveGrabFailures++;
+                if (consecutiveGrabFailures >= MAX_GRAB_FAILURES) {
+                    System.err.println("[CameraService] 连续异常过多，尝试重启摄像头...");
+                    if (tryRestartGrabber()) {
+                        consecutiveGrabFailures = 0;
+                    }
+                }
             }
+        }
+    }
+
+    /**
+     * 尝试重启摄像头采集器。
+     *
+     * @return true 如果重启成功
+     */
+    private boolean tryRestartGrabber() {
+        try {
+            if (grabber != null) {
+                try {
+                    grabber.stop();
+                    grabber.release();
+                } catch (Exception ignored) {}
+                grabber = null;
+            }
+
+            int cameraIndex = AppConfig.getInstance().getCameraIndex();
+            grabber = new OpenCVFrameGrabber(cameraIndex);
+            grabber.setImageWidth(640);
+            grabber.setImageHeight(480);
+            grabber.start();
+            return true;
+        } catch (Exception e) {
+            System.err.println("[CameraService] 重启摄像头失败: " + e.getMessage());
+            return false;
         }
     }
 }

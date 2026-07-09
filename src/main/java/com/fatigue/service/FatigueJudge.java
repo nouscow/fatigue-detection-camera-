@@ -116,4 +116,41 @@ public class FatigueJudge {
         currentState = FatigueState.NORMAL;
         System.out.println("[FatigueJudge] 状态已重置");
     }
+
+    /**
+     * 重置所有状态（带原因日志）。
+     *
+     * @param reason 重置原因
+     */
+    public void reset(String reason) {
+        window.clear();
+        consecutiveClosedFrames = 0;
+        fatigueIndex = 0.0;
+        currentState = FatigueState.NORMAL;
+        System.out.println("[FatigueJudge] 状态已重置: " + reason);
+    }
+
+    /**
+     * 处理无人脸帧：向滑窗注入"非闭眼"帧，逐步稀释疲劳指数。
+     *
+     * <p>当连续多帧未检测到人脸时，调用此方法使疲劳指数自然衰减归零，
+     * 避免因历史数据残留导致误报。</p>
+     */
+    public void onNoFaceDetected() {
+        int windowSize = AppConfig.getInstance().getWindowSize();
+        // 注入一个"非闭眼"帧到滑窗
+        window.add(false);
+        while (window.size() > windowSize) {
+            window.poll();
+        }
+        consecutiveClosedFrames = 0;
+        // 重新计算疲劳指数
+        long closedCount = window.stream().filter(b -> b).count();
+        fatigueIndex = (window.isEmpty()) ? 0.0 : (double) closedCount / window.size() * 100.0;
+        currentState = FatigueState.fromIndex(
+                fatigueIndex,
+                AppConfig.getInstance().getFatigueYellow(),
+                AppConfig.getInstance().getFatigueRed()
+        );
+    }
 }

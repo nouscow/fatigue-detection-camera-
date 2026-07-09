@@ -2,7 +2,7 @@
 
 > 🟢 = 已完成 &nbsp;&nbsp; 🔴 = 未完成 &nbsp;&nbsp; 🟡 = 部分完成
 >
-> 最后更新：2026-07-09（基于源代码实际状态，核心平台 P0/P1 全部完成）
+> 最后更新：2026-07-08（基于 CHANGELOG 实际进度，P0 阻塞项已全部解决）
 
 ---
 
@@ -22,7 +22,7 @@
 
 **樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，翠青双层描边+琉璃白圆点+明黄虚线）、**Canvas/ImageView 坐标对齐**（640×480 匹配摄像头原始比例）。**待完成**：报警音效文件放置。
 
-**李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX Runtime 迁移（解决 NHWC 兼容性，从 OpenCV DNN 迁移至 ONNX Runtime Java）、parseOutput 扁平化解析（兼容任意维度 float 数组）、摄像头画面正常显示、每帧 478 关键点检测验证通过。**待完成**：处理边界情况（人脸丢失、光线变化）。
+**李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX 模型 NHWC 恢复、摄像头画面正常显示、每帧 478 关键点检测验证通过。**待完成**：处理边界情况（人脸丢失、光线变化）。
 
 **沈（已完成）**：UI 布局方案 + 配色方案（已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题色板 + FXML 骨架 + CSS 类名 + 交互流程）、答辩 PPT 大纲（`答辩PPT大纲_疲劳监测系统.md`，13 页结构 + 演讲话术 + Q&A 预案 + 时间分配）、竞品参考（`竞品参考_疲劳检测系统对比.md`，3 类方案对比 + 差异化优势 + 演讲话术）、用户手册（`用户手册_疲劳监测系统.md`，安装步骤 + 界面说明 + 配置参数 + FAQ）。**待完成**：真机体验反馈、演示视频录制。
 

@@ -38,6 +38,7 @@ public class AppConfig {
     private static final int DEFAULT_WINDOW_SIZE = 90;
     private static final double DEFAULT_FATIGUE_YELLOW = 30.0;
     private static final double DEFAULT_FATIGUE_RED = 60.0;
+    private static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
 
     private AppConfig() {}
 
@@ -110,6 +111,11 @@ public class AppConfig {
         return getDouble("fatigue.red", DEFAULT_FATIGUE_RED);
     }
 
+    /** 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态） */
+    public int getFaceLostTimeout() {
+        return getInt("face.lost.timeout", DEFAULT_FACE_LOST_TIMEOUT);
+    }
+
     // ========== 内部工具方法 ==========
 
     private int getInt(String key, int defaultValue) {
@@ -154,6 +160,9 @@ public class AppConfig {
                 
                 # 重度疲劳阈值（疲劳指数 >= 此值 → 红色报警）
                 fatigue.red=60
+                
+                # 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态，默认 180 ≈ 12秒）
+                face.lost.timeout=180
                 """;
         try {
             Files.writeString(path, defaultContent);
