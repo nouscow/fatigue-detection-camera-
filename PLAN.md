@@ -2,7 +2,7 @@
 
 > 🟢 = 已完成 &nbsp;&nbsp; 🔴 = 未完成 &nbsp;&nbsp; 🟡 = 部分完成
 >
-> 最后更新：2026-07-09（D11 fat jar 打包验证已通过）
+> 最后更新：2026-07-09（isValidEye 坐标 bug 修复 + 多人脸检测 + 波纹动画）
 
 ---
 
@@ -12,7 +12,7 @@
 |------|-------------|----------|----------|
 | D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟢 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🟢 UI 布局方案已提供（界面分区、交互流程、FXML 骨架、CSS 类名），已合并至 `UI设计方案_疲劳监测系统.md` |
 | D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟢 模型已迁移到 ONNX Runtime 推理，NHWC 输入兼容，摄像头画面正常显示，478 关键点检测正常 | 🟢 配色方案已提供（翠青/明黄/焰红三态色 + 暗色主题色板），已合并至 `UI设计方案_疲劳监测系统.md` |
-| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🟢 眼部关键点绘制叠加层已完成（Canvas 640×480，翠青双层描边+琉璃白圆点+明黄虚线） | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
+| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🟢 眼部关键点绘制叠加层已完成（Canvas 640×480，柔翡翠矩形框+EAR标签+双层描边+金琥珀虚线，多人脸颜色区分） | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
 | D4 | 🟢 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🟢 答辩 PPT 大纲已提供（13 页结构 + 演讲话术 + Q&A 预案），见 `答辩PPT大纲_疲劳监测系统.md` |
 | D5 | 🟢 集成疲劳指数计算，仪表盘颜色随 FatigueState 变化（翠青→明黄→焰红） | 🟢 疲劳指数算法（滑窗累加），数据结构完整，输出 0–100 归一化数值 | 🟢 竞品参考已提供（3 类方案对比 + 差异化优势 + 演讲话术），见 `竞品参考_疲劳检测系统对比.md` |
 | D6 | 🟢 集成预警系统骨架：processFrame 中根据 FatigueState 标记触发闪烁/报警逻辑，alarmClip 已初始化 | 🟢 processFrame 全链路实现：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新 | 🟢 用户手册已提供（安装步骤、界面说明、配置参数、FAQ），见 `用户手册_疲劳监测系统.md` |
@@ -20,7 +20,7 @@
 
 ### 第一阶段进度小结
 
-**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，翠青双层描边+琉璃白圆点+明黄虚线）、**Canvas/ImageView 坐标对齐**（640×480 匹配摄像头原始比例）。**待完成**：报警音效文件放置。
+**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，柔翡翠矩形框+EAR标签+多人脸检测+水下波纹动画）、**Canvas/ImageView 坐标对齐**（640×480，preserveRatio=false 防 letterbox 错位）。**已修复**：isValidEye 像素坐标 bug（轮廓不可见）、preserveRatio letterbox 错位。**待完成**：报警音效文件放置。
 
 **李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX 模型 NHWC 恢复、摄像头画面正常显示、每帧 478 关键点检测验证通过、边界情况处理（hasFace 人脸有效性验证、亮度估算、人脸丢失超时重置、渐进式疲劳衰减、摄像头自动重启）、**Fat Jar 打包验证**（shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动成功）。
 
