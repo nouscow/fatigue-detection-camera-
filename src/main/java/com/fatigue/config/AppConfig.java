@@ -1,23 +1,30 @@
 package com.fatigue.config;
 
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.Properties;
 
 /**
  * 应用配置管理器
  *
- * <p>从项目根目录的 config.properties 读取运行时参数，
+ * <p>从项目根目录的 config.json 读取运行时参数，
  * 支持配置热加载（调用 {@link #reload()} 即可重新读取文件）。</p>
  *
- * <p>配置文件字段说明：
+ * <p>配置文件字段说明（JSON 嵌套结构）：
  * <pre>
  * camera.index      — 摄像头编号（默认 0）
+ * model.path        — 人脸关键点模型文件路径（默认 models/face_mesh.onnx）
  * ear.threshold     — EAR 闭眼阈值（默认 0.2）
- * ear.closed.frames — 连续闭眼帧数判定（默认 8）
+ * ear.closedFrames  — 连续闭眼帧数判定（默认 8）
  * window.size       — 疲劳指数滑窗大小（默认 90 帧）
  * fatigue.yellow    — 轻度疲劳阈值（默认 30）
  * fatigue.red       — 重度疲劳阈值（默认 60）
+ * face.lostTimeout  — 人脸丢失超时帧数（默认 180）
  * </pre>
  *
  * <p>【樊】在 App 启动时调用 {@link #load()}，在"设置"面板中调用 {@link #reload()}。</p>
@@ -25,14 +32,15 @@ import java.util.Properties;
  */
 public class AppConfig {
 
-    private static final String CONFIG_FILE = "config.properties";
+    private static final String CONFIG_FILE = "config.json";
     private static AppConfig instance;
 
-    private final Properties props = new Properties();
+    private JsonObject config;
 
     // ========== 默认值 ==========
 
     private static final int DEFAULT_CAMERA_INDEX = 0;
+    private static final String DEFAULT_MODEL_PATH = "models/face_mesh.onnx";
     private static final double DEFAULT_EAR_THRESHOLD = 0.2;
     private static final int DEFAULT_EAR_CLOSED_FRAMES = 8;
     private static final int DEFAULT_WINDOW_SIZE = 90;
@@ -53,29 +61,31 @@ public class AppConfig {
     }
 
     /**
-     * 从 config.properties 文件加载配置。
+     * 从 config.json 文件加载配置。
      * 如果文件不存在，使用默认值，并自动生成一份默认配置文件。
      */
     public void load() {
         Path configPath = Path.of(CONFIG_FILE);
         if (Files.exists(configPath)) {
-            try (InputStream in = Files.newInputStream(configPath)) {
-                props.load(in);
+            try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
+                config = JsonParser.parseReader(reader).getAsJsonObject();
                 System.out.println("[AppConfig] 配置已加载: " + configPath.toAbsolutePath());
-            } catch (IOException e) {
+            } catch (Exception e) {
                 System.err.println("[AppConfig] 读取配置文件失败，使用默认值: " + e.getMessage());
+                config = new JsonObject();
             }
         } else {
             System.out.println("[AppConfig] 未找到配置文件，使用默认值，正在生成默认配置...");
+            config = new JsonObject();
             generateDefaultConfig(configPath);
         }
     }
 
     /**
-     * 热加载：重新从文件读取配置（运行时修改 config.properties 后调用）。
+     * 热加载：重新从文件读取配置（运行时修改 config.json 后调用）。
      */
     public void reload() {
-        props.clear();
+        config = null;
         load();
     }
 
@@ -83,89 +93,198 @@ public class AppConfig {
 
     /** 摄像头编号 */
     public int getCameraIndex() {
-        return getInt("camera.index", DEFAULT_CAMERA_INDEX);
+        return getInt("camera", "index", DEFAULT_CAMERA_INDEX);
+    }
+
+    /** 人脸关键点模型文件路径 */
+    public String getModelPath() {
+        return getString("model", "path", DEFAULT_MODEL_PATH);
     }
 
     /** EAR 闭眼阈值 */
     public double getEarThreshold() {
-        return getDouble("ear.threshold", DEFAULT_EAR_THRESHOLD);
+        return getDouble("ear", "threshold", DEFAULT_EAR_THRESHOLD);
     }
 
     /** 连续闭眼帧数（达到此值才算一次闭眼事件） */
     public int getEarClosedFrames() {
-        return getInt("ear.closed.frames", DEFAULT_EAR_CLOSED_FRAMES);
+        return getInt("ear", "closedFrames", DEFAULT_EAR_CLOSED_FRAMES);
     }
 
     /** 滑窗大小（帧数） */
     public int getWindowSize() {
-        return getInt("window.size", DEFAULT_WINDOW_SIZE);
+        return getInt("window", "size", DEFAULT_WINDOW_SIZE);
     }
 
     /** 轻度疲劳阈值 */
     public double getFatigueYellow() {
-        return getDouble("fatigue.yellow", DEFAULT_FATIGUE_YELLOW);
+        return getDouble("fatigue", "yellow", DEFAULT_FATIGUE_YELLOW);
     }
 
     /** 重度疲劳阈值 */
     public double getFatigueRed() {
-        return getDouble("fatigue.red", DEFAULT_FATIGUE_RED);
+        return getDouble("fatigue", "red", DEFAULT_FATIGUE_RED);
     }
 
     /** 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态） */
     public int getFaceLostTimeout() {
-        return getInt("face.lost.timeout", DEFAULT_FACE_LOST_TIMEOUT);
+        return getInt("face", "lostTimeout", DEFAULT_FACE_LOST_TIMEOUT);
+    }
+
+    // ========== 配置项 setter（供设置对话框使用） ==========
+
+    /** 设置摄像头编号 */
+    public void setCameraIndex(int val) {
+        ensureGroup("camera").addProperty("index", val);
+    }
+
+    /** 设置人脸关键点模型文件路径 */
+    public void setModelPath(String val) {
+        ensureGroup("model").addProperty("path", val);
+    }
+
+    /** 设置 EAR 闭眼阈值 */
+    public void setEarThreshold(double val) {
+        ensureGroup("ear").addProperty("threshold", val);
+    }
+
+    /** 设置连续闭眼帧数 */
+    public void setEarClosedFrames(int val) {
+        ensureGroup("ear").addProperty("closedFrames", val);
+    }
+
+    /** 设置滑窗大小 */
+    public void setWindowSize(int val) {
+        ensureGroup("window").addProperty("size", val);
+    }
+
+    /** 设置轻度疲劳阈值 */
+    public void setFatigueYellow(double val) {
+        ensureGroup("fatigue").addProperty("yellow", val);
+    }
+
+    /** 设置重度疲劳阈值 */
+    public void setFatigueRed(double val) {
+        ensureGroup("fatigue").addProperty("red", val);
+    }
+
+    /** 设置人脸丢失超时帧数 */
+    public void setFaceLostTimeout(int val) {
+        ensureGroup("face").addProperty("lostTimeout", val);
+    }
+
+    /**
+     * 将当前内存中的配置写入 config.json 文件。
+     * setter 只修改内存，调用 save() 后才持久化到磁盘。
+     */
+    public void save() {
+        if (config == null) {
+            config = new JsonObject();
+        }
+        Path configPath = Path.of(CONFIG_FILE);
+        try {
+            Gson gson = new GsonBuilder().setPrettyPrinting().create();
+            Files.writeString(configPath, gson.toJson(config), StandardCharsets.UTF_8);
+            System.out.println("[AppConfig] 配置已保存: " + configPath.toAbsolutePath());
+        } catch (IOException e) {
+            System.err.println("[AppConfig] 保存配置失败: " + e.getMessage());
+        }
     }
 
     // ========== 内部工具方法 ==========
 
-    private int getInt(String key, int defaultValue) {
-        String val = props.getProperty(key);
-        if (val == null) return defaultValue;
+    private int getInt(String group, String key, int defaultValue) {
         try {
-            return Integer.parseInt(val.trim());
-        } catch (NumberFormatException e) {
-            return defaultValue;
+            if (config != null && config.has(group)) {
+                JsonObject groupObj = config.getAsJsonObject(group);
+                if (groupObj.has(key)) {
+                    return groupObj.get(key).getAsInt();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
         }
+        return defaultValue;
     }
 
-    private double getDouble(String key, double defaultValue) {
-        String val = props.getProperty(key);
-        if (val == null) return defaultValue;
+    private double getDouble(String group, String key, double defaultValue) {
         try {
-            return Double.parseDouble(val.trim());
-        } catch (NumberFormatException e) {
-            return defaultValue;
+            if (config != null && config.has(group)) {
+                JsonObject groupObj = config.getAsJsonObject(group);
+                if (groupObj.has(key)) {
+                    return groupObj.get(key).getAsDouble();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
         }
+        return defaultValue;
+    }
+
+    private String getString(String group, String key, String defaultValue) {
+        try {
+            if (config != null && config.has(group)) {
+                JsonObject groupObj = config.getAsJsonObject(group);
+                if (groupObj.has(key)) {
+                    return groupObj.get(key).getAsString();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+        }
+        return defaultValue;
+    }
+
+    /**
+     * 确保指定分组存在，不存在则创建。
+     */
+    private JsonObject ensureGroup(String group) {
+        if (config == null) {
+            config = new JsonObject();
+        }
+        if (!config.has(group)) {
+            config.add(group, new JsonObject());
+        }
+        return config.getAsJsonObject(group);
     }
 
     /**
      * 生成默认配置文件，方便首次运行时自动创建。
      */
     private void generateDefaultConfig(Path path) {
-        String defaultContent = """
-                # 摄像头编号（默认 0，即系统默认摄像头）
-                camera.index=0
-                
-                # EAR 闭眼阈值（低于此值视为闭眼）
-                ear.threshold=0.2
-                
-                # 闭眼持续帧数（连续多少帧判定为闭眼事件）
-                ear.closed.frames=8
-                
-                # 滑窗大小（帧数，用于计算疲劳指数）
-                window.size=90
-                
-                # 轻度疲劳阈值（疲劳指数 >= 此值 → 黄色预警）
-                fatigue.yellow=30
-                
-                # 重度疲劳阈值（疲劳指数 >= 此值 → 红色报警）
-                fatigue.red=60
-                
-                # 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态，默认 180 ≈ 12秒）
-                face.lost.timeout=180
-                """;
+        JsonObject root = new JsonObject();
+
+        JsonObject camera = new JsonObject();
+        camera.addProperty("index", DEFAULT_CAMERA_INDEX);
+        root.add("camera", camera);
+
+        JsonObject model = new JsonObject();
+        model.addProperty("path", DEFAULT_MODEL_PATH);
+        root.add("model", model);
+
+        JsonObject ear = new JsonObject();
+        ear.addProperty("threshold", DEFAULT_EAR_THRESHOLD);
+        ear.addProperty("closedFrames", DEFAULT_EAR_CLOSED_FRAMES);
+        root.add("ear", ear);
+
+        JsonObject window = new JsonObject();
+        window.addProperty("size", DEFAULT_WINDOW_SIZE);
+        root.add("window", window);
+
+        JsonObject fatigue = new JsonObject();
+        fatigue.addProperty("yellow", DEFAULT_FATIGUE_YELLOW);
+        fatigue.addProperty("red", DEFAULT_FATIGUE_RED);
+        root.add("fatigue", fatigue);
+
+        JsonObject face = new JsonObject();
+        face.addProperty("lostTimeout", DEFAULT_FACE_LOST_TIMEOUT);
+        root.add("face", face);
+
+        config = root;
+
         try {
-            Files.writeString(path, defaultContent);
+            Gson gson = new GsonBuilder().setPrettyPrinting().create();
+            Files.writeString(path, gson.toJson(root), StandardCharsets.UTF_8);
             System.out.println("[AppConfig] 已生成默认配置: " + path.toAbsolutePath());
         } catch (IOException e) {
             System.err.println("[AppConfig] 生成默认配置失败: " + e.getMessage());

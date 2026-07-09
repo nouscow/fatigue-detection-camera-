@@ -1,0 +1,22 @@
+{
+  "camera": {
+    "index": 0
+  },
+  "model": {
+    "path": "models/face_mesh.onnx"
+  },
+  "ear": {
+    "threshold": 0.2,
+    "closedFrames": 8
+  },
+  "window": {
+    "size": 90
+  },
+  "fatigue": {
+    "yellow": 30.0,
+    "red": 60.0
+  },
+  "face": {
+    "lostTimeout": 180
+  }
+}
