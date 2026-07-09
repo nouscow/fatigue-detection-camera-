@@ -81,6 +81,10 @@ public class MainController implements Initializable {
     @FXML
     private Button toggleButton;
 
+    /** 齿轮设置按钮 */
+    @FXML
+    private Button settingsButton;
+
     /** 实时帧率显示 */
     @FXML
     private Label fpsLabel;
@@ -222,7 +226,7 @@ public class MainController implements Initializable {
      * <p>在 main.fxml 中通过 onAction="#onToggleMonitor" 绑定。</p>
      */
     @FXML
-    private void onToggleMonitor() {
+    public void onToggleMonitor() {
         if (cameraService.isRunning()) {
             cameraService.stop();
             timerTimeline.stop();
@@ -250,6 +254,21 @@ public class MainController implements Initializable {
             } catch (Exception e) {
                 new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
             }
+        }
+    }
+
+    /**
+     * 齿轮设置按钮点击事件 — 打开设置对话框。
+     *
+     * <p>在 main.fxml 中通过 onAction="#onOpenSettings" 绑定。</p>
+     */
+    @FXML
+    private void onOpenSettings() {
+        boolean saved = SettingsDialog.show();
+        if (saved) {
+            System.out.println("[MainController] 设置已保存，配置已热加载");
+            // 配置已通过 AppConfig.save() 持久化并热加载
+            // 此处可添加额外的 UI 刷新逻辑（如重置滑窗等）
         }
     }
 
