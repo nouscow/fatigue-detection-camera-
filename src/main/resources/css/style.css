@@ -1,121 +1,191 @@
 /*
- * 全局样式表 — 人物疲劳监测摄像头
+ * 璃月星夜主题 — 人物疲劳监测摄像头
  *
- * 【樊】这是你的 CSS 工作区。
- * 所有 styleClass 对应 main.fxml 中的节点。
- * 可以用 Scene Builder 预览效果。
- *
- * 配色建议（沈出方案后替换）：
- *   背景：#1e1e2e（暗色主题）或 #f5f5f5（亮色）
- *   正常：#4CAF50（绿色）
- *   预警：#FFC107（黄色）
- *   报警：#F44336（红色）
+ * 设计灵感：原神·璃月 — 星辉夜幕 · 金纹岩韵 · 元素回响
+ * 色板：渊海蓝底色 + 琥珀金装饰 + 翠青/明黄/焰红三态
  */
 
-/* ===== 根容器 ===== */
+/* ===== 根容器 — 渊海蓝渐变夜空 ===== */
 .root-pane {
-    -fx-background-color: #2b2b3d;
+    -fx-background-color: linear-gradient(to bottom, #0B1A2E, #0F1D36, #121E3D);
+    -fx-font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
 }
 
-/* ===== 顶部工具栏 ===== */
+/* ===== 顶部工具栏 — 岩纹渐变 ===== */
 .tool-bar {
-    -fx-background-color: #1e1e2e;
+    -fx-background-color: linear-gradient(to right, #0F1D36, #1A2A4A, #0F1D36);
+    -fx-border-color: #D4AF37 transparent #D4AF37 transparent;
+    -fx-border-width: 1 0 1 0;
     -fx-padding: 8 16 8 16;
     -fx-spacing: 12;
 }
 
 .title-label {
-    -fx-text-fill: #e0e0e0;
+    -fx-text-fill: #D4AF37;
     -fx-font-weight: bold;
+    -fx-font-size: 18px;
 }
 
 .fps-label {
-    -fx-text-fill: #aaaaaa;
+    -fx-text-fill: #908A70;
     -fx-font-size: 12px;
 }
 
 .status-label {
-    -fx-text-fill: #cccccc;
+    -fx-text-fill: #908A70;
     -fx-font-size: 12px;
 }
 
-/* ===== 开始/停止按钮 ===== */
+.status-indicator-label {
+    -fx-text-fill: #F5E6C8;
+    -fx-font-size: 12px;
+}
+
+/* ===== 开始/停止按钮 — 金边璃月风 ===== */
 .toggle-button {
-    -fx-background-color: #4CAF50;
-    -fx-text-fill: white;
+    -fx-background-color: transparent;
+    -fx-border-color: #D4AF37;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-text-fill: #D4AF37;
     -fx-font-size: 14px;
-    -fx-padding: 8 20 8 20;
-    -fx-background-radius: 6;
+    -fx-font-weight: bold;
+    -fx-padding: 6 24 6 24;
     -fx-cursor: hand;
 }
 
 .toggle-button:hover {
-    -fx-background-color: #45a049;
+    -fx-background-color: rgba(212, 175, 55, 0.15);
+    -fx-border-color: #F5D742;
+    -fx-text-fill: #F5D742;
 }
 
 .toggle-button:pressed {
-    -fx-background-color: #3d8b40;
+    -fx-background-color: rgba(212, 175, 55, 0.25);
 }
 
 /* ===== 视频区域 ===== */
 .video-pane {
-    -fx-background-color: #000000;
-    -fx-border-color: #333333;
+    -fx-background-color: #0A1426;
+    -fx-border-color: #D4AF37;
     -fx-border-width: 1;
 }
 
-/* ===== 右侧仪表盘 ===== */
+/* ===== 右侧仪表盘 — 云来蓝面板 + 金边 ===== */
 .dashboard {
-    -fx-background-color: #252538;
-    -fx-min-width: 220;
-    -fx-max-width: 260;
+    -fx-background-color: #0F1D36;
+    -fx-border-color: transparent #D4AF37 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-min-width: 280;
+    -fx-max-width: 320;
 }
 
+/* 区块标题 — 琥珀金 + 底部金线 */
 .section-title {
-    -fx-text-fill: #ffffff;
+    -fx-text-fill: #D4AF37;
     -fx-font-weight: bold;
+    -fx-font-size: 13px;
+    -fx-padding: 0 0 4 0;
+    -fx-border-color: transparent transparent rgba(212, 175, 55, 0.4) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+/* 区块内金色图标 ◆ */
+.icon-gold {
+    -fx-text-fill: #D4AF37;
+    -fx-font-size: 14px;
 }
 
 .metric-label {
-    -fx-text-fill: #aaaaaa;
+    -fx-text-fill: #908A70;
     -fx-font-size: 12px;
 }
 
 .metric-value {
-    -fx-text-fill: #ffffff;
-    -fx-font-size: 18px;
+    -fx-text-fill: #F5E6C8;
+    -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
-/* ===== EAR 进度条 ===== */
+/* ===== EAR 进度条 — 翠青默认 ===== */
 .ear-bar .bar {
-    -fx-background-color: #2196F3;
+    -fx-background-color: #7BE0AD;
+    -fx-background-radius: 6;
 }
 
 .ear-bar .track {
-    -fx-background-color: #3a3a5c;
+    -fx-background-color: #1E2D4A;
+    -fx-background-radius: 6;
 }
 
-/* ===== 疲劳指数进度条（颜色由 Controller 动态设置） ===== */
+/* ===== 疲劳指数进度条 ===== */
 .fatigue-bar .track {
-    -fx-background-color: #3a3a5c;
+    -fx-background-color: #1E2D4A;
+    -fx-background-radius: 6;
+}
+
+/* ===== 圆形疲劳指示器 ===== */
+.fatigue-ring {
+    -fx-progress-color: #7BE0AD;
+}
+
+.fatigue-ring .indicator {
+    -fx-border-color: transparent;
+}
+
+/* 环形指示器内的数值 */
+.fatigue-number {
+    -fx-text-fill: #F5E6C8;
+    -fx-font-size: 36px;
+    -fx-font-weight: bold;
+}
+
+.fatigue-status-text {
+    -fx-text-fill: #908A70;
+    -fx-font-size: 14px;
 }
 
 /* ===== 状态文字 ===== */
 .state-label {
-    -fx-text-fill: #4CAF50;
+    -fx-text-fill: #7BE0AD;
     -fx-font-weight: bold;
+    -fx-font-size: 22px;
+}
+
+/* ===== 运行时长 ===== */
+.time-label {
+    -fx-text-fill: #908A70;
+    -fx-font-size: 12px;
+}
+
+/* ===== 底部状态栏 ===== */
+.status-bar {
+    -fx-background-color: #0A1426;
+    -fx-border-color: #D4AF37 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 4 16 4 16;
+    -fx-spacing: 20;
+}
+
+.status-bar-label {
+    -fx-text-fill: #908A70;
+    -fx-font-size: 11px;
 }
 
 /* ===== 进度条通用 ===== */
 .progress-bar {
-    -fx-pref-height: 12;
+    -fx-pref-height: 14;
 }
 
 .progress-bar > .bar {
-    -fx-background-radius: 4;
+    -fx-background-radius: 6;
 }
 
 .progress-bar > .track {
-    -fx-background-radius: 4;
+    -fx-background-radius: 6;
+}
+
+/* ===== 分隔符 ===== */
+.separator *.line {
+    -fx-border-color: rgba(212, 175, 55, 0.3);
 }

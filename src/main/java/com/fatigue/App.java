@@ -35,14 +35,14 @@ public class App extends Application {
         controller = loader.getController();
 
         // 创建场景
-        Scene scene = new Scene(root, 1000, 650); // 窗口默认尺寸
+        Scene scene = new Scene(root, 1280, 720); // 720p 窗口
         scene.getStylesheets().add(getClass().getResource("/css/style.css").toExternalForm());
 
         // 配置窗口
-        primaryStage.setTitle("人物疲劳监测摄像头 v1.0");
+        primaryStage.setTitle("人物疲劳监测摄像头 · 璃月星夜");
         primaryStage.setScene(scene);
-        primaryStage.setMinWidth(800);
-        primaryStage.setMinHeight(500);
+        primaryStage.setMinWidth(1000);
+        primaryStage.setMinHeight(600);
 
         // 设置窗口图标
         primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/images/icon.png")));

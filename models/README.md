@@ -4,7 +4,7 @@
 
 ## face_mesh.onnx（必需）
 
-MediaPipe Face Mesh 的 ONNX 格式模型，用于 468 个面部关键点检测。
+MediaPipe Face Mesh 的 ONNX 格式模型，用于 478 个面部关键点检测（含轮廓关键点）。
 
 下载地址（任选其一）：
 
@@ -16,7 +16,7 @@ MediaPipe Face Mesh 的 ONNX 格式模型，用于 468 个面部关键点检测�
 
 模型参数：
 - 输入：**256×256** NHWC `[1, 256, 256, 3]` RGB 图像，像素值 0–1
-- 输出：468 个 3D 关键点 (x, y, z)
+- 输出：478 个 3D 关键点 (x, y, z)，shape 通常为 `[1, 1, 1, 1434]`（1434 = 478 × 3）
 - 文件大小：约 2–5 MB
 - 推理引擎：**ONNX Runtime Java**（`com.microsoft.onnxruntime:onnxruntime:1.17.0`）
 
