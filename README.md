@@ -1,4 +1,4 @@
-git # 人物疲劳监测摄像头（Fatigue Detection Camera）
+# 人物疲劳监测摄像头（Fatigue Detection Camera）
 
 基于 Java 17 + JavaFX 的桌面端实时疲劳监测系统，通过摄像头捕捉人脸关键点，计算眼部开合度（EAR），综合判断疲劳程度并发出预警。
 
@@ -17,7 +17,7 @@ git # 人物疲劳监测摄像头（Fatigue Detection Camera）
 本项目的最小可交付版本聚焦以下五项核心能力：
 
 1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
-2. **人脸关键点检测** — 基于 OpenCV DNN 加载 MediaPipe Face Mesh ONNX 模型，提取面部 468 个关键点，在画面上叠加眼部、嘴部轮廓。
+2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点，在画面上叠加眼部、嘴部轮廓。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
@@ -49,7 +49,7 @@ git # 人物疲劳监测摄像头（Fatigue Detection Camera）
 │                  Service 层                  │
 │         ┌─────────────┼──────────────┐       │
 │    人脸检测引擎    EAR 特征提取    疲劳判定器  │
-│   (OpenCV DNN)   (关键点计算)    (滑窗+阈值) │
+│  (ONNX Runtime)  (关键点计算)    (滑窗+阈值) │
 └─────────────────────────────────────────────┘
 ```
 
@@ -59,7 +59,7 @@ git # 人物疲劳监测摄像头（Fatigue Detection Camera）
 |------|------|------|
 | 开发语言 | Java 17 | 主语言 |
 | GUI 框架 | JavaFX 17 | 桌面界面、CSS 美化 |
-| 计算机视觉 | JavaCV (OpenCV) + Face Mesh ONNX 模型 | 摄像头采集、OpenCV DNN 推理、人脸 468 关键点提取 |
+| 计算机视觉 | JavaCV + ONNX Runtime + Face Mesh ONNX 模型 | 摄像头采集、ONNX Runtime 推理、人脸 478 关键点提取 |
 | 构建工具 | Maven 3.8+ | 依赖管理、打包 |
 | 版本控制 | Git + Gitee | 协作、备份 |
 
@@ -83,16 +83,22 @@ git # 人物疲劳监测摄像头（Fatigue Detection Camera）
         <artifactId>javafx-media</artifactId>
         <version>17.0.6</version>
     </dependency>
-    <!-- JavaCV (OpenCV) — 已包含 DNN 模块，可加载 ONNX 模型 -->
+    <!-- JavaCV (OpenCV) — 摄像头采集 -->
     <dependency>
         <groupId>org.bytedeco</groupId>
         <artifactId>javacv-platform</artifactId>
         <version>1.5.10</version>
     </dependency>
+    <!-- ONNX Runtime — MediaPipe Face Mesh 推理引擎 -->
+    <dependency>
+        <groupId>com.microsoft.onnxruntime</groupId>
+        <artifactId>onnxruntime</artifactId>
+        <version>1.17.0</version>
+    </dependency>
 </dependencies>
 ```
 
-> ⚠️ MediaPipe 没有官方 Java/Maven 绑定，本项目改用 OpenCV DNN 加载 MediaPipe Face Mesh 的 ONNX 模型实现等价功能。模型文件需手动下载到 `models/` 目录，详见 `models/README.md`。
+> ⚠️ MediaPipe 没有官方 Java/Maven 绑定，本项目使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型实现等价功能（原生支持 NHWC 输入）。模型文件需手动下载到 `models/` 目录，详见 `models/README.md`。
 
 ### EAR 算法原理
 
@@ -213,17 +219,22 @@ fatigue.yellow=30
 
 # 重度疲劳阈值
 fatigue.red=60
+
+# 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态）
+face.lost.timeout=180
 ```
 
 ## 风险与对策
 
 | 风险 | 对策 |
 |------|------|
-| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 OpenCV DNN + ONNX 模型，javacv-platform 内置支持 |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 ONNX Runtime Java + Face Mesh ONNX 模型，原生支持 NHWC 输入 |
 | ~~摄像头 Frame → JavaFX Image 转换卡顿~~ | ✅ 已解决：FrameConverter 使用 PixelWriter + ByteBuffer 直接写 WritableImage，复用缓存避免每帧分配 |
 | ~~不同光照下 EAR 误判~~ | ✅ 已解决：EarCalculator.smoothEar() 实现 5 帧滑动平均滤波，AppConfig 支持运行时调参 |
-| ONNX 模型 NCHW/NHWC 不兼容 | 🟡 模型已下载但被 Python 脚本修改过（当前不可用，需重新下载）。face_mesh.onnx 期望 NHWC 输入而 OpenCV DNN 仅提供 NCHW，推理失败。候选方案：修复 ONNX 图 / 寻找 NCHW 兼容模型 / 引入 ONNX Runtime Java / 降级为 Haar 68 关键点 |
-| FaceDetector INPUT_SIZE 不一致 | 🟡 模型实际输入 256×256，代码常量仍为 192，需更新 |
+| ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：迁移到 ONNX Runtime Java，原生支持 NHWC 输入布局 |
+| ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：INPUT_SIZE 已更新为 256，与模型实际输入匹配 |
+| ~~人脸丢失/画面无人/光线变化~~ | ✅ 已解决：亮度检测跳过极端光照；人脸丢失追踪+超时重置；FatigueJudge 渐进式衰减 |
+| ~~OnnxTensor.getValue() 类型转换~~ | ✅ 已解决：实现递归展平方法处理多维数组（float[][][][] → float[]） |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
 | 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用（待实际打包验证） |
 
@@ -233,16 +244,16 @@ fatigue.red=60
 
 ### P0 — 阻塞项（必须优先解决）
 
-- [ ] **修复 ONNX 模型 NCHW/NHWC 兼容性**（coder 李）— 当前 models/face_mesh.onnx 被 Python 脚本修改已不可用，需重新下载。face_mesh.onnx 期望 NHWC 输入，OpenCV DNN 强制 NCHW，推理失败。详见 CHANGELOG 四种候选方案
-- [ ] **更新 FaceDetector.INPUT_SIZE 为 256**（coder 李）— 模型实际输入 256×256，代码常量仍为 192
+- [x] ~~**修复 ONNX 模型 NCHW/NHWC 兼容性**~~ — ✅ 已解决：迁移到 ONNX Runtime Java，原生支持 NHWC 输入
+- [x] ~~**更新 FaceDetector.INPUT_SIZE 为 256**~~ — ✅ 已解决：INPUT_SIZE 已更新为 256
 
 ### P1 — 核心功能补全
 
-- [ ] **实现 MainController.onToggleMonitor 按钮逻辑**（designer 樊）— 点击按钮启动/停止摄像头监测，当前有注释模板代码待激活
+- [x] ~~**实现 MainController.onToggleMonitor 按钮逻辑**~~ — ✅ 已解决：摄像头启停逻辑已恢复
 - [ ] **实现预警闪烁动画 + 报警音效**（designer 樊）— 疲劳指数 ≥ 60 时触发 JavaFX Timeline 闪烁 + MediaPlayer 播放 alarm.wav
 - [ ] **眼部关键点绘制叠加层**（designer 樊）— 在摄像头画面上叠加眼部/嘴部轮廓线
-- [ ] **调试 FaceDetector DNN 推理输出**（coder 李）— 模型加载成功后确认输出 tensor 格式，正确解析 468 关键点坐标
-- [ ] **处理边界情况**（coder 李）— 人脸丢失、画面无人、光线变化等异常场景
+- [x] ~~**调试 FaceDetector DNN 推理输出**~~ — ✅ 已解决：ONNX Runtime 推理正常，每帧解析 478 关键点
+- [x] ~~**处理边界情况**~~ — ✅ 已解决：亮度检测（过暗/过亮跳过）、人脸丢失追踪与超时重置、摄像头异常重启
 
 ### P2 — 打磨与答辩准备
 
@@ -254,17 +265,20 @@ fatigue.red=60
 
 ### 已完成 ✅
 
-- [x] MediaPipe → OpenCV DNN + ONNX 方案切换
+- [x] MediaPipe → ONNX Runtime + Face Mesh ONNX 方案切换
 - [x] 项目骨架搭建（Maven + 包结构 + .gitignore + Maven Wrapper）
-- [x] 全部 10 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
+- [x] 全部 11 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
 - [x] FXML 布局 + CSS 暗色主题
 - [x] Launcher.java 修复 JavaFX 模块检查错误
 - [x] EarCalculator 算法 + 4 个单元测试通过
-- [x] FatigueJudge 滑窗算法实现
-- [x] CameraService 采集循环（captureLoop）
-- [x] AppConfig 配置加载 + 热加载 + 自动生成默认配置
+- [x] FatigueJudge 滑窗算法实现 + 人脸丢失渐进式衰减
+- [x] CameraService 采集循环（captureLoop）+ 异常自动重启
+- [x] AppConfig 配置加载 + 热加载 + 自动生成默认配置（7 个参数）
 - [x] FrameConverter 缓存复用 + PixelWriter 性能优化
-- [x] config.properties 6 个运行时参数
+- [x] config.properties 7 个运行时参数
+- [x] 边界情况处理：亮度检测、人脸丢失追踪与超时重置、摄像头异常恢复
+- [x] FaceDetector 人脸有效性验证（关键点空间分布检查）
+- [x] OnnxTensor 多维数组递归展平（float[][][][] → float[]）
 
 ## 许可证
 
