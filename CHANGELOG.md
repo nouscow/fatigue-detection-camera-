@@ -5,6 +5,41 @@
 
 ---
 
+## 2026-07-09 · 边界情况处理（人脸丢失 / 光线异常 / 摄像头故障）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 功能实现：边界情况处理
+
+**需求**：处理人脸丢失、画面无人、光线变化等异常场景，提升系统鲁棒性。
+
+**实现方案**：
+
+| 文件 | 变更 |
+|------|------|
+| FaceDetector.java | 新增 `hasFace()` 静态方法：检查关键点空间分布（spreadX/spreadY > 0.05）和鼻尖位置合理性，过滤无效检测结果 |
+| MainController.java | 新增 `estimateBrightness()` 方法：采样帧中间行像素估算环境亮度，极端亮度（< 30 或 > 220）时显示橙色警告；新增人脸丢失计数器和超时机制（默认 180 帧 ≈ 12 秒），超时后重置疲劳状态；UI 状态提示：光线异常（橙色）→ 人脸丢失进度（灰色）→ 正常疲劳状态 |
+| FatigueJudge.java | 新增 `reset(String reason)` 带日志重置方法；新增 `onNoFaceDetected()` 方法：向滑窗注入"未闭眼"帧，渐进降低疲劳指数 |
+| CameraService.java | 新增连续抓取失败计数器和自动重启机制（连续 30 次失败后尝试重启 grabber）；`captureLoop()` 增加失败追踪和恢复逻辑 |
+| AppConfig.java | 新增 `getFaceLostTimeout()` 配置项（默认 180 帧） |
+| config.properties | 新增 `face.lost.timeout=180` 参数 |
+
+### 技术细节
+
+1. **人脸有效性验证**：`FaceDetector.hasFace()` 通过关键点空间分布范围和鼻尖位置判断检测结果是否有效，避免模型在无人脸时输出随机坐标导致误判。
+2. **渐进式疲劳衰减**：人脸丢失后不立即清零疲劳指数，而是通过 `onNoFaceDetected()` 逐帧注入"未闭眼"数据，使疲劳指数自然下降，避免状态跳变。
+3. **摄像头自动恢复**：连续 30 次 grab 失败后自动关闭并重启 grabber，应对摄像头临时断开或占用。
+4. **亮度估算**：采样帧中间行 200 个像素点计算平均亮度，低于 30（过暗）或高于 220（过曝）时提示用户调整光线。
+
+### 验证结果
+
+```
+mvn compile             → 11 source files, 0 errors
+mvn javafx:run          → BUILD SUCCESS
+```
+
+---
+
 ## 2026-07-08 · ONNX Runtime 迁移 & 摄像头显示修复
 
 **参与人**：coder 李、designer 樊（QoderWork 辅助）

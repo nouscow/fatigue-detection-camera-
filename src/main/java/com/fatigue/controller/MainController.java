@@ -109,6 +109,12 @@ public class MainController implements Initializable {
     private final Queue<Double> earHistory = new LinkedList<>();
     private static final int EAR_SMOOTH_WINDOW = 5;
 
+    /** 连续未检测到人脸的帧计数器 */
+    private int noFaceFrameCount = 0;
+
+    /** 连续摄像头采集失败计数器 */
+    private int grabFailCount = 0;
+
     /** 帧率计算 */
     private long lastFpsTime = System.currentTimeMillis();
     private int frameCount = 0;
@@ -178,16 +184,14 @@ public class MainController implements Initializable {
     /**
      * 处理每一帧的核心逻辑 — 由 CameraService 在非 UI 线程回调。
      *
-     * <p>⚠️ 此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。</p>
+     * <p>包含边界情况处理：
+     * <ul>
+     *   <li>光线过暗/过亮 → 跳过检测，提示改善光照</li>
+     *   <li>连续无人脸 → 追踪帧数，超时后重置疲劳状态</li>
+     *   <li>正常检测 → EAR 计算 + 疲劳判定</li>
+     * </ul>
      *
-     * <p>TODO【樊 + 李】协作实现：
-     * <ol>
-     *   <li>FrameConverter 转换帧为 JavaFX Image</li>
-     *   <li>FaceDetector 检测人脸关键点</li>
-     *   <li>EarCalculator 计算 EAR</li>
-     *   <li>FatigueJudge 更新疲劳指数</li>
-     *   <li>Platform.runLater 更新所有 UI 组件</li>
-     * </ol>
+     * <p>⚠️ 此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。</p>
      *
      * @param frame 摄像头原始帧
      */
@@ -195,10 +199,21 @@ public class MainController implements Initializable {
         // Step 1: 帧格式转换
         javafx.scene.image.Image fxImage = frameConverter.convert(frame);
 
-        // Step 2: 人脸检测（可能返回 null = 未检测到人脸）
-        FaceLandmarks landmarks = faceDetector.detect(frame);
+        // Step 2: 亮度检查（光线过暗/过亮时跳过人脸检测）
+        double brightness = estimateBrightness(frame);
+        boolean poorLighting = (brightness < 30 || brightness > 225);
+        String lightingWarning = null;
+        if (poorLighting) {
+            lightingWarning = brightness < 30 ? "光线过暗，请改善照明" : "光线过强，请调整角度";
+        }
 
-        // Step 3: EAR 计算
+        // Step 3: 人脸检测（光线不佳时跳过以节省资源）
+        FaceLandmarks landmarks = null;
+        if (!poorLighting) {
+            landmarks = faceDetector.detect(frame);
+        }
+
+        // Step 4: EAR 计算
         double rawEar = 0.0;
         boolean faceDetected = (landmarks != null);
         if (faceDetected) {
@@ -214,14 +229,32 @@ public class MainController implements Initializable {
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 4: 疲劳判定
+        // Step 5: 人脸丢失追踪与疲劳判定
         if (faceDetected) {
+            // 检测到人脸，重置丢失计数
+            if (noFaceFrameCount > 0) {
+                System.out.println("[MainController] 人脸重新检测到 (丢失 " + noFaceFrameCount + " 帧)");
+                noFaceFrameCount = 0;
+            }
             fatigueJudge.update(smoothedEar);
+        } else {
+            // 未检测到人脸（可能是无人、人脸离开、或光线不佳）
+            noFaceFrameCount++;
+            fatigueJudge.onNoFaceDetected();
+
+            int faceLostTimeout = AppConfig.getInstance().getFaceLostTimeout();
+            if (noFaceFrameCount == faceLostTimeout) {
+                // 达到超时阈值，完全重置疲劳状态
+                fatigueJudge.reset("人脸丢失超时 (" + faceLostTimeout + " 帧)");
+                earHistory.clear();
+                System.out.println("[MainController] 人脸丢失超时，疲劳状态已完全重置");
+            }
         }
+
         double fatigueIndex = fatigueJudge.getFatigueIndex();
         FatigueState state = fatigueJudge.getCurrentState();
 
-        // Step 5: 帧率计算
+        // Step 6: 帧率计算
         frameCount++;
         long now = System.currentTimeMillis();
         double fps = 0;
@@ -231,10 +264,12 @@ public class MainController implements Initializable {
             lastFpsTime = now;
         }
 
-        // Step 6: 在 UI 线程更新界面
+        // Step 7: 在 UI 线程更新界面
         final double displayEar = smoothedEar;
         final double displayFps = fps;
         final boolean detected = faceDetected;
+        final String lightWarn = lightingWarning;
+        final int lostCount = noFaceFrameCount;
         Platform.runLater(() -> {
             // 更新视频画面
             if (fxImage != null) {
@@ -248,8 +283,23 @@ public class MainController implements Initializable {
             // 更新疲劳指数显示
             fatigueBar.setProgress(fatigueIndex / 100.0);
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
-            stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
-            stateLabel.setStyle("-fx-text-fill: " + state.getColor());
+
+            // 状态文字：优先显示光线警告，其次人脸丢失状态
+            if (lightWarn != null) {
+                stateLabel.setText(lightWarn);
+                stateLabel.setStyle("-fx-text-fill: #FF9800"); // 橙色提示
+            } else if (!detected) {
+                int timeout = AppConfig.getInstance().getFaceLostTimeout();
+                if (lostCount > timeout) {
+                    stateLabel.setText("未检测到人脸 — 请面向摄像头");
+                } else {
+                    stateLabel.setText("未检测到人脸 (" + lostCount + "/" + timeout + ")");
+                }
+                stateLabel.setStyle("-fx-text-fill: #9E9E9E"); // 灰色提示
+            } else {
+                stateLabel.setText(state.getLabel());
+                stateLabel.setStyle("-fx-text-fill: " + state.getColor());
+            }
             fatigueBar.setStyle("-fx-accent: " + state.getColor());
 
             // 更新帧率
@@ -257,7 +307,7 @@ public class MainController implements Initializable {
                 fpsLabel.setText(String.format("%.1f FPS", displayFps));
             }
 
-            // TODO【樊】预警效果：
+            // 预警效果
              if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
                  // 触发红色闪烁动画（Timeline）
                  // 播放报警音
@@ -269,6 +319,53 @@ public class MainController implements Initializable {
              }
             lastAlertState = state;
         });
+    }
+
+    /**
+     * 估算帧平均亮度（0–255）。
+     *
+     * <p>从帧数据的中间行均匀采样像素，计算平均亮度。
+     * 用于检测光线过暗或过强的场景。</p>
+     *
+     * @param frame 摄像头帧
+     * @return 平均亮度值（0=全黑, 255=全白），无法计算时返回 128（中等）
+     */
+    private double estimateBrightness(org.bytedeco.javacv.Frame frame) {
+        if (frame == null || frame.image == null || frame.image.length == 0) {
+            return 128;
+        }
+        java.nio.Buffer rawBuf = frame.image[0];
+        if (!(rawBuf instanceof java.nio.ByteBuffer buf)) {
+            return 128;
+        }
+        if (!buf.hasRemaining()) {
+            return 128;
+        }
+        int width = frame.imageWidth;
+        int height = frame.imageHeight;
+        int channels = frame.imageChannels;
+        if (width <= 0 || height <= 0 || channels <= 0) return 128;
+
+        // 从中间行均匀采样最多 200 个像素
+        int midRow = height / 2;
+        int rowStart = midRow * width * channels;
+        int samples = Math.min(200, width);
+        int step = Math.max(1, width / samples);
+
+        long sum = 0;
+        int count = 0;
+        for (int x = 0; x < width; x += step) {
+            int idx = rowStart + x * channels;
+            if (idx + 2 < buf.remaining()) {
+                // BGR 格式，取三个通道的平均值
+                int b = buf.get(idx) & 0xFF;
+                int g = buf.get(idx + 1) & 0xFF;
+                int r = buf.get(idx + 2) & 0xFF;
+                sum += (b + g + r) / 3;
+                count++;
+            }
+        }
+        return count > 0 ? (double) sum / count : 128;
     }
 
     /**
