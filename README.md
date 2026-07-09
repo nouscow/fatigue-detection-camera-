@@ -228,11 +228,11 @@ face.lost.timeout=180
 
 | 风险 | 对策 |
 |------|------|
-| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 OpenCV DNN + ONNX 模型，javacv-platform 内置支持 |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 ONNX Runtime Java API + Face Mesh ONNX 模型，原生支持 NHWC 输入 |
 | ~~摄像头 Frame → JavaFX Image 转换卡顿~~ | ✅ 已解决：FrameConverter 使用 PixelWriter + ByteBuffer 直接写 WritableImage，复用缓存避免每帧分配 |
 | ~~不同光照下 EAR 误判~~ | ✅ 已解决：EarCalculator.smoothEar() 实现 5 帧滑动平均滤波，AppConfig 支持运行时调参 |
-| ONNX 模型 NCHW/NHWC 不兼容 | 🟡 模型已下载但被 Python 脚本修改过（当前不可用，需重新下载）。face_mesh.onnx 期望 NHWC 输入而 OpenCV DNN 仅提供 NCHW，推理失败。候选方案：修复 ONNX 图 / 寻找 NCHW 兼容模型 / 引入 ONNX Runtime Java / 降级为 Haar 68 关键点 |
-| FaceDetector INPUT_SIZE 不一致 | 🟡 模型实际输入 256×256，代码常量仍为 192，需更新 |
+| ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：从 OpenCV DNN 迁移至 ONNX Runtime Java API，原生支持 NHWC 输入布局 |
+| ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：`INPUT_SIZE = 256` 与模型实际输入一致 |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
 | 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用（待实际打包验证） |
 
@@ -247,21 +247,6 @@ face.lost.timeout=180
 - [x] **摄像头画面黑屏修复**（李 + 樊）— `frame.clone()` 防 buffer 复用；`onToggleMonitor()` 完整启停逻辑
 - [x] **ONNX Runtime 输出解析 ClassCastException**（coder 李）— `flattenFloatArray()` 递归展平任意维度 float 数组
 
-- [ ] **修复 ONNX 模型 NCHW/NHWC 兼容性**（coder 李）— 当前 models/face_mesh.onnx 被 Python 脚本修改已不可用，需重新下载。face_mesh.onnx 期望 NHWC 输入，OpenCV DNN 强制 NCHW，推理失败。详见 CHANGELOG 四种候选方案
-- [ ] **更新 FaceDetector.INPUT_SIZE 为 256**（coder 李）— 模型实际输入 256×256，代码常量仍为 192
-
-- [x] **MainController.onToggleMonitor 按钮逻辑**（designer 樊）— 点击启动/停止摄像头监测，状态指示灯切换
-- [x] **视频帧处理全链路**（樊 + 李）— FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新，一帧内完整串行
-- [x] **仪表盘实时显示**（designer 樊）— EAR 值、疲劳指数、状态文字、帧率实时刷新，颜色随状态变化
-- [x] **预警闪烁动画 + 报警音效骨架**（designer 樊）— `MainController.processFrame` 中根据 `FatigueState` 触发效果，alarmClip 已加载（需 `alarm.wav` 文件）
-- [x] **FaceDetector ONNX Runtime 推理**（coder 李）— 模型加载、预热、NHWC 输入构造、478 关键点解析
-
-- [ ] **实现 MainController.onToggleMonitor 按钮逻辑**（designer 樊）— 点击按钮启动/停止摄像头监测，当前有注释模板代码待激活
-- [ ] **实现预警闪烁动画 + 报警音效**（designer 樊）— 疲劳指数 ≥ 60 时触发 JavaFX Timeline 闪烁 + MediaPlayer 播放 alarm.wav
-- [ ] **眼部关键点绘制叠加层**（designer 樊）— 在摄像头画面上叠加眼部/嘴部轮廓线
-- [ ] **调试 FaceDetector DNN 推理输出**（coder 李）— 模型加载成功后确认输出 tensor 格式，正确解析 468 关键点坐标
-- [ ] **处理边界情况**（coder 李）— 人脸丢失、画面无人、光线变化等异常场景
-
 ### P2 — 打磨与答辩准备
 
 - [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题已全面实现（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态、ProgressIndicator 环形仪表、底部状态栏）
@@ -272,7 +257,7 @@ face.lost.timeout=180
 
 ### 已完成 ✅
 
-- [x] MediaPipe → OpenCV DNN + ONNX 方案切换
+- [x] MediaPipe → ONNX Runtime 方案切换
 - [x] 项目骨架搭建（Maven + 包结构 + .gitignore + Maven Wrapper）
 - [x] 全部 10 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
 - [x] FXML 布局 + CSS 暗色主题
@@ -282,7 +267,7 @@ face.lost.timeout=180
 - [x] CameraService 采集循环（captureLoop）
 - [x] AppConfig 配置加载 + 热加载 + 自动生成默认配置
 - [x] FrameConverter 缓存复用 + PixelWriter 性能优化
-- [x] config.properties 6 个运行时参数
+- [x] config.properties 7 个运行时参数
 
 ## 许可证
 
