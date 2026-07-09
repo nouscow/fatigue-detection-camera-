@@ -331,71 +331,89 @@ public class FaceDetector {
 
         // Step 2: Haar 级联检测人脸区域
         Mat gray = new Mat();
-        opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
         RectVector faces = new RectVector();
-        faceCascade.detectMultiScale(gray, faces, 1.1, 3, 0, new Size(80, 80), new Size());
+        Size minSize = new Size(80, 80);
+        Size maxSize = new Size();
+        Mat resized = new Mat();
+        Size inputSize = new Size(INPUT_SIZE, INPUT_SIZE);
 
-        int faceCount = (int) faces.size();
-        if (faceCount == 0) {
-            gray.release();
-            return results;
-        }
+        try {
+            opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
+            faceCascade.detectMultiScale(gray, faces, 1.1, 3, 0, minSize, maxSize);
 
-        // 按面积降序排列（最大脸优先用于 EAR 管线）
-        List<Rect> faceRects = new ArrayList<>();
-        for (long i = 0; i < faceCount; i++) {
-            faceRects.add(faces.get(i));
-        }
-        faceRects.sort((a, b) -> (b.width() * b.height()) - (a.width() * a.height()));
-
-        // Step 3: 对每张人脸裁剪+推理+映射坐标
-        for (Rect faceRect : faceRects) {
-            // 扩大裁剪区域 30%（确保面部完整）
-            int expandX = (int) (faceRect.width() * 0.15);
-            int expandY = (int) (faceRect.height() * 0.15);
-            int x = Math.max(0, faceRect.x() - expandX);
-            int y = Math.max(0, faceRect.y() - expandY);
-            int w = Math.min(imgW - x, faceRect.width() + expandX * 2);
-            int h = Math.min(imgH - y, faceRect.height() + expandY * 2);
-
-            if (w < 40 || h < 40) continue;
-
-            Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
-            Mat resized = new Mat();
-            opencv_imgproc.resize(faceROI, resized, new Size(INPUT_SIZE, INPUT_SIZE));
-            float[] nhwcData = matToNHWC(resized);
-            resized.release();
-            faceROI.release();
-
-            try {
-                long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
-                OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
-                OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
-                List<Point> rawPoints = parseOutput(result);
-                inputTensor.close();
-                result.close();
-
-                if (rawPoints.isEmpty() || !hasFace(rawPoints)) {
-                    continue;
-                }
-
-                // 将归一化坐标映射回原图像素坐标
-                List<Point> mappedPoints = new ArrayList<>();
-                for (Point p : rawPoints) {
-                    double mappedX = (x + p.x() * w) / imgW;
-                    double mappedY = (y + p.y() * h) / imgH;
-                    mappedPoints.add(new Point(mappedX, mappedY, p.z()));
-                }
-
-                results.add(new FaceLandmarks(mappedPoints, imgW, imgH));
-                System.out.println("[FaceDetector] 人脸 #" + results.size()
-                        + " (" + w + "x" + h + "): " + mappedPoints.size() + " 关键点");
-            } catch (Exception e) {
-                System.err.println("[FaceDetector] 人脸推理失败: " + e.getMessage());
+            int faceCount = (int) faces.size();
+            if (faceCount == 0) {
+                return results;
             }
+
+            // 立即提取 Rect 值为 int[]（防止 RectVector 被 GC 后 Rect 指针悬空）
+            List<int[]> faceRects = new ArrayList<>();
+            for (long i = 0; i < faceCount; i++) {
+                Rect r = faces.get(i);
+                faceRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            }
+            // RectVector 的值已提取完毕，可以安全释放
+            faces.close();
+
+            // 按面积降序排列（最大脸优先用于 EAR 管线）
+            faceRects.sort((a, b) -> (b[2] * b[3]) - (a[2] * a[3]));
+
+            // Step 3: 对每张人脸裁剪+推理+映射坐标
+            for (int[] fr : faceRects) {
+                int fx = fr[0], fy = fr[1], fw = fr[2], fh = fr[3];
+
+                // 扩大裁剪区域 30%（确保面部完整）
+                int expandX = (int) (fw * 0.15);
+                int expandY = (int) (fh * 0.15);
+                int x = Math.max(0, fx - expandX);
+                int y = Math.max(0, fy - expandY);
+                int w = Math.min(imgW - x, fw + expandX * 2);
+                int h = Math.min(imgH - y, fh + expandY * 2);
+
+                if (w < 40 || h < 40) continue;
+
+                Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
+                opencv_imgproc.resize(faceROI, resized, inputSize);
+                float[] nhwcData = matToNHWC(resized);
+                faceROI.release();
+
+                try {
+                    long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+                    OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
+                    OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
+                    List<Point> rawPoints = parseOutput(result);
+                    inputTensor.close();
+                    result.close();
+
+                    if (rawPoints.isEmpty() || !hasFace(rawPoints)) {
+                        continue;
+                    }
+
+                    // 将归一化坐标映射回原图像素坐标
+                    List<Point> mappedPoints = new ArrayList<>();
+                    for (Point p : rawPoints) {
+                        double mappedX = (x + p.x() * w) / imgW;
+                        double mappedY = (y + p.y() * h) / imgH;
+                        mappedPoints.add(new Point(mappedX, mappedY, p.z()));
+                    }
+
+                    results.add(new FaceLandmarks(mappedPoints, imgW, imgH));
+                    System.out.println("[FaceDetector] 人脸 #" + results.size()
+                            + " (" + w + "x" + h + "): " + mappedPoints.size() + " 关键点");
+                } catch (Exception e) {
+                    System.err.println("[FaceDetector] 人脸推理失败: " + e.getMessage());
+                }
+            }
+        } finally {
+            // 确保所有原生资源被释放（防止泄漏）
+            gray.release();
+            faces.close();
+            minSize.close();
+            maxSize.close();
+            resized.release();
+            inputSize.close();
         }
 
-        gray.release();
         return results;
     }
 
