@@ -5,19 +5,27 @@
  * 色板：深海青底 + 柔金装饰 + 柔翡翠/金琥珀/珊瑚红三态
  */
 
-/* ===== CSS 变量 ===== */
+/* ===== CSS 变量（三态 + 背景 + 文字 + 强调色） ===== */
 .root {
-    -color-normal: #68C3A0;
-    -color-mild: #CEA85E;
-    -color-severe: #D5634A;
-    -color-gold: #C9B78A;
-    -color-gold-bright: #E8D9B4;
-    -color-bg-deep: #0C1828;
-    -color-bg-mid: #112236;
-    -color-bg-surface: #1A2D46;
-    -color-bg-hover: #243655;
-    -color-text-primary: #E4D7C3;
-    -color-text-secondary: #A09780;
+    /* 三态疲劳色（设计文档 §2.2） */
+    -color-normal: #68C3A0;        /* 柔翡翠 — 水元素 */
+    -color-mild: #CEA85E;          /* 金琥珀 — 金元素 */
+    -color-severe: #D5634A;        /* 珊瑚红 — 火元素 */
+    /* 枫丹金系 */
+    -color-gold: #C9B78A;          /* 柔金 */
+    -color-gold-bright: #E8D9B4;   /* 亮金 */
+    /* 海底底色（设计文档 §2.3） */
+    -color-bg-deep: #0C1828;       /* 深海青 — 窗口背景 */
+    -color-bg-mid: #112236;        /* 海渊青 — 内容区背景 */
+    -color-bg-surface: #1A2D46;    /* 浅海青 — 卡片/面板 */
+    -color-bg-hover: #243655;      /* 波光蓝 — hover 底色 */
+    /* 文字 */
+    -color-text-primary: #E4D7C3;  /* 米白暖光 */
+    -color-text-secondary: #A09780;/* 灰褐 */
+    /* 元素强调色（设计文档 §2.3） */
+    -color-accent: rgba(201, 183, 138, 0.15); /* 柔金半透 */
+    -color-purple: #7B6E9E;        /* 海雾紫 — 按钮 hover/强调 */
+    -color-cyan: #5BA3C9;          /* 沧澜蓝 — 超链接/图标 */
 }
 
 /* ===== 根容器 — 深海青渐变海底 ===== */
@@ -62,6 +70,7 @@
     -fx-border-color: #C9B78A;
     -fx-border-width: 1;
     -fx-border-radius: 6;
+    -fx-background-radius: 6;
     -fx-text-fill: #C9B78A;
     -fx-font-size: 14px;
     -fx-font-weight: bold;
@@ -200,4 +209,95 @@
 /* ===== 分隔符 ===== */
 .separator *.line {
     -fx-border-color: rgba(201, 183, 138, 0.3);
+}
+
+/* ===================================================================
+ * 设计文档语义类名（§七 FXML 骨架 / §八 CSS 片段）
+ * 以下类名与现有类名功能等价，供 FXML 中按设计文档命名使用
+ * =================================================================== */
+
+/* 工具栏别名 */
+.fontaine-toolbar {
+    -fx-background-color: linear-gradient(to right, #0F1E32, #1C3255, #0F1E32);
+    -fx-border-color: #C9B78A transparent #C9B78A transparent;
+    -fx-border-width: 1 0 2 0;
+    -fx-padding: 6 12 6 12;
+    -fx-spacing: 12;
+}
+
+/* 按钮别名 */
+.btn-monitor {
+    -fx-background-color: rgba(201, 183, 138, 0.08);
+    -fx-border-color: #C9B78A;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #C9B78A;
+    -fx-font-size: 14px;
+    -fx-padding: 4 20 4 20;
+    -fx-cursor: hand;
+}
+.btn-monitor:hover {
+    -fx-background-color: rgba(201, 183, 138, 0.2);
+    -fx-border-color: #E8D9B4;
+    -fx-text-fill: #E8D9B4;
+}
+
+/* 仪表盘别名 */
+.dashboard-panel {
+    -fx-background-color: #112236;
+    -fx-border-color: transparent #C9B78A transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-min-width: 280;
+    -fx-max-width: 320;
+}
+
+/* 视频区别名 */
+.video-container {
+    -fx-background-color: #1A2D46;
+    -fx-border-color: #C9B78A;
+    -fx-border-width: 1;
+}
+
+/* 区块编号别名 */
+.section-number {
+    -fx-text-fill: #C9B78A;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+}
+
+/* 状态文字别名 */
+.status-text {
+    -fx-text-fill: #68C3A0;
+    -fx-font-weight: bold;
+    -fx-font-size: 22px;
+}
+
+/* 运行时长别名 */
+.time-text {
+    -fx-text-fill: #A09780;
+    -fx-font-size: 12px;
+}
+
+/* ===== EAR 进度条三态变体（设计文档 §四 潮汐之轨） ===== */
+.ear-bar-mild .bar {
+    -fx-background-color: #CEA85E;   /* 轻度 — 金琥珀 */
+}
+.ear-bar-severe .bar {
+    -fx-background-color: #D5634A;   /* 重度 — 珊瑚红 */
+}
+
+/* ===== 仪表容器（设计文档 §七 indicator-container / indicator-overlay） ===== */
+.indicator-container {
+    -fx-alignment: center;
+    -fx-min-height: 180;
+}
+.indicator-overlay {
+    -fx-alignment: center;
+    -fx-spacing: 2;
+}
+
+/* ===== 水下波纹画布（设计文档 §9.1） ===== */
+.wave-canvas {
+    -fx-opacity: 0.06;
 }

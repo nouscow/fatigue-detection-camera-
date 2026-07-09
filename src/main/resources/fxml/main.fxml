@@ -26,7 +26,7 @@
 
     <!-- ========== 顶部工具栏 — 海底渐变 + 金线 ========== -->
     <top>
-        <ToolBar styleClass="tool-bar">
+        <ToolBar styleClass="tool-bar, fontaine-toolbar">
             <Label text="人物疲劳监测系统" styleClass="title-label">
                 <font><Font size="18" name="Noto Sans CJK SC"/></font>
             </Label>
@@ -35,7 +35,7 @@
             <Pane HBox.hgrow="ALWAYS"/>
 
             <Button fx:id="toggleButton" text="▶ 开始监测" onAction="#onToggleMonitor"
-                    styleClass="toggle-button"/>
+                    styleClass="toggle-button, btn-monitor"/>
 
             <Separator orientation="VERTICAL"/>
 
@@ -48,9 +48,12 @@
 
     <!-- ========== 中央视频区域 — 4:3 摄像头原始比例 ========== -->
     <center>
-        <StackPane fx:id="videoPane" styleClass="video-pane">
+        <StackPane fx:id="videoPane" styleClass="video-pane"
+                   prefWidth="640" prefHeight="480"
+                   minWidth="640" minHeight="480"
+                   maxWidth="640" maxHeight="480">
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
-                       preserveRatio="true" smooth="true"/>
+                       preserveRatio="false" smooth="true"/>
 
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
         </StackPane>
@@ -58,12 +61,12 @@
 
     <!-- ========== 右侧仪表盘 — 枫丹金纹面板 ========== -->
     <right>
-        <VBox spacing="16" styleClass="dashboard">
+        <VBox spacing="16" styleClass="dashboard, dashboard-panel">
             <padding><Insets top="20" right="16" bottom="16" left="16"/></padding>
 
             <!-- ===== ① 水文 · EAR ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="①" styleClass="icon-gold"/>
+                <Label text="①" styleClass="icon-gold, section-number"/>
                 <Label text="水文 · 实时 EAR"/>
             </HBox>
 
@@ -74,7 +77,7 @@
 
             <!-- ===== ② 潮汐 · 疲劳指数 ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="②" styleClass="icon-gold"/>
+                <Label text="②" styleClass="icon-gold, section-number"/>
                 <Label text="潮汐 · 疲劳指数"/>
             </HBox>
 
@@ -82,7 +85,7 @@
                 <ProgressIndicator fx:id="fatigueIndicator" progress="0"
                                    styleClass="fatigue-ring"
                                    prefWidth="160" prefHeight="160"/>
-                <VBox alignment="CENTER" spacing="2">
+                <VBox alignment="CENTER" spacing="2" styleClass="indicator-overlay">
                     <Label fx:id="fatigueValueLabel" text="--" styleClass="fatigue-number"/>
                     <Label fx:id="fatigueLabel" text="待机" styleClass="fatigue-status-text"/>
                 </VBox>
@@ -90,13 +93,13 @@
 
             <!-- ===== ③ 状态 · 枫钟 ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="③" styleClass="icon-gold"/>
+                <Label text="③" styleClass="icon-gold, section-number"/>
                 <Label text="状态 · 「枫钟」"/>
             </HBox>
 
-            <Label fx:id="stateLabel" text="★ 待机" styleClass="state-label"/>
+            <Label fx:id="stateLabel" text="★ 待机" styleClass="state-label, status-text"/>
 
-            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00" styleClass="time-label"/>
+            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00" styleClass="time-label, time-text"/>
         </VBox>
     </right>
 
