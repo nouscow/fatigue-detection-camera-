@@ -106,6 +106,29 @@
     -fx-background-color: rgba(91, 111, 181, 0.28);
 }
 
+/* ===== 齿轮设置按钮 ===== */
+.btn-settings {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(91, 111, 181, 0.20);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #5B6FB5;
+    -fx-font-size: 18px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-settings:hover {
+    -fx-background-color: rgba(91, 111, 181, 0.12);
+    -fx-border-color: #5B6FB5;
+}
+
+.btn-settings:pressed {
+    -fx-background-color: rgba(91, 111, 181, 0.25);
+}
+
 /* ===== 视频区域 ===== */
 .video-pane {
     -fx-background-color: #1E2538;
@@ -373,4 +396,75 @@
 /* ===== 水下波纹画布 ===== */
 .wave-canvas {
     -fx-opacity: 0.07;
+}
+
+/* ===== 设置对话框 ===== */
+.settings-dialog {
+    -fx-background-color: #F2F5FA;
+}
+
+.settings-dialog .header-panel {
+    -fx-background-color: linear-gradient(to right, #E8EEF6, #D4DBF0);
+    -fx-padding: 16 24 16 24;
+}
+
+.settings-dialog .header-panel .label {
+    -fx-font-size: 16px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #1E2538;
+}
+
+.settings-dialog .content {
+    -fx-background-color: #F2F5FA;
+    -fx-padding: 8;
+}
+
+.settings-grid {
+    -fx-background-color: transparent;
+}
+
+.settings-section {
+    -fx-text-fill: #5B6FB5;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-padding: 8 0 2 0;
+    -fx-border-color: transparent transparent rgba(91, 111, 181, 0.15) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.settings-label {
+    -fx-text-fill: #1E2538;
+    -fx-font-size: 12px;
+    -fx-font-weight: 500;
+}
+
+.settings-hint {
+    -fx-text-fill: #8892A8;
+    -fx-font-size: 10px;
+    -fx-font-weight: 400;
+}
+
+.settings-spinner {
+    -fx-pref-width: 100;
+}
+
+.settings-slider {
+    -fx-pref-width: 200;
+}
+
+.settings-slider .thumb {
+    -fx-background-color: #5B6FB5;
+}
+
+.settings-slider .track {
+    -fx-background-color: rgba(91, 111, 181, 0.15);
+    -fx-pref-height: 3;
+}
+
+.slider-value {
+    -fx-text-fill: #5B6FB5;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-min-width: 36;
+    -fx-alignment: center-right;
 }

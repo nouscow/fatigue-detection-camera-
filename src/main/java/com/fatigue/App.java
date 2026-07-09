@@ -1,7 +1,9 @@
 package com.fatigue;
 
 import com.fatigue.controller.MainController;
+import com.fatigue.controller.SystemTrayManager;
 import javafx.application.Application;
+import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
@@ -11,7 +13,8 @@ import javafx.stage.Stage;
 /**
  * 应用入口 — 人物疲劳监测摄像头
  *
- * <p>启动 JavaFX 应用，加载 FXML 布局，显示主窗口。</p>
+ * <p>启动 JavaFX 应用，加载 FXML 布局，显示主窗口。
+ * 支持最小化到系统托盘后台运行。</p>
  *
  * <p>【樊】此类一般不需要修改，除非需要添加启动画面（SplashScreen）等。</p>
  *
@@ -27,8 +30,16 @@ public class App extends Application {
     /** 持有 Controller 引用，用于关闭时清理资源 */
     private MainController controller;
 
+    /** 系统托盘管理器 */
+    private SystemTrayManager trayManager;
+
+    /** 主窗口引用 */
+    private Stage primaryStage;
+
     @Override
     public void start(Stage primaryStage) throws Exception {
+        this.primaryStage = primaryStage;
+
         // 加载 FXML 布局（控制器会自动实例化并调用 initialize）
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/fxml/main.fxml"));
         Parent root = loader.load();
@@ -47,12 +58,40 @@ public class App extends Application {
         // 设置窗口图标
         primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/images/icon.png")));
 
+        // 初始化系统托盘
+        if (SystemTrayManager.isSupported()) {
+            trayManager = new SystemTrayManager(primaryStage, () -> {
+                // 托盘"暂停/继续监测"回调 → 触发控制器的切换按钮
+                if (controller != null) {
+                    controller.onToggleMonitor();
+                }
+            });
+            trayManager.install();
+
+            // 窗口最小化时 → 隐藏到托盘
+            primaryStage.iconifiedProperty().addListener((obs, wasIconified, isIconified) -> {
+                if (isIconified && trayManager != null) {
+                    trayManager.hideToTray();
+                }
+            });
+
+            // 窗口关闭按钮 → 隐藏到托盘而非退出（用户可从托盘菜单退出）
+            primaryStage.setOnCloseRequest(event -> {
+                event.consume();
+                trayManager.hideToTray();
+            });
+        }
+
         primaryStage.show();
         System.out.println("[App] 应用已启动");
     }
 
     @Override
     public void stop() {
+        // 移除托盘图标
+        if (trayManager != null) {
+            trayManager.remove();
+        }
         // 应用关闭时清理资源（停止摄像头、释放模型）
         if (controller != null) {
             controller.shutdown();
