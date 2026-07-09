@@ -2,7 +2,7 @@
 
 > 🟢 = 已完成 &nbsp;&nbsp; 🔴 = 未完成 &nbsp;&nbsp; 🟡 = 部分完成
 >
-> 最后更新：2026-07-09（isValidEye 坐标 bug 修复 + 多人脸检测 + 波纹动画）
+> 最后更新：2026-07-09（UI 改版：浅色/靛蓝主题 + 卡片式多脸监测 + 齿轮设置/后台运行任务分配给 coder 李）
 
 ---
 
@@ -12,7 +12,7 @@
 |------|-------------|----------|----------|
 | D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟢 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🟢 UI 布局方案已提供（界面分区、交互流程、FXML 骨架、CSS 类名），已合并至 `UI设计方案_疲劳监测系统.md` |
 | D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟢 模型已迁移到 ONNX Runtime 推理，NHWC 输入兼容，摄像头画面正常显示，478 关键点检测正常 | 🟢 配色方案已提供（翠青/明黄/焰红三态色 + 暗色主题色板），已合并至 `UI设计方案_疲劳监测系统.md` |
-| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🟢 眼部关键点绘制叠加层已完成（Canvas 640×480，柔翡翠矩形框+EAR标签+双层描边+金琥珀虚线，多人脸颜色区分） | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
+| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🟢 眼部关键点绘制叠加层已完成（Canvas 640×480，柔翡翠矩形框+EAR标签+双层描边+金琥珀虚线，多人脸颜色区分）；🟢 运行时长移至底部状态栏；🟢 多人脸编号标注(#N EAR)；🟢 多脸监测列表面板 | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
 | D4 | 🟢 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🟢 答辩 PPT 大纲已提供（13 页结构 + 演讲话术 + Q&A 预案），见 `答辩PPT大纲_疲劳监测系统.md` |
 | D5 | 🟢 集成疲劳指数计算，仪表盘颜色随 FatigueState 变化（翠青→明黄→焰红） | 🟢 疲劳指数算法（滑窗累加），数据结构完整，输出 0–100 归一化数值 | 🟢 竞品参考已提供（3 类方案对比 + 差异化优势 + 演讲话术），见 `竞品参考_疲劳检测系统对比.md` |
 | D6 | 🟢 集成预警系统骨架：processFrame 中根据 FatigueState 标记触发闪烁/报警逻辑，alarmClip 已初始化 | 🟢 processFrame 全链路实现：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新 | 🟢 用户手册已提供（安装步骤、界面说明、配置参数、FAQ），见 `用户手册_疲劳监测系统.md` |
@@ -20,7 +20,7 @@
 
 ### 第一阶段进度小结
 
-**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，柔翡翠矩形框+EAR标签+多人脸检测+水下波纹动画）、**Canvas/ImageView 坐标对齐**（640×480，preserveRatio=false 防 letterbox 错位）。**已修复**：isValidEye 像素坐标 bug（轮廓不可见）、preserveRatio letterbox 错位。**待完成**：报警音效文件放置。
+**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，柔翡翠矩形框+EAR标签+多人脸检测+水下波纹动画）、**Canvas/ImageView 坐标对齐**（640×480，preserveRatio=false 防 letterbox 错位）、运行时长移至底部状态栏、多人脸编号标注、多脸监测列表面板、FaceDetector 原生内存修复。**已修复**：isValidEye 像素坐标 bug（轮廓不可见）、preserveRatio letterbox 错位。**待完成**：报警音效文件放置。
 
 **李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX 模型 NHWC 恢复、摄像头画面正常显示、每帧 478 关键点检测验证通过、边界情况处理（hasFace 人脸有效性验证、亮度估算、人脸丢失超时重置、渐进式疲劳衰减、摄像头自动重启）、**Fat Jar 打包验证**（shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动成功）。
 
@@ -33,7 +33,7 @@
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | D8 | 🟢 代码审查已完成，11 个源文件结构清晰；配置热加载已完成 | 🟢 Frame 内存泄漏已修复（frame.clone），15fps 稳定运行 | 🔴 按测试清单逐项验收功能，记录 Bug 和体验问题 |
-| D9 | 🟢 config.properties 全部 6 项编写完成；setting 面板 UI 待实现 | 🟢 5 帧滑动平均 EAR 平滑滤波已实现（earHistory 队列） | 🔴 设计设置面板的布局方案，输出给樊实现 |
+| D9 | 🟢 config.properties 全部 6 项编写完成；setting 面板 UI 待实现 | 🟢 5 帧滑动平均 EAR 平滑滤波已实现（earHistory 队列）；🔴 **齿轮设置面板实现**（齿轮按钮→设置对话框，运行时调参）；🔴 **后台运行**（系统托盘最小化，后台持续监测） | 🔴 设计设置面板的布局方案，输出给樊实现 |
 | D10 | 🟢 配置热加载（AppConfig.reload）；异常状态提示（未检测到人脸 → stateLabel 显示） | 🟢 无人脸场景已处理（stateLabel 显示"未检测到人脸"） | 🔴 编写操作说明文档（图文版） |
 | D11 | 🟢 打包为可执行 fat jar（mvn package shade:shade），shade plugin 签名文件排除 + ServicesResourceTransformer 配置，验证通过 | 🟢 修复原生库加载问题（签名文件排除），fat jar 在 Windows 上启动成功，ONNX Runtime 模型加载正常 | 🔴 制作答辩 PPT 初稿 |
 | D12 | 🔴 端到端测试：不同光照、不同人脸、不同角度 | 🔴 根据测试结果微调阈值和滑窗参数 | 🔴 录制演示视频（启动→监测→闭眼→预警→恢复正常） |
@@ -60,4 +60,6 @@
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
 | P1 | 报警音效文件放置 | 全员 | 下载 alarm.wav 放入 src/main/resources/audio/ |
+| P1 | 齿轮设置面板实现 | coder 李 | 工具栏齿轮按钮打开设置面板，支持运行时修改 EAR 阈值、滑窗大小、疲劳阈值等参数，读取/写入 config.properties |
+| P2 | 后台运行（系统托盘最小化） | coder 李 | 最小化时缩至系统托盘继续监测，托盘菜单支持恢复窗口/退出，JavaFX Stage 配合 AWT SystemTray 实现 |
 | ~~P1~~ | ~~处理边界情况~~ | ~~李~~ | ✅ 已解决：亮度检测、人脸丢失追踪与超时重置、摄像头自动重启 |

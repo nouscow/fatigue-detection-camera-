@@ -28,10 +28,11 @@ MediaPipe Face Mesh 的 ONNX 格式模型，用于 478 个面部关键点检测�
 > 历史备注：早期尝试过 OpenCV DNN 方案，但 OpenCV DNN 内部强制以 NCHW 解读所有
 > tensor 数据，无法正确运行 NHWC 模型。已于 2026-07-08 切换到 ONNX Runtime。
 
-## haarcascade_frontalface_default.xml（可选）
+## haarcascade_frontalface_default.xml（必需 — 多人脸检测）
 
-OpenCV 内置的 Haar 级联人脸检测器，用于第一步快速定位人脸区域。
-如果不需要裁剪人脸区域（直接对全图推理），可以不下载。
+OpenCV 内置的 Haar 级联人脸检测器，用于多人脸检测的第一步：快速定位人脸区域。
+
+检测流程：Haar 级联定位人脸区域 → 向外扩展 30% → 缩放至 256×256 → 逐脸送入 ONNX 模型推理。
 
 OpenCV 源码自带，也可从以下地址下载：
 https://github.com/opencv/opencv/blob/master/data/haarcascades/haarcascade_frontalface_default.xml
