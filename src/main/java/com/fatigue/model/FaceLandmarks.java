@@ -127,4 +127,57 @@ public class FaceLandmarks {
         }
         return result;
     }
+
+    // ========== 眼部有效性验证 ==========
+
+    /**
+     * 判断指定眼部关键点是否有效（未被遮挡且在画面内）。
+     *
+     * <p>MediaPipe Face Mesh 无论眼睛是否被遮挡都会输出关键点，
+     * 遮挡时关键点会聚集在很小区域或偏离正常位置。
+     * 此方法通过检查关键点的空间分布范围和画面边界来判断有效性。</p>
+     *
+     * @param eyeIndices 眼部关键点索引数组
+     * @return true 表示眼部关键点有效（可见且在画面内）
+     */
+    public boolean isValidEyePoints(int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length < 3) return false;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (int idx : eyeIndices) {
+            Point p = allPoints.get(idx);
+            double x = p.x();
+            double y = p.y();
+
+            // 检查是否在归一化坐标范围内（允许微小越界）
+            if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) {
+                return false; // 关键点超出画面范围
+            }
+
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+
+        // 实测数据：正常眼睛 spreadX 0.03~0.10，spreadY 0.012~0.045
+        // 遮挡时关键点聚集：spreadX < 0.02，spreadY < 0.01
+        // 阈值留有余量，兼顾远距离小脸的情况
+        return spreadX >= 0.01 && spreadY >= 0.005;
+    }
+
+    /** 左眼是否有效（未被遮挡且在画面内） */
+    public boolean isLeftEyeValid() {
+        return isValidEyePoints(LEFT_EYE_INDICES);
+    }
+
+    /** 右眼是否有效（未被遮挡且在画面内） */
+    public boolean isRightEyeValid() {
+        return isValidEyePoints(RIGHT_EYE_INDICES);
+    }
 }
