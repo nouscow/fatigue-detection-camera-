@@ -5,38 +5,86 @@
 
 ---
 
-## 2026-07-09 · 边界情况处理（人脸丢失 / 光线异常 / 摄像头故障）
+## 2026-07-09 · 璃月星夜 UI 全面重构 & 眼部关键点叠加层
 
-**参与人**：coder 李（QoderWork 辅助）
+**参与人**：designer 樊（QoderWork 辅助实现）
 
-### 功能实现：边界情况处理
+### 完成事项
 
-**需求**：处理人脸丢失、画面无人、光线变化等异常场景，提升系统鲁棒性。
+基于 `UI布局方案` + `配色方案` 设计文档，对全部 UI 相关文件进行璃月星夜主题重构。
 
-**实现方案**：
+| 文件 | 主要变更 |
+|------|----------|
+| style.css | 全面重写为璃月星夜主题：渊海蓝渐变背景、琥珀金边框/标题、翠青/明黄/焰红三态色、liyue-toolbar / dashboard / status-bar / fatigue-ring / section-title 等璃月风格 CSS 类 |
+| main.fxml | 视频区 640×480 (4:3) + preserveRatio=true（摄像头原始比例不拉伸）；Canvas 叠加层 640×480；仪表盘 ProgressBar→ProgressIndicator（fatigueIndicator 环形）+ fatigueLabel 叠加；新增 timeLabel / resolutionLabel / modelLabel；底部状态栏（神机已启/画境/百闻牌在线） |
+| MainController.java | fatigueBar→fatigueIndicator (ProgressIndicator)；璃月风格按钮文字（▶ 开始监测/■ 停止监测）；processFrame 更新 timeLabel (mm:ss)、resolutionLabel、Liyue 状态标签；眼部绘制增强：双层描边（黑色阴影4px+翠青2.5px）、白底圆点、明黄虚线、大圆环 EAR 点 |
+| FatigueState.java | 颜色更新：NORMAL #7BE0AD（翠青）、YELLOW #F5D742（明黄）、RED #FF6B35（焰红） |
+| App.java | 窗口尺寸 1000×650→1280×720；标题更新为含「璃月星夜」 |
 
-| 文件 | 变更 |
-|------|------|
-| FaceDetector.java | 新增 `hasFace()` 静态方法：检查关键点空间分布（spreadX/spreadY > 0.05）和鼻尖位置合理性，过滤无效检测结果 |
-| MainController.java | 新增 `estimateBrightness()` 方法：采样帧中间行像素估算环境亮度，极端亮度（< 30 或 > 220）时显示橙色警告；新增人脸丢失计数器和超时机制（默认 180 帧 ≈ 12 秒），超时后重置疲劳状态；UI 状态提示：光线异常（橙色）→ 人脸丢失进度（灰色）→ 正常疲劳状态 |
-| FatigueJudge.java | 新增 `reset(String reason)` 带日志重置方法；新增 `onNoFaceDetected()` 方法：向滑窗注入"未闭眼"帧，渐进降低疲劳指数 |
-| CameraService.java | 新增连续抓取失败计数器和自动重启机制（连续 30 次失败后尝试重启 grabber）；`captureLoop()` 增加失败追踪和恢复逻辑 |
-| AppConfig.java | 新增 `getFaceLostTimeout()` 配置项（默认 180 帧） |
-| config.properties | 新增 `face.lost.timeout=180` 参数 |
+### 眼部关键点叠加层（P1→已完成）
 
-### 技术细节
+- Canvas 叠加在 ImageView 上方（StackPane 内），640×480 与视频区一致
+- `drawEyeContour()`：16 点闭合多边形，双层描边（黑色 4px 阴影 + 翠青 2.5px），70% 不透明度
+- `drawEARPoints()`：6 个 EAR 特征点，白底双层圆环（6px 外圈 + 4px 内圈），P2-P6/P3-P5 明黄虚线连接
+- 配色同步璃月主题：LIME→翠青(#7BE0AD)、CYAN→琉璃白(#F5E6C8)、YELLOW→明黄(#F5D742)
 
-1. **人脸有效性验证**：`FaceDetector.hasFace()` 通过关键点空间分布范围和鼻尖位置判断检测结果是否有效，避免模型在无人脸时输出随机坐标导致误判。
-2. **渐进式疲劳衰减**：人脸丢失后不立即清零疲劳指数，而是通过 `onNoFaceDetected()` 逐帧注入"未闭眼"数据，使疲劳指数自然下降，避免状态跳变。
-3. **摄像头自动恢复**：连续 30 次 grab 失败后自动关闭并重启 grabber，应对摄像头临时断开或占用。
-4. **亮度估算**：采样帧中间行 200 个像素点计算平均亮度，低于 30（过暗）或高于 220（过曝）时提示用户调整光线。
+### 关键修复
 
-### 验证结果
+- **Canvas 叠加层错位**：ImageView 和 Canvas 均设为 640×480（与摄像头原始 4:3 比例一致），`preserveRatio=true` 保持画面不拉伸，Canvas 坐标与视频画面精确对齐
+- **绘制效果不明显**：增加黑色阴影描边（4px, 40% 不透明度）、加大线宽至 2.5px、白底圆点、明黄虚线
+
+### 文档变更
+
+- 合并 `UI布局方案_疲劳监测系统.md` + `配色方案_疲劳监测系统.md` → `UI设计方案_疲劳监测系统.md`（单一设计文档）
+- 更新 README.md / PLAN.md / CHANGELOG.md / 用户手册 / 竞品参考 / 答辩PPT大纲 反映当前 UI 状态
+
+### 编译验证
 
 ```
-mvn compile             → 11 source files, 0 errors
-mvn javafx:run          → BUILD SUCCESS
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，璃月星夜 UI 正常显示
 ```
+
+---
+
+## 2026-07-09 · 全链路功能完善与文档更新
+
+**参与人**：designer 樊、coder 李（QoderWork 辅助审查）
+
+### 完成事项
+
+本次更新不涉及代码变更，仅基于源代码实际状态更新全部 `.md` 文档，确保文档与实现一致。
+
+| 文档 | 主要更新 |
+|------|----------|
+| README.md | ONNX Runtime 替代 OpenCV DNN 描述；关键点数量 468→478；新增 ONNX Runtime 依赖；风险表 5 项已解决标记 ✅；TODO 列表重排（P0 全部解决，P1 大部分完成） |
+| PLAN.md | D1–D7 进度标记修正：13 项 🔴→🟢，3 项 🔴→🟡；阻塞项精简为 3 个（关键点叠加、alarm.wav、边界情况） |
+| CHANGELOG.md | 新增本条目 |
+| models/README.md | 关键点数量 468→478，输出 shape 说明更准确 |
+
+### 源码实际状态总结（11 个 Java 源文件，mvn compile 0 错误）
+
+**已实现的完整管线**：
+```
+摄像头采集 (CameraService)
+  → Frame 转换 (FrameConverter)
+  → 人脸关键点检测 (FaceDetector, ONNX Runtime, 478 点)
+  → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧平滑)
+  → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
+  → UI 更新 (MainController, Platform.runLater: 视频/EAR/疲劳指数/帧率/状态)
+```
+
+**P0 阻塞项全部解决**：
+- ✅ ONNX Runtime 迁移（解决 NHWC/NCHW 兼容性）
+- ✅ INPUT_SIZE 256 已更新
+- ✅ 摄像头黑屏修复（frame.clone）
+- ✅ 输出解析 ClassCastException 修复（flattenFloatArray）
+
+**待完成**:
+- 眼部关键点绘制叠加层（Canvas 已预留）
+- alarm.wav 报警音效文件
+- 边界情况处理（人脸丢失、光线变化）
+- 打包验证、PPT、演示视频
 
 ---
 

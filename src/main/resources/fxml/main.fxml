@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-    主界面 FXML 布局
+    璃月星夜主题 · 主界面 FXML 布局
 
     整体结构：BorderPane
-    ├── Top:    ToolBar（标题 + 帧率 + 状态指示灯 + 开始/停止按钮）
-    ├── Center: StackPane（摄像头画面 + 关键点叠加层）
-    └── Right:  VBox（仪表盘区域：EAR 值、疲劳指数、状态文字）
+    ├── Top:    ToolBar（标题 + 按钮 + 帧率 + 状态）
+    ├── Center: StackPane（摄像头画面 4:3 + 关键点叠加层）
+    ├── Right:  VBox（仪表盘：EAR / 疲劳指数环形 / 状态 / 时长）
+    └── Bottom: HBox（底部状态栏）
 
-    【樊】这是你的主要工作区域。
-    可以通过 Scene Builder 可视化编辑，也可以直接手写 XML。
-    每个组件的 fx:id 对应 MainController 中的 @FXML 字段。
+    设计灵感：原神·璃月 — 星辉夜幕 · 金纹岩韵
 -->
 
 <?import javafx.geometry.Insets?>
+<?import javafx.scene.canvas.Canvas?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.*?>
@@ -24,92 +24,90 @@
             fx:controller="com.fatigue.controller.MainController"
             styleClass="root-pane">
 
-    <!-- ========== 顶部工具栏 ========== -->
+    <!-- ========== 顶部工具栏 — 岩纹渐变 + 金边 ========== -->
     <top>
         <ToolBar styleClass="tool-bar">
-            <!-- 标题 -->
             <Label text="人物疲劳监测系统" styleClass="title-label">
                 <font><Font size="18" name="Microsoft YaHei"/></font>
             </Label>
 
-            <Pane HBox.hgrow="ALWAYS"/> <!-- 弹性间距 -->
+            <Pane HBox.hgrow="ALWAYS"/>
 
-            <!-- 帧率显示 -->
-            <Label fx:id="fpsLabel" text="0.0 FPS" styleClass="fps-label"/>
-
-            <!-- 摄像头状态指示灯 -->
-            <Circle fx:id="statusIndicator" radius="6" fill="gray"/>
-            <Label text="摄像头" styleClass="status-label"/>
+            <Button fx:id="toggleButton" text="▶ 开始监测" onAction="#onToggleMonitor"
+                    styleClass="toggle-button"/>
 
             <Separator orientation="VERTICAL"/>
 
-            <!-- 开始/停止按钮 -->
-            <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
-                    styleClass="toggle-button"/>
+            <Label fx:id="fpsLabel" text="-- fps" styleClass="fps-label"/>
+
+            <Circle fx:id="statusIndicator" radius="5" fill="#908A70"/>
+            <Label text="待机" styleClass="status-indicator-label"/>
         </ToolBar>
     </top>
 
-    <!-- ========== 中央视频区域 ========== -->
+    <!-- ========== 中央视频区域 — 4:3 摄像头原始比例 ========== -->
     <center>
-        <!--
-            StackPane 实现画面叠加：
-            底层 = ImageView（摄像头画面）
-            上层 = 关键点绘制（后续用 Canvas 或 Shape 叠加）
-        -->
         <StackPane fx:id="videoPane" styleClass="video-pane">
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
                        preserveRatio="true" smooth="true"/>
 
-            <!-- TODO【樊】关键点绘制叠加层：
-                 可以用 Canvas 动态绘制，或用 JavaFX Shape 节点。
-                 示例：添加一个 Canvas 节点用于绘制眼部/嘴部轮廓
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
-            -->
         </StackPane>
     </center>
 
-    <!-- ========== 右侧仪表盘 ========== -->
+    <!-- ========== 右侧仪表盘 — 璃月金纹面板 ========== -->
     <right>
-        <VBox spacing="20" styleClass="dashboard">
-            <padding><Insets top="20" right="20" bottom="20" left="20"/></padding>
+        <VBox spacing="16" styleClass="dashboard">
+            <padding><Insets top="20" right="16" bottom="16" left="16"/></padding>
 
-            <!-- 仪表盘标题 -->
-            <Label text="实时指标" styleClass="section-title">
-                <font><Font size="16" name="Microsoft YaHei"/></font>
-            </Label>
+            <!-- ===== 神之眼 · EAR ===== -->
+            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
+                <Label text="◆" styleClass="icon-gold"/>
+                <Label text="神之眼 · 实时 EAR"/>
+            </HBox>
 
-            <!-- ===== EAR 指标 ===== -->
-            <VBox spacing="5">
-                <Label text="EAR (眼纵横比)" styleClass="metric-label"/>
-                <ProgressBar fx:id="earBar" progress="0" maxWidth="Infinity"
-                             styleClass="ear-bar"/>
-                <Label fx:id="earValueLabel" text="0.000" styleClass="metric-value"/>
-            </VBox>
+            <ProgressBar fx:id="earBar" progress="0" maxWidth="Infinity"
+                         styleClass="ear-bar"/>
 
-            <!-- ===== 疲劳指数 ===== -->
-            <VBox spacing="5">
-                <Label text="疲劳指数" styleClass="metric-label"/>
-                <ProgressBar fx:id="fatigueBar" progress="0" maxWidth="Infinity"
-                             styleClass="fatigue-bar"/>
-                <Label fx:id="fatigueValueLabel" text="0" styleClass="metric-value"/>
-            </VBox>
+            <Label fx:id="earValueLabel" text="--" styleClass="metric-value"/>
 
-            <!-- ===== 状态指示 ===== -->
-            <VBox spacing="5">
-                <Label text="当前状态" styleClass="metric-label"/>
-                <Label fx:id="stateLabel" text="待机" styleClass="state-label">
-                    <font><Font size="22" name="Microsoft YaHei"/></font>
-                </Label>
-            </VBox>
+            <!-- ===== 洞悉 · 疲劳指数 ===== -->
+            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
+                <Label text="◆" styleClass="icon-gold"/>
+                <Label text="洞悉 · 疲劳指数"/>
+            </HBox>
 
-            <Pane VBox.vgrow="ALWAYS"/> <!-- 弹性间距 -->
+            <StackPane styleClass="indicator-container">
+                <ProgressIndicator fx:id="fatigueIndicator" progress="0"
+                                   styleClass="fatigue-ring"
+                                   prefWidth="160" prefHeight="160"/>
+                <VBox alignment="CENTER" spacing="2">
+                    <Label fx:id="fatigueValueLabel" text="--" styleClass="fatigue-number"/>
+                    <Label fx:id="fatigueLabel" text="待机" styleClass="fatigue-status-text"/>
+                </VBox>
+            </StackPane>
 
-            <!-- TODO【樊】后续可在此区域添加：
-                 - "生成报告" 按钮
-                 - "查看历史" 按钮
-                 - 预警记录列表
-            -->
+            <!-- ===== 状态 · 岩盾 ===== -->
+            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
+                <Label text="◆" styleClass="icon-gold"/>
+                <Label text="状态 · 「岩盾」"/>
+            </HBox>
+
+            <Label fx:id="stateLabel" text="★ 待机" styleClass="state-label"/>
+
+            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00" styleClass="time-label"/>
         </VBox>
     </right>
+
+    <!-- ========== 底部状态栏 ========== -->
+    <bottom>
+        <HBox styleClass="status-bar" alignment="CENTER_LEFT">
+            <Label text="⚗ 神机已启" styleClass="status-bar-label"/>
+            <Label fx:id="resolutionLabel" text="画境: --×--" styleClass="status-bar-label"/>
+            <Label fx:id="modelLabel" text="百闻牌在线" styleClass="status-bar-label"/>
+            <Pane HBox.hgrow="ALWAYS"/>
+            <Label text="璃月港 · 玉衡阁" styleClass="status-bar-label"/>
+        </HBox>
+    </bottom>
 
 </BorderPane>

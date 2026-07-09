@@ -335,8 +335,8 @@ public class FaceDetector {
                     System.out.println("[FaceDetector] 解析到 " + numLandmarks + " 个关键点");
 
                     for (int i = 0; i < numLandmarks; i++) {
-                        float x = data[i * 3];
-                        float y = data[i * 3 + 1];
+                        float x = data[i * 3]     / INPUT_SIZE; // 归一化到 0–1
+                        float y = data[i * 3 + 1] / INPUT_SIZE; // 归一化到 0–1
                         float z = data[i * 3 + 2];
                         points.add(new Point(x, y, z));
                     }
