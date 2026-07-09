@@ -119,11 +119,16 @@
  ║  │                              │    ★ 正常 (柔翡翠)              │  ║
  ║  │                              │  │ ★ 轻度疲劳 (金琥珀)  提示   │  ║
  ║  │                              │    ★ 重度疲劳 (珊瑚红)  ⚠       │  ║
- ║  │                              │  │ 运行时长: 02:35             │  ║
+ ║  │                              │    ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─    │  ║
+ ║  │                              │  │ ④ 多脸监测                  │  ║
+ ║  │                              │    ┌──────────────────────────────┐│  ║
+ ║  │                              │  │ │ #1  EAR: 0.285  正常      ││  ║
+ ║  │                              │    │ #2  EAR: 0.198  重度疲劳   ││  ║
+ ║  │                              │  │ └──────────────────────────────┘│  ║
  ║  │                              │    ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─    │  ║
  ║  └──────────────────────────────┴─────────────────────────────────┘  ║
  ║  ┌────────────────────────────────────────────────────────────────┐  ║
- ║  │  ⚗ 观测已启  |  画境: 640×480  |  模型在线  |  29 fps        │  ║  ← 底部状态栏（高 28px）
+ ║  │  ⚗ 观测已启  |  画境: 640×480  |  模型在线  |  29 fps  ⏳ 02:35  │  ║  ← 底部状态栏（高 28px）
  ║  │  水仙十字结社 · 司巡察                       │  ║     bg: 深海青, gold 文字
  ║  └────────────────────────────────────────────────────────────────┘  ║
  ╚══════════════════════════════════════════════════════════════════════╝
@@ -144,8 +149,9 @@ BorderPane
   │            ├── ProgressIndicator (圆形 + 外圈辉光)
   │            │    └── fatigueLabel (数值 + 状态文字叠加在环内)
   │            ├── 状态文字 (颜色跟随状态切换)
-  │            └── 运行时长 (mm:ss)
+  │            └── "④ 多脸监测" ScrollPane + VBox (faceListPane)
   └── bottom: HBox (状态栏) ← 小号米白暖光文字，底部金线描边
+               └── timeLabel (⏳ 运行时长) 位于状态栏右侧
 ```
 
 ### 尺寸规格
@@ -201,6 +207,7 @@ ProgressBar (EAR / 指数条  —  「潮汐之轨」)
 - FaceDetector 加载 ONNX 模型 → 状态栏显示「模型在线」（模型已加载）
 - ImageView 开始显示摄像头画面
 - 右侧仪表盘数值开始实时更新
+- ④ 多脸监测列表开始显示检测到的人脸信息
 
 ### 3. 检测到人脸 → 「水仙垂训」
 
@@ -293,8 +300,16 @@ ProgressBar (EAR / 指数条  —  「潮汐之轨」)
             </HBox>
             <Label fx:id="statusLabel" text="★ 待机"
                    styleClass="status-text" />
-            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00"
-                   styleClass="time-text" />
+
+            <!-- 多脸监测 -->
+            <HBox styleClass="section-title">
+                <Label text="④" styleClass="section-number" />
+                <Label text="多脸监测" />
+            </HBox>
+            <ScrollPane styleClass="face-list-scroll" fitToWidth="true">
+                <VBox fx:id="faceListPane" styleClass="face-list-pane"
+                      spacing="4" />
+            </ScrollPane>
         </VBox>
     </right>
     <bottom>
@@ -303,6 +318,9 @@ ProgressBar (EAR / 指数条  —  「潮汐之轨」)
             <Label fx:id="resolutionLabel" text="画境: --×--" />
             <Label fx:id="modelLabel" text="模型在线" />
             <Label fx:id="fpsLabel" text="-- fps" />
+            <Region HBox.setHgrow="ALWAYS" />
+            <Label fx:id="timeLabel" text="⏳ 00:00"
+                   styleClass="time-text" />
         </HBox>
     </bottom>
 </BorderPane>
@@ -467,6 +485,9 @@ waveAnimation.play();
 | P0 | 眼部关键点叠加层（柔翡翠轮廓 + 米白暖光圆点 + 金琥珀虚线） | ✅ 已完成 |
 | P1 | 仪表盘 ProgressIndicator 辉光效果 | 🟡 CSS 基础辉光已有 |
 | P1 | 状态文字颜色动画过渡 | 🟡 颜色切换已有，动画待加 |
-| P2 | 水下波纹背景 Canvas | 🔴 未实现 |
+| P2 | 水下波纹背景 Canvas | ✅ 已完成 |
 | P2 | 水仙纹 SVG 边框装饰 | 🔴 未实现 |
 | P3 | 角色台词彩蛋 | 🔴 未实现 |
+| P0 | 多人脸编号标注 (#N EAR: x.xxx) | ✅ 已完成 |
+| P0 | 多脸监测列表面板 | ✅ 已完成 |
+| P0 | 运行时长移至底部状态栏 | ✅ 已完成 |
