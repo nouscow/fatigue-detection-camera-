@@ -264,7 +264,7 @@ public class MainController implements Initializable {
      */
     @FXML
     private void onOpenSettings() {
-        boolean saved = SettingsDialog.show();
+        boolean saved = SettingsDialog.show(faceDetector);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 配置已通过 AppConfig.save() 持久化并热加载

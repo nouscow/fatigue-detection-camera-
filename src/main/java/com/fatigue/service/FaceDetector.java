@@ -6,6 +6,7 @@ import ai.onnxruntime.OnnxValue;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 
+import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import org.bytedeco.javacv.Frame;
@@ -129,12 +130,13 @@ public class FaceDetector {
         System.out.println("[FaceDetector] 模型初始化 (ONNX Runtime)...");
         System.out.println("[FaceDetector] 当前工作目录: " + new File(".").getAbsolutePath());
 
-        // Step 1: 检查模型文件（智能路径解析）
-        File modelFile = resolveProjectFile(FACE_MESH_MODEL);
+        // Step 1: 检查模型文件（从 AppConfig 读取路径，支持用户自选模型）
+        String modelRelPath = AppConfig.getInstance().getModelPath();
+        File modelFile = resolveProjectFile(modelRelPath);
         if (!modelFile.exists()) {
             System.err.println("[FaceDetector] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
-            System.err.println("[FaceDetector] 请将 face_mesh.onnx 放入 models/ 目录");
-            System.err.println("[FaceDetector] 下载地址: https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases");
+            System.err.println("[FaceDetector] 当前配置路径: " + modelRelPath);
+            System.err.println("[FaceDetector] 请将 .onnx 模型文件放入对应路径，或在设置中重新选择");
             return;
         }
 
@@ -374,6 +376,56 @@ public class FaceDetector {
             System.err.println("[FaceDetector] 释放资源失败: " + e.getMessage());
         }
         System.out.println("[FaceDetector] 资源已释放");
+    }
+
+    /**
+     * 运行时切换模型 — 从 AppConfig 读取新的模型路径并重新加载。
+     *
+     * <p>释放旧的 ONNX 会话，加载新模型并预热。
+     * Haar 级联检测器不受影响（它独立于关键点模型）。</p>
+     *
+     * @return true 如果新模型加载成功，false 如果失败（旧模型已被释放）
+     */
+    public boolean reloadModel() {
+        System.out.println("[FaceDetector] 重新加载模型...");
+
+        // 释放旧的 ONNX 会话（保留 OrtEnvironment，它是全局单例）
+        try {
+            if (session != null) {
+                session.close();
+                session = null;
+            }
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 释放旧会话失败: " + e.getMessage());
+        }
+
+        // 从 AppConfig 读取新路径
+        String modelRelPath = AppConfig.getInstance().getModelPath();
+        File modelFile = resolveProjectFile(modelRelPath);
+        if (!modelFile.exists()) {
+            System.err.println("[FaceDetector] ⚠️ 新模型文件未找到: " + modelFile.getAbsolutePath());
+            return false;
+        }
+
+        try {
+            if (ortEnv == null) {
+                ortEnv = OrtEnvironment.getEnvironment();
+            }
+            OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
+
+            inputName = session.getInputNames().iterator().next();
+            System.out.println("[FaceDetector] 新模型输入名称: " + inputName);
+
+            warmup();
+            System.out.println("[FaceDetector] 模型切换完成 ✓ → " + modelRelPath);
+            return true;
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 新模型加载失败: " + e.getMessage());
+            session = null;
+            return false;
+        }
     }
 
     /**

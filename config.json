@@ -2,6 +2,9 @@
   "camera": {
     "index": 0
   },
+  "model": {
+    "path": "models/face_mesh.onnx"
+  },
   "ear": {
     "threshold": 0.2,
     "closedFrames": 8

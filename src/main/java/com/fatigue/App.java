@@ -60,6 +60,9 @@ public class App extends Application {
 
         // 初始化系统托盘
         if (SystemTrayManager.isSupported()) {
+            // 关键：禁止 JavaFX 在没有可见窗口时自动退出（否则 hideToTray 后进程直接结束）
+            Platform.setImplicitExit(false);
+
             trayManager = new SystemTrayManager(primaryStage, () -> {
                 // 托盘"暂停/继续监测"回调 → 触发控制器的切换按钮
                 if (controller != null) {

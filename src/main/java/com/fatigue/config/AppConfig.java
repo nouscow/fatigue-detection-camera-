@@ -18,6 +18,7 @@ import java.nio.file.*;
  * <p>配置文件字段说明（JSON 嵌套结构）：
  * <pre>
  * camera.index      — 摄像头编号（默认 0）
+ * model.path        — 人脸关键点模型文件路径（默认 models/face_mesh.onnx）
  * ear.threshold     — EAR 闭眼阈值（默认 0.2）
  * ear.closedFrames  — 连续闭眼帧数判定（默认 8）
  * window.size       — 疲劳指数滑窗大小（默认 90 帧）
@@ -39,6 +40,7 @@ public class AppConfig {
     // ========== 默认值 ==========
 
     private static final int DEFAULT_CAMERA_INDEX = 0;
+    private static final String DEFAULT_MODEL_PATH = "models/face_mesh.onnx";
     private static final double DEFAULT_EAR_THRESHOLD = 0.2;
     private static final int DEFAULT_EAR_CLOSED_FRAMES = 8;
     private static final int DEFAULT_WINDOW_SIZE = 90;
@@ -94,6 +96,11 @@ public class AppConfig {
         return getInt("camera", "index", DEFAULT_CAMERA_INDEX);
     }
 
+    /** 人脸关键点模型文件路径 */
+    public String getModelPath() {
+        return getString("model", "path", DEFAULT_MODEL_PATH);
+    }
+
     /** EAR 闭眼阈值 */
     public double getEarThreshold() {
         return getDouble("ear", "threshold", DEFAULT_EAR_THRESHOLD);
@@ -129,6 +136,11 @@ public class AppConfig {
     /** 设置摄像头编号 */
     public void setCameraIndex(int val) {
         ensureGroup("camera").addProperty("index", val);
+    }
+
+    /** 设置人脸关键点模型文件路径 */
+    public void setModelPath(String val) {
+        ensureGroup("model").addProperty("path", val);
     }
 
     /** 设置 EAR 闭眼阈值 */
@@ -209,6 +221,20 @@ public class AppConfig {
         return defaultValue;
     }
 
+    private String getString(String group, String key, String defaultValue) {
+        try {
+            if (config != null && config.has(group)) {
+                JsonObject groupObj = config.getAsJsonObject(group);
+                if (groupObj.has(key)) {
+                    return groupObj.get(key).getAsString();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+        }
+        return defaultValue;
+    }
+
     /**
      * 确保指定分组存在，不存在则创建。
      */
@@ -231,6 +257,10 @@ public class AppConfig {
         JsonObject camera = new JsonObject();
         camera.addProperty("index", DEFAULT_CAMERA_INDEX);
         root.add("camera", camera);
+
+        JsonObject model = new JsonObject();
+        model.addProperty("path", DEFAULT_MODEL_PATH);
+        root.add("model", model);
 
         JsonObject ear = new JsonObject();
         ear.addProperty("threshold", DEFAULT_EAR_THRESHOLD);
