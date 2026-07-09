@@ -119,7 +119,13 @@ public class FaceDetector {
             File cascadeFile = new File(HAAR_CASCADE);
             if (cascadeFile.exists()) {
                 faceCascade = new CascadeClassifier(cascadeFile.getAbsolutePath());
-                System.out.println("[FaceDetector] Haar 级联加载完成 ✓");
+                if (faceCascade.empty()) {
+                    System.err.println("[FaceDetector] ⚠️ Haar 级联文件加载失败（文件可能损坏）: "
+                            + cascadeFile.getAbsolutePath());
+                    faceCascade = null;
+                } else {
+                    System.out.println("[FaceDetector] Haar 级联加载完成 ✓");
+                }
             } else {
                 System.err.println("[FaceDetector] ⚠️ Haar 级联文件未找到: " + cascadeFile.getAbsolutePath());
                 System.err.println("[FaceDetector] detectAll() 将不可用，请放入 models/ 目录");
@@ -316,7 +322,7 @@ public class FaceDetector {
     public List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
 
-        if (session == null || faceCascade == null) {
+        if (session == null || faceCascade == null || faceCascade.empty()) {
             return results;
         }
 
