@@ -5,6 +5,47 @@
 
 ---
 
+## 2026-07-09 · 全链路功能完善与文档更新
+
+**参与人**：designer 樊、coder 李（QoderWork 辅助审查）
+
+### 完成事项
+
+本次更新不涉及代码变更，仅基于源代码实际状态更新全部 `.md` 文档，确保文档与实现一致。
+
+| 文档 | 主要更新 |
+|------|----------|
+| README.md | ONNX Runtime 替代 OpenCV DNN 描述；关键点数量 468→478；新增 ONNX Runtime 依赖；风险表 5 项已解决标记 ✅；TODO 列表重排（P0 全部解决，P1 大部分完成） |
+| PLAN.md | D1–D7 进度标记修正：13 项 🔴→🟢，3 项 🔴→🟡；阻塞项精简为 3 个（关键点叠加、alarm.wav、边界情况） |
+| CHANGELOG.md | 新增本条目 |
+| models/README.md | 关键点数量 468→478，输出 shape 说明更准确 |
+
+### 源码实际状态总结（11 个 Java 源文件，mvn compile 0 错误）
+
+**已实现的完整管线**：
+```
+摄像头采集 (CameraService)
+  → Frame 转换 (FrameConverter)
+  → 人脸关键点检测 (FaceDetector, ONNX Runtime, 478 点)
+  → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧平滑)
+  → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
+  → UI 更新 (MainController, Platform.runLater: 视频/EAR/疲劳指数/帧率/状态)
+```
+
+**P0 阻塞项全部解决**：
+- ✅ ONNX Runtime 迁移（解决 NHWC/NCHW 兼容性）
+- ✅ INPUT_SIZE 256 已更新
+- ✅ 摄像头黑屏修复（frame.clone）
+- ✅ 输出解析 ClassCastException 修复（flattenFloatArray）
+
+**待完成**:
+- 眼部关键点绘制叠加层（Canvas 已预留）
+- alarm.wav 报警音效文件
+- 边界情况处理（人脸丢失、光线变化）
+- 打包验证、PPT、演示视频
+
+---
+
 ## 2026-07-08 · ONNX Runtime 迁移 & 摄像头显示修复
 
 **参与人**：coder 李、designer 樊（QoderWork 辅助）

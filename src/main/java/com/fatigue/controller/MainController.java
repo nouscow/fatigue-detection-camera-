@@ -8,6 +8,8 @@ import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.chart.LineChart;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -62,6 +64,10 @@ public class MainController implements Initializable {
     /** 关键点绘制叠加层（在视频画面上方） */
     @FXML
     private StackPane videoPane;
+
+    /** 关键点绘制画布（覆盖在视频画面上） */
+    @FXML
+    private Canvas landmarkCanvas;
 
     /** "开始监测" / "停止监测" 按钮 */
     @FXML
@@ -145,7 +151,10 @@ public class MainController implements Initializable {
         stateLabel.setText("待机");
         statusIndicator.setFill(Color.GRAY);
 
-        // 5. 注册摄像头帧回调 — 这是整个数据流的入口
+        // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
+        landmarkCanvas.setMouseTransparent(true);
+
+        // 6. 注册摄像头帧回调 — 这是整个数据流的入口
         cameraService.setFrameCallback(this::processFrame);
 
         System.out.println("[MainController] 初始化完成");
@@ -241,6 +250,9 @@ public class MainController implements Initializable {
                 videoView.setImage(fxImage);
             }
 
+            // 绘制眼部关键点和轮廓叠加层
+            drawEyeLandmarks(landmarks);
+
             // 更新 EAR 显示
             earBar.setProgress(Math.max(0, Math.min(1, displayEar / 0.4))); // 归一化到 0–0.4 范围
             earValueLabel.setText(String.format("%.3f", displayEar));
@@ -269,6 +281,151 @@ public class MainController implements Initializable {
              }
             lastAlertState = state;
         });
+    }
+
+    /**
+     * 在画布上绘制眼部关键点和轮廓叠加层。
+     *
+     * <p>绘制内容：
+     * <ul>
+     *   <li>眼部完整轮廓：连接 16 个轮廓点的半透明线条</li>
+     *   <li>关键点标记：每个轮廓点用彩色圆点标示</li>
+     *   <li>EAR 特征点：用于 EAR 计算的 6 个关键点用亮色突出显示</li>
+     * </ul>
+     *
+     * @param landmarks 人脸关键点数据，为 null 时清空画布
+     */
+    private void drawEyeLandmarks(FaceLandmarks landmarks) {
+        GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
+
+        if (landmarks == null) {
+            return;
+        }
+
+        double canvasW = landmarkCanvas.getWidth();
+        double canvasH = landmarkCanvas.getHeight();
+        double scaleX = canvasW / landmarks.getImageWidth();
+        double scaleY = canvasH / landmarks.getImageHeight();
+
+        // 绘制左眼和右眼轮廓
+        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, Color.LIME);
+        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, Color.LIME);
+
+        // 突出显示 EAR 计算用的 6 个特征点
+        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, Color.CYAN);
+        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, Color.CYAN);
+    }
+
+    /**
+     * 绘制单只眼睛的完整轮廓线和关键点。
+     *
+     * @param gc      图形上下文
+     * @param points  轮廓点数组（像素坐标）
+     * @param scaleX  X 方向缩放比（画布宽度 / 原始图像宽度）
+     * @param scaleY  Y 方向缩放比（画布高度 / 原始图像高度）
+     * @param color   线条和点的颜色
+     */
+    private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
+                                double scaleX, double scaleY, Color color) {
+        if (points == null || points.length == 0) {
+            return;
+        }
+
+        double[] xPoints = new double[points.length];
+        double[] yPoints = new double[points.length];
+        for (int i = 0; i < points.length; i++) {
+            xPoints[i] = points[i].x() * scaleX;
+            yPoints[i] = points[i].y() * scaleY;
+        }
+
+        // 第一遍：黑色粗描边做底，增强与任何背景的对比度
+        gc.setStroke(Color.BLACK);
+        gc.setLineWidth(4.0);
+        gc.setGlobalAlpha(0.4);
+        gc.beginPath();
+        gc.moveTo(xPoints[0], yPoints[0]);
+        for (int i = 1; i < points.length; i++) {
+            gc.lineTo(xPoints[i], yPoints[i]);
+        }
+        gc.closePath();
+        gc.stroke();
+
+        // 第二遍：亮色轮廓线
+        gc.setStroke(color);
+        gc.setLineWidth(2.5);
+        gc.setGlobalAlpha(1.0);
+        gc.beginPath();
+        gc.moveTo(xPoints[0], yPoints[0]);
+        for (int i = 1; i < points.length; i++) {
+            gc.lineTo(xPoints[i], yPoints[i]);
+        }
+        gc.closePath();
+        gc.stroke();
+
+        // 轮廓关键点：白底 + 彩色圆心，确保醒目
+        double dotRadius = 3.0;
+        for (int i = 0; i < points.length; i++) {
+            gc.setFill(Color.WHITE);
+            gc.setGlobalAlpha(0.9);
+            gc.fillOval(xPoints[i] - dotRadius - 1, yPoints[i] - dotRadius - 1,
+                    (dotRadius + 1) * 2, (dotRadius + 1) * 2);
+            gc.setFill(color);
+            gc.setGlobalAlpha(1.0);
+            gc.fillOval(xPoints[i] - dotRadius, yPoints[i] - dotRadius,
+                    dotRadius * 2, dotRadius * 2);
+        }
+
+        gc.setGlobalAlpha(1.0);
+    }
+
+    /**
+     * 突出绘制 EAR 计算使用的 6 个特征点。
+     *
+     * @param gc      图形上下文
+     * @param points  EAR 特征点数组
+     * @param scaleX  X 方向缩放比
+     * @param scaleY  Y 方向缩放比
+     * @param color   点的颜色
+     */
+    private void drawEARPoints(GraphicsContext gc, FaceLandmarks.Point[] points,
+                               double scaleX, double scaleY, Color color) {
+        if (points == null || points.length < 6) {
+            return;
+        }
+
+        // 绘制上下眼睑之间的纵向连线（P2-P6, P3-P5），直观展示眼睛开合距离
+        gc.setStroke(Color.YELLOW);
+        gc.setLineWidth(1.5);
+        gc.setGlobalAlpha(0.9);
+        gc.setLineDashes(4, 3);
+        // P2(idx1)-P6(idx5) 和 P3(idx2)-P5(idx4)
+        int[][] verticalPairs = {{1, 5}, {2, 4}};
+        for (int[] pair : verticalPairs) {
+            double x1 = points[pair[0]].x() * scaleX;
+            double y1 = points[pair[0]].y() * scaleY;
+            double x2 = points[pair[1]].x() * scaleX;
+            double y2 = points[pair[1]].y() * scaleY;
+            gc.strokeLine(x1, y1, x2, y2);
+        }
+        gc.setLineDashes(null);
+
+        // EAR 特征点：白色外圈 + 彩色圆心，大尺寸确保醒目
+        double outerRadius = 6.0;
+        double innerRadius = 4.0;
+        for (FaceLandmarks.Point p : points) {
+            double cx = p.x() * scaleX;
+            double cy = p.y() * scaleY;
+            // 白色外圈
+            gc.setFill(Color.WHITE);
+            gc.setGlobalAlpha(1.0);
+            gc.fillOval(cx - outerRadius, cy - outerRadius, outerRadius * 2, outerRadius * 2);
+            // 彩色圆心
+            gc.setFill(color);
+            gc.fillOval(cx - innerRadius, cy - innerRadius, innerRadius * 2, innerRadius * 2);
+        }
+
+        gc.setGlobalAlpha(1.0);
     }
 
     /**

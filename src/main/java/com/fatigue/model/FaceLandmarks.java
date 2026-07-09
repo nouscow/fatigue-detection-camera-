@@ -78,6 +78,16 @@ public class FaceLandmarks {
     /** 右眼 EAR 关键点索引 */
     public static final int[] RIGHT_EYE_INDICES = {362, 385, 387, 263, 373, 374};
 
+    /** 左眼完整轮廓关键点索引（MediaPipe Face Mesh 标准，16 个点） */
+    public static final int[] LEFT_EYE_CONTOUR_INDICES = {
+            33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246
+    };
+
+    /** 右眼完整轮廓关键点索引（MediaPipe Face Mesh 标准，16 个点） */
+    public static final int[] RIGHT_EYE_CONTOUR_INDICES = {
+            362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398
+    };
+
     /**
      * 获取左眼 EAR 计算所需的 6 个关键点（像素坐标）。
      * <p>顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
@@ -91,6 +101,20 @@ public class FaceLandmarks {
      */
     public Point[] getRightEyePoints() {
         return getPointsByIndices(RIGHT_EYE_INDICES);
+    }
+
+    /**
+     * 获取左眼完整轮廓 16 个关键点（像素坐标）。
+     */
+    public Point[] getLeftEyeContourPoints() {
+        return getPointsByIndices(LEFT_EYE_CONTOUR_INDICES);
+    }
+
+    /**
+     * 获取右眼完整轮廓 16 个关键点（像素坐标）。
+     */
+    public Point[] getRightEyeContourPoints() {
+        return getPointsByIndices(RIGHT_EYE_CONTOUR_INDICES);
     }
 
     /**
