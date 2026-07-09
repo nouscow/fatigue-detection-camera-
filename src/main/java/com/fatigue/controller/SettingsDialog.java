@@ -1,6 +1,7 @@
 package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.service.FaceDetector;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -9,6 +10,9 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+
+import java.io.File;
 
 /**
  * 齿轮设置对话框 — 运行时修改配置参数
@@ -22,9 +26,10 @@ public class SettingsDialog {
     /**
      * 显示设置对话框。
      *
+     * @param faceDetector 人脸检测器（用于运行时切换模型）
      * @return true 如果用户点击了"保存"，false 如果"取消"
      */
-    public static boolean show() {
+    public static boolean show(FaceDetector faceDetector) {
         AppConfig cfg = AppConfig.getInstance();
 
         Dialog<ButtonType> dialog = new Dialog<>();
@@ -47,6 +52,43 @@ public class SettingsDialog {
         grid.getStyleClass().add("settings-grid");
 
         int row = 0;
+
+        // --- 模型 ---
+        addSectionHeader(grid, row++, "模型");
+
+        String currentModelPath = cfg.getModelPath();
+        TextField modelPathField = new TextField(currentModelPath);
+        modelPathField.setPrefWidth(220);
+        modelPathField.setEditable(false);
+        modelPathField.getStyleClass().add("settings-hint");
+
+        Label modelFileName = new Label(new File(currentModelPath).getName());
+        modelFileName.getStyleClass().add("settings-label");
+
+        Button browseBtn = new Button("浏览…");
+        browseBtn.getStyleClass().add("btn-settings");
+        browseBtn.setOnAction(e -> {
+            FileChooser fc = new FileChooser();
+            fc.setTitle("选择人脸关键点模型");
+            fc.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("ONNX 模型", "*.onnx"),
+                    new FileChooser.ExtensionFilter("所有文件", "*.*")
+            );
+            // 尝试定位到当前模型所在目录
+            File currentFile = new File(currentModelPath);
+            if (currentFile.getParentFile() != null && currentFile.getParentFile().exists()) {
+                fc.setInitialDirectory(currentFile.getParentFile());
+            }
+            File selected = fc.showOpenDialog(dialog.getOwner());
+            if (selected != null) {
+                modelPathField.setText(selected.getAbsolutePath());
+                modelFileName.setText(selected.getName());
+            }
+        });
+
+        HBox modelBox = new HBox(8, modelPathField, browseBtn);
+        modelBox.setAlignment(Pos.CENTER_LEFT);
+        addRow(grid, row++, "模型文件", modelBox, "选择 .onnx 人脸关键点模型");
 
         // --- 摄像头 ---
         Spinner<Integer> cameraIndex = new Spinner<>(0, 10, cfg.getCameraIndex());
@@ -116,6 +158,10 @@ public class SettingsDialog {
         dialog.setResultConverter(btn -> {
             if (btn == saveBtn) {
                 // 写入 AppConfig 内存
+                String newPath = modelPathField.getText().trim();
+                boolean modelChanged = !newPath.equals(currentModelPath) && !newPath.isEmpty();
+
+                cfg.setModelPath(newPath);
                 cfg.setCameraIndex(cameraIndex.getValue());
                 cfg.setEarThreshold(earThreshold.getValue());
                 cfg.setEarClosedFrames(earClosedFrames.getValue());
@@ -125,6 +171,15 @@ public class SettingsDialog {
                 cfg.setFaceLostTimeout(faceLostTimeout.getValue());
                 // 持久化到 config.json
                 cfg.save();
+
+                // 如果模型路径变了，重新加载模型
+                if (modelChanged && faceDetector != null) {
+                    boolean ok = faceDetector.reloadModel();
+                    if (!ok) {
+                        System.err.println("[SettingsDialog] 模型切换失败，请检查文件是否正确");
+                    }
+                }
+
                 System.out.println("[SettingsDialog] 配置已保存并生效");
                 return btn;
             }

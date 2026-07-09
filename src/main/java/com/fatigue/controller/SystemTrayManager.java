@@ -4,8 +4,8 @@ import javafx.application.Platform;
 import javafx.stage.Stage;
 
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
+import javax.swing.*;
 
 /**
  * 系统托盘管理器 — 后台运行支持
@@ -14,6 +14,9 @@ import java.awt.image.BufferedImage;
  * 托盘右键菜单：恢复窗口 / 暂停监测 / 退出。</p>
  *
  * <p>【李】此类是你负责的。使用 AWT SystemTray（JavaFX 不原生支持托盘）。</p>
+ *
+ * <p>注意：右键菜单使用 Swing JPopupMenu 而非 AWT PopupMenu，
+ * 因为 Windows 上 AWT 原生菜单不支持中文字体渲染（显示豆腐块）。</p>
  */
 public class SystemTrayManager {
 
@@ -22,8 +25,17 @@ public class SystemTrayManager {
     private TrayIcon trayIcon;
     private boolean installed = false;
 
-    /** 暂停状态回调（由 App 传入，用于切换监测状态） */
+    /** 暂停状态 */
     private boolean paused = false;
+
+    /** Swing 弹出菜单（替代 AWT PopupMenu，解决中文显示问题） */
+    private JPopupMenu popupMenu;
+
+    /** "暂停/继续" 菜单项引用（用于切换标签文字） */
+    private JMenuItem pauseItem;
+
+    /** 隐藏的 JFrame，作为 JPopupMenu.show() 的 owner（避免使用 null 的兼容性问题） */
+    private JFrame hiddenFrame;
 
     /**
      * @param stage          主窗口 Stage
@@ -54,44 +66,83 @@ public class SystemTrayManager {
             // 生成托盘图标（16×16 靛蓝眼睛图标）
             Image iconImage = createTrayIconImage();
 
-            // 创建弹出菜单
-            PopupMenu popup = new PopupMenu();
+            // --- 创建 Swing 弹出菜单（Java 渲染，中文字体正常显示） ---
+            Font zhFont = new Font("Microsoft YaHei", Font.PLAIN, 13);
+
+            popupMenu = new JPopupMenu();
+            popupMenu.setFont(zhFont);
 
             // 恢复窗口
-            MenuItem restoreItem = new MenuItem("恢复窗口");
+            JMenuItem restoreItem = new JMenuItem("恢复窗口");
+            restoreItem.setFont(zhFont);
             restoreItem.addActionListener(e -> Platform.runLater(this::restore));
-            popup.add(restoreItem);
+            popupMenu.add(restoreItem);
 
             // 暂停/继续监测
-            MenuItem pauseItem = new MenuItem("暂停监测");
+            pauseItem = new JMenuItem("暂停监测");
+            pauseItem.setFont(zhFont);
             pauseItem.addActionListener(e -> {
                 paused = !paused;
-                pauseItem.setLabel(paused ? "继续监测" : "暂停监测");
+                pauseItem.setText(paused ? "继续监测" : "暂停监测");
                 if (onPauseToggle != null) {
                     Platform.runLater(onPauseToggle);
                 }
             });
-            popup.add(pauseItem);
+            popupMenu.add(pauseItem);
 
-            popup.addSeparator();
+            popupMenu.addSeparator();
 
             // 退出
-            MenuItem exitItem = new MenuItem("退出");
+            JMenuItem exitItem = new JMenuItem("退出");
+            exitItem.setFont(zhFont);
             exitItem.addActionListener(e -> {
                 remove();
                 Platform.exit();
             });
-            popup.add(exitItem);
+            popupMenu.add(exitItem);
 
-            // 创建托盘图标
-            trayIcon = new TrayIcon(iconImage, "人物疲劳监测系统", popup);
+            // 隐藏 JFrame：仅用于给 JPopupMenu 提供 owner，不显示任何内容
+            hiddenFrame = new JFrame("TrayOwner");
+            hiddenFrame.setUndecorated(true);
+            hiddenFrame.setSize(1, 1);
+            // 初始放到屏幕外
+            hiddenFrame.setLocation(-100, -100);
+
+            // 弹出菜单关闭时隐藏 owner 帧
+            popupMenu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+                @Override
+                public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent e) {
+                    hiddenFrame.setVisible(false);
+                }
+                @Override
+                public void popupMenuCanceled(javax.swing.event.PopupMenuEvent e) {
+                    hiddenFrame.setVisible(false);
+                }
+                @Override
+                public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {}
+            });
+
+            // --- 创建托盘图标（不传 AWT PopupMenu，改用 mouseListener 手动弹出 Swing 菜单） ---
+            trayIcon = new TrayIcon(iconImage, "人物疲劳监测系统");
             trayIcon.setImageAutoSize(true);
 
-            // 双击托盘图标 → 恢复窗口
             trayIcon.addMouseListener(new java.awt.event.MouseAdapter() {
                 @Override
+                public void mouseReleased(java.awt.event.MouseEvent e) {
+                    // 右键 → 弹出 Swing 菜单
+                    if (e.isPopupTrigger()) {
+                        // JPopupMenu.show() 要求 owner 必须在屏幕上可见，
+                        // 所以先把 1×1 帧移到鼠标位置并 setVisible(true)
+                        hiddenFrame.setLocation(e.getXOnScreen(), e.getYOnScreen());
+                        hiddenFrame.setVisible(true);
+                        popupMenu.show(hiddenFrame, 10, -10);
+                    }
+                }
+
+                @Override
                 public void mouseClicked(java.awt.event.MouseEvent e) {
-                    if (e.getClickCount() == 2) {
+                    // 双击 → 恢复窗口
+                    if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e)) {
                         Platform.runLater(() -> restore());
                     }
                 }
@@ -102,7 +153,7 @@ public class SystemTrayManager {
             tray.add(trayIcon);
             installed = true;
 
-            System.out.println("[SystemTray] 托盘图标已安装");
+            System.out.println("[SystemTray] 托盘图标已安装 (Swing 菜单)");
         } catch (AWTException e) {
             System.err.println("[SystemTray] 安装托盘图标失败: " + e.getMessage());
         }
@@ -139,6 +190,10 @@ public class SystemTrayManager {
             SystemTray.getSystemTray().remove(trayIcon);
             trayIcon = null;
             installed = false;
+            if (hiddenFrame != null) {
+                hiddenFrame.dispose();
+                hiddenFrame = null;
+            }
             System.out.println("[SystemTray] 托盘图标已移除");
         }
     }
