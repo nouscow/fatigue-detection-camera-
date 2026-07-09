@@ -1,472 +1,562 @@
 # UI 设计方案 · 人物疲劳监测摄像头
 
-> 原神 · 枫丹潮汐主题 / 给 designer 樊参考
+> 给 designer 樊参考
 >
-> 设计语言：潮起潮落 · 水文流转 · 古国回音
->
-> 色板：海雾青+暗海蓝底，暖琥珀+柔金边，纯白水文线搭配
->
-> 风格：安静放松、有图书馆般的沉静感、兼具枫丹的典雅科技
+> 设计语言：轻甜 · 通透 · 简洁
 
 ---
 
 ## 一、设计理念
 
-本界面以**原神·枫丹**地区为灵感来源，融合海潮 + 暖金基调。窗口如枫丹水下世界般深邃沉静，控件边缘点缀柔金纹样，状态色对应不同的水文回响：
+以浅色为基底，营造清爽、通透的视觉感受。去除冗余装饰，让用户注意力聚焦在摄像头画面和核心指标上。
 
-| 状态 | 元素对应 | 设计意图 |
-|------|----------|----------|
-| 🟢 正常 | **水**（柔翡翠） | 平静、安宁的运转状态 |
-| 🟡 轻度疲劳 | **金**（金琥珀） | 温润、警示但不尖锐 |
-| 🔴 重度疲劳 | **火**（珊瑚红） | 关注、需提醒休息 |
+| 状态 | 色感 | 设计意图 |
+|------|------|----------|
+| 🟢 正常 | **薄荷** — 清新、平静 | 不打扰，安心感 |
+| 🟡 轻度疲劳 | **浅琥珀** — 温暖、留意 | 柔和的提醒 |
+| 🔴 重度疲劳 | **珊瑚粉** — 关注、但非恐慌 | 醒目但不刺眼 |
 
 > **字体建议**：
-> - 标题/数值：思源黑体（Noto Sans CJK）或 Helvetica Neue
-> - 正文/标签：同标题，字号减一档
-> - 提示文字：同正文，色号降一档
+> - 数值/指标：`JetBrains Mono` 或 `Consolas`，等宽数字
+> - 标签文字：`Noto Sans CJK SC` 或 `PingFang SC`
+> - 全局字体色：#4A4A6A（柔灰黑）
 
 ---
 
-## 二、色板总览（枫丹潮汐）
+## 二、色板总览
 
-### 2.1 核心元素色
+### 2.1 三态疲劳色（核心色）
 
-| 元素 | 色名 | 色值 (HEX) | 枫丹意象 | 应用 |
-|------|------|------------|----------|------|
-| 🟤 柔金 | `#C9B78A` | 枫丹歌剧院金漆、水神典仪 | 标题、边框、高亮文字、仪表盘辉光 |
-| 🔵 深海青 | `#0C1828` | 枫丹深海、水仙十字结社 | 窗口背景，深邃海底底衬 |
-| 🟣 海雾紫 | `#7B6E9E` | 水神瞳、水文共鸣 | 按钮 hover、强调色 |
-| ⚪ 米白暖光 | `#E4D7C3` | 枫丹大理石建筑、白淞镇 | 主文字、进度条底色 |
+| 状态 | 疲劳指数 | 色名 | 色值 (HEX) | 用途 |
+|------|----------|------|------------|------|
+| 🟢 正常 | 0–29 | **薄荷** | `#A8E6CF` | ProgressBar、环形指示器、状态文字 |
+| 🟡 轻度疲劳 | 30–59 | **浅琥珀** | `#FFD3B6` | ProgressBar、环形指示器、辉光 |
+| 🔴 重度疲劳 | 60–100 | **珊瑚粉** | `#FF8B94` | 闪烁、报警文字、脉冲 |
 
-### 2.2 三态疲劳色（核心语义色）
-
-| 状态 | 疲劳指数 | 元素 | 色名 | 色值 (HEX) | 用途 |
-|------|----------|------|------|------------|------|
-| 🟢 正常 | 0–29 | 水 | **柔翡翠** | `#68C3A0` | ProgressBar、状态文字、仪表盘指针 |
-| 🟡 轻度疲劳 | 30–59 | 金 | **金琥珀** | `#CEA85E` | ProgressBar、状态文字、辉光 |
-| 🔴 重度疲劳 | 60–100 | 火 | **珊瑚红** | `#D5634A` | 闪烁背景、报警文字、脉冲光环 |
-
-> 对比原方案（璃月翠青 `#7BE0AD` / 明黄 `#F5D742` / 焰红 `#FF6B35`）：
-> - 柔翡翠色更低沉平静，适配暗色背景且不刺眼
-> - 金琥珀色带暖金质感（偏棕的金），比亮黄温和得多
-> - 珊瑚红色偏柔，预警识别度足够但不引起焦虑
-
-### 2.3 暗色主题色板
+### 2.2 浅色主题色板
 
 ```
-                ┌─ 潮汐白 ──────────────────┐
-                │  #E4D7C3  米白暖光（主文字）  │
-                │  #A09780  灰褐（辅助文字）    │
-                └─────────────────────────────┘
+            ┌─ 文字色 ───────────────────┐
+            │  #4A4A6A  柔灰黑（主文字）    │
+            │  #8A8AA0  淡紫灰（辅助文字）  │
+            │  #B0B0C8  浅灰（占位/禁用）   │
+            │  #C0C0D0  极浅灰（标签）      │
+            └──────────────────────────────┘
 
-        ┌─────── 枫丹金 ────────┐
-        │  #C9B78A  柔金（标题/边框） │
-        │  #E8D9B4  亮金（高亮/强调)    │
-        └──────────────────────────────┘
+      ┌─────────── 强调点缀 ───────────┐
+      │  #A8D8EA  雾蓝（图标/装饰线条） │
+      │  #C3AED6  淡紫（装饰/分隔）     │
+      │  #F0D9E8  粉晕（卡片微光效）    │
+      └──────────────────────────────────┘
 
-┌─────────────── 海底底色 ──────────────────┐
-│  #0C1828  深海青（最深 — 窗口背景）          │
-│  #112236  海渊青（中 — 内容区背景）          │
-│  #1A2D46  浅海青（浅 — 卡片/面板背景）       │
-│  #243655  波光蓝（微亮 — hover 底色）       │
-└──────────────────────────────────────────┘
+┌─────────────── 底色 (由浅到深) ─────────────┐
+│  #FFF9F5  暖白霜（最外窗口背景）              │
+│  #FDF6F0  暖白（主背景）                      │
+│  #FFFFFF  纯白（卡片/面板表面）               │
+│  #F8F4F0  米灰（状态栏）                     │
+│  #F0ECF5  雾薰衣草（hover/选中）            │
+└────────────────────────────────────────────┘
 
-        ┌─────── 元素强调色 ────────┐
-        │  #7B6E9E  海雾紫（按钮 hover）   │
-        │  #5BA3C9  沧澜蓝（超链接/图标）   │
-        │  #68C3A0  柔翡翠（正常态）       │
-        └──────────────────────────────┘
+      ┌─────────── 阴影 & 边框 ──────────┐
+      │  #E8E8EE  浅灰（分割线）          │
+      │  rgba(0,0,0,0.04)  微量阴影       │
+      │  rgba(0,0,0,0.06)  卡片浮起阴影   │
+      │  #EEEEF5  极淡紫（卡片边框）      │
+      └──────────────────────────────────┘
 ```
-
-| 元素 | 色值 | 枫丹意象 | 说明 |
-|------|------|----------|------|
-| 窗口背景 | `#0C1828` | 深海 — 枫丹海底 | 最底层夜空 |
-| 面板/卡片背景 | `#1A2D46` | 海露港 — 远海 | 视频区、仪表盘底衬 |
-| 面板内部 | `rgba(18,30,44,0.9)` | 水仙十字结社 — 深岩 | 次级面板半透分隔 |
-| 面板边框 | `#C9B78A` | 枫丹歌剧院 — 柔金 | 分割线、卡片描边 |
-| 主文字 | `#E4D7C3` | 米白暖光 — 大理石 | 标题、标签、数值 |
-| 次要文字 | `#A09780` | 灰褐 — 海底遗迹 | 帧率、提示信息 |
-| 强调色 (Accent) | `#C9B78A` | 水元素 — 柔金 | 按钮、开关、选中态 |
-| Hover 底色 | `#243655` | 波光 — 水面 | 鼠标悬停背景 |
 
 ---
 
-## 三、总体布局（BorderPane 三层结构）
+## 三、总体布局
 
 ```
- ╔══════════════════════════════════════════════════════════════════════╗
- ║  ┌────────────────────────────────────────────────────────────────┐  ║
- ║  │  ① 监测系统               [ ▶ 开始监测 ]    帧率: 29fps   ★ 正常 │  ║  ← 顶部工具栏（高 50px）
- ║  │   ════════════════════════════════════════════════════════    │  ║     bg: 渐变 #0F1E32 → #1C3255
- ║  │  枫丹·水仙庭 | 潮汐 | 「潮起潮落，万物安眠」                  │  ║     gold 分隔线
- ║  └────────────────────────────────────────────────────────────────┘  ║
- ║  ┌──────────────────────────────┬─────────────────────────────────┐  ║
- ║  │                              │  ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐  │  ║
- ║  │                              │    ① 水文 · 实时 EAR            │  ║
- ║  │      枫丹 · 水仙映像         │  │ ████████░░  0.31    [柔翡翠]│  │  ║
- ║  │                              │    ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─    │  ║
- ║  │      ┌──────────────┐       │  │ ② 潮汐 · 疲劳指数           │  │  ║
- ║  │      │              │       │    ┌──────────────────────┐      │  ║
- ║  │      │  摄像头画面    │       │  │ │        ★           │      │  ║
- ║  │      │  4:3 原始比例  │       │  │ │   ┌───────┐        │      │  ║
- ║  │      │  (叠加关键点)  │       │  │ │   │  12   │        │      │  ║
- ║  │      │              │       │  │ │   │  正常  │        │      │  ║
- ║  │      └──────────────┘       │  │ │   └───────┘        │      │  ║
- ║  │                              │  │ │   ProgressIndicator │      │  ║
- ║  │                              │  │ └──────────────────────┘      │  ║
- ║  │                              │    ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─    │  ║
- ║  │                              │  │ ③ 状态 · 「枫钟」            │  ║
- ║  │                              │    ★ 正常 (柔翡翠)              │  ║
- ║  │                              │  │ ★ 轻度疲劳 (金琥珀)  提示   │  ║
- ║  │                              │    ★ 重度疲劳 (珊瑚红)  ⚠       │  ║
- ║  │                              │  │ 运行时长: 02:35             │  ║
- ║  │                              │    ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─    │  ║
- ║  └──────────────────────────────┴─────────────────────────────────┘  ║
- ║  ┌────────────────────────────────────────────────────────────────┐  ║
- ║  │  ⚗ 观测已启  |  画境: 640×480  |  模型在线  |  29 fps        │  ║  ← 底部状态栏（高 28px）
- ║  │  水仙十字结社 · 司巡察                       │  ║     bg: 深海青, gold 文字
- ║  └────────────────────────────────────────────────────────────────┘  ║
- ╚══════════════════════════════════════════════════════════════════════╝
+ ╔══════════════════════════════════════════════════════════════════╗
+ ║  ┌────────────────────────────────────────────────────────────┐  ║
+ ║  │  [ ▶ 开始监测 ]               帧率: 29 fps    ★ 正常     │  ║  ← ToolBar 44px
+ ║  │  ─── ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─  │  ║     纯白，底部柔和阴影
+ ║  └────────────────────────────────────────────────────────────┘  ║
+ ║  ┌────────────────────────────────────────────────┬─────────┐  ║
+ ║  │                                                │ 人物列表 │  ║
+ ║  │     ┌──────────────────────────────────┐       │ ┌─────┐ │  ║
+ ║  │     │  摄像头画面（4:3）                │       │ │主脸 │ │  ║
+ ║  │     │  ┌─ 人脸框 ─┐                   │       │ │▓░░  │ │  ║
+ ║  │     │  │ EAR:xxx  │                   │       │ │0.312│ │  ║
+ ║  │     │  │ 眼部关键点                    │       │ ├─────┤ │  ║
+ ║  │     │  └──────────┘                   │       │ │人脸2│ │  ║
+ ║  │     │  ┌─ 人脸框2 ─┐                 │       │ │▓░░  │ │  ║
+ ║  │     │  │ EAR:xxx   │                  │       │ │0.287│ │  ║
+ ║  │     │  └───────────┘                  │       │ └─────┘ │  ║
+ ║  │     │                                 │       │ ─────── │  ║
+ ║  │     │  👤 检测到 N 人                  │       │ 运行时长 │  ║
+ ║  │     └──────────────────────────────────┘       │ 02:35   │  ║
+ ║  │                                                │ 预览切换 │  ║
+ ║  └────────────────────────────────────────────────┴─────────┘  ║
+ ║  ┌────────────────────────────────────────────────────────────┐  ║
+ ║  │  观测已启  |  画境 640×480  |  模型在线  |  29 fps       │  ║  ← 24px
+ ║  └────────────────────────────────────────────────────────────┘  ║
+ ╚══════════════════════════════════════════════════════════════════╝
 ```
 
 ### 布局层级关系
 
 ```
 BorderPane
-  ├── top:    ToolBar (HBox)  ← 海底渐变色背景，gold 分隔线
-  ├── center: StackPane
-  │            ├── ImageView (摄像头画面，640×480, preserveRatio=true)
-  │            └── Canvas (关键点叠加层 — 柔翡翠色眼部轮廓，640×480)
-  ├── right:  VBox (仪表盘)
-  │            ├── "水文 · EAR" 标题 (柔金小图标 ①)
-  │            ├── ProgressBar (柔翡翠/金琥珀/珊瑚红 三态)
-  │            ├── "潮汐 · 疲劳指数" 标题
-  │            ├── ProgressIndicator (圆形 + 外圈辉光)
-  │            │    └── fatigueLabel (数值 + 状态文字叠加在环内)
-  │            ├── 状态文字 (颜色跟随状态切换)
-  │            └── 运行时长 (mm:ss)
-  └── bottom: HBox (状态栏) ← 小号米白暖光文字，底部金线描边
+  ├── top: ToolBar (44px)
+  │        ├── Button "▶ 开始监测" (圆角 pill 形状)
+  │        ├── Region (spacer)
+  │        ├── Label "帧率: -- fps"
+  │        └── Label "★ 正常" (状态色)
+  │
+  ├── center: StackPane (视频主区域)
+  │        ├── ImageView fx:id="pauseImage"  ← 暂停占位图（默认显示）
+  │        ├── ImageView fx:id="videoView"    ← 摄像头画面（监测时显示）
+  │        └── Canvas fx:id="overlayCanvas"   ← 关键点叠加
+  │
+  ├── right: VBox (仪表盘, 240px 宽)
+  │        ├── Label "人物列表" (section-title)
+  │        ├── VBox fx:id="faceList" (动态人脸卡片列表, 可滚动, flex:1)
+  │        │     ├── [检测到 N 人时动态插入 N 张 FaceCard]
+  │        │     ├── [无人时显示 "暂未检测到人脸"]
+  │        │     └── FaceCard:
+  │        │           ├── HBox: Label "主脸" (状态色) + Label "正常·12"
+  │        │           └── HBox: ProgressBar (mini EAR) + Label "0.312"
+  │        ├── Separator (淡灰虚线)
+  │        ├── Label "运行时长: 00:00"
+  │        └── VBox (底部控制区, 固定高度)
+  │              ├── section-title "预览切换"
+  │              ├── 画面: 暂停/监测 切换
+  │              └── 人数: 数字输入框
+  │
+  └── bottom: HBox (状态栏, 24px)
+             ├── Label "观测未启" (带状态圆点)
+             ├── Label "画境: --×--"
+             ├── Label "模型在线"
+             └── Label "-- fps"
 ```
 
 ### 尺寸规格
 
 | 区域 | 尺寸 | 说明 |
 |------|------|------|
-| 主窗口 | 1280 × 720 | 常见 720p，居中启动 |
-| 视频区 | 640 × 480 (4:3) | 摄像头原始比例，不拉伸 |
-| 仪表盘 | 300 × 520 | 含辉光效果 |
-| 工具栏 | 1280 × 54 | 包含分隔线 |
-| 状态栏 | 1280 × 28 | 底部通栏 |
+| 主窗口 | 1080 × 660 | 紧凑尺寸，减少空白 |
+| 视频区 | 撑满 center，维持 4:3 | 自适应 |
+| 仪表盘 | 240 × 撑满 | 紧凑排列 |
+| 环形指示器 | 120×120 | 小巧 |
+| 工具栏 | 44px | |
+| 状态栏 | 24px | |
 
 ---
 
-## 四、仪表盘配色映射
+## 四、暂停状态显示图片
 
-```
-ProgressIndicator (圆形仪表  —  「潮汐之眼」)
-  ├── 正常 0–29   →  stroke: #68C3A0 (柔翡翠)
-  │                   外圈辉光: rgba(104,195,160,0.3)
-  ├── 轻度 30–59  →  stroke: #CEA85E (金琥珀)
-  │                   外圈辉光: rgba(206,168,94,0.4)
-  └── 重度 60–100 →  stroke: #D5634A (珊瑚红)
-                      外圈辉光: rgba(213,99,74,0.5) + 脉冲动画
+**需求**：未开始监测时，视频区域展示一张占位图片，不显示黑屏。
 
-ProgressBar (EAR / 指数条  —  「潮汐之轨」)
-  ├── 背景轨: rgba(255,255,255,0.1) (半透亮)
-  └── 进度填充:
-        ├── 正常 → #68C3A0
-        ├── 轻度 → #CEA85E
-        └── 重度 → #D5634A
+**实现方式**：
+- StackPane 中放置 `pauseImage`（默认 visible=true）和 `videoView`（默认 visible=false）
+- 点击开始监测时切换两者的 visible
+- 图片铺满 StackPane，`preserveRatio=true`，居中裁剪
 
-状态文字  —  「水神·告示」
-  ├── "★ 正常"     →  #68C3A0 (柔翡翠，带 ★ 前缀)
-  ├── "★ 轻度疲劳"  →  #CEA85E (金琥珀，右侧追加 ◇ 符号)
-  └── "★ 重度疲劳"  →  #D5634A (珊瑚红，右侧追加 ⚠)
-```
+**图片建议**：清新风格的插画或场景图，色调与暖白主题协调（含浅粉/薄荷/雾蓝元素）。
 
 ---
 
 ## 五、关键交互流程
 
-### 1. 启动 ▶ 「潮起潮落，万物安眠」
+### 待机态
+- 显示暂停占位图，仪表盘 `--`，状态「观测未启」
+- 底部状态栏圆点灰色，文字「观测未启」
 
-- 窗口中央显示枫丹风格启动画面（可选：水仙十字徽记或水神瞳剪影）
-- 顶部工具栏显示 ① 设置 和 [ ▶ 开始监测] 按钮
-- 仪表盘所有数值为 `--` 占位，状态显示「待机」
+### 监测态
+- 暂停图隐藏，摄像头画面显示
+- 按钮变为「■ 停止监测」
+- 底部状态栏圆点变绿色（#A8E6CF），文字「观测已启」
+- 数值实时更新
 
-### 2. 点击 [ ▶ 开始监测] → 「观测已启」
+### 检测到人脸
+- 478 关键点叠加
+- 每张人脸眼部以**各自状态色**连线（薄荷/浅琥珀/珊瑚粉）
+- 每张人脸框上方显示各自 EAR 标签
+- 画面左下角显示检测人数 `👤 检测到 N 人`
 
-- 按钮文字变为 [ ■ 停止监测]，颜色切换为珊瑚红
-- CameraService 启动采集线程
-- FaceDetector 加载 ONNX 模型 → 状态栏显示「模型在线」（模型已加载）
-- ImageView 开始显示摄像头画面
-- 右侧仪表盘数值开始实时更新
+### 多人脸场景 — 各自独立疲劳判定
+- 每张人脸拥有**独立的** EAR 计算 + 疲劳指数 + FatigueState
+- 视频画面中每张人脸的眼部轮廓颜色 = 该人脸当前状态色
+- 右侧仪表盘以**动态卡片列表**展示每个人脸的实时数据：
+  - **检测到几人就生成几张卡片**，无人时显示「暂未检测到人脸」
+  - 每张卡片内容：
+    - 人脸名称（主脸 / 人脸2 / 人脸3...）+ 状态标签，同一行
+    - mini EAR 进度条 + 数值
+    - 卡片边框/文字颜色 = 该人脸当前的状态色
+  - 卡片列表 **可滚动**（overflow-y: auto），当人数过多时自动出现滚动条
+  - 列表按人脸在画面中的面积降序排列
 
-### 3. 检测到人脸 → 「水仙垂训」
+### 疲劳预警
+- 每张人脸独立触发预警
+- **任何人**达到重度疲劳 → 全局闪烁 + 报警音
+- 预警时仪表盘中对应人脸的卡片边框脉冲闪烁（cardPulse 动画）
+- EAR 骤降 → 进度条颜色渐变
+- 重度疲劳（≥60）：仪表盘边框珊瑚粉脉冲闪烁 + 报警音
 
-- 画面叠加 478 个关键点（米白暖光小点）
-- 眼部关键点以**柔翡翠色** `#68C3A0` 高亮并连线（形似水纹路）
-- 右侧仪表盘 EAR ProgressBar 实时更新
-- 疲劳指数指示器外圈出现辉光效果
-
-### 4. 闭眼事件 → 「潮汐微荡」
-
-- EAR 值骤降 < 0.2
-- ProgressBar 颜色渐变：柔翡翠 → 金琥珀 → 珊瑚红
-- 仪表盘状态文字切换，颜色同步变化
-- 疲劳指数指示器外圈辉光转为金/红色
-
-### 5. 重度疲劳 ≥ 60 → 「水神警示」⚠
-
-- 整个 Scene 叠加半透珊瑚红闪烁层（500ms 间隔）
-- 播放报警音（可用枫丹风格短促水声）
-- 状态文字「重度疲劳 ⚠」珊瑚红加粗 + 呼吸动画
-- 顶部工具栏出现浮动警告条：「检测到重度疲劳，请立即休息」
-
----
-
-## 六、预警闪烁配色
-
-| 元素 | 正常态 | 闪烁态 |
-|------|--------|--------|
-| 预警横幅背景 | `rgba(213,99,74,0)` → 透明 | `rgba(213,99,74,0.25)` 交替 |
-| 预警横幅文字 | 隐藏 | `#D5634A` 珊瑚红 + 加粗 |
-| 窗口外发光 | 无 | `rgba(213,99,74,0.2)` 呼吸光晕 |
-| 报警图标 ⚠ | 隐藏 | `#D5634A` 显示 + 旋转动画 |
-| 仪表盘边框 | `#C9B78A` 柔金 | `#D5634A` ↔ `#C9B78A` 交替 |
-
-> 闪烁频率：**500ms** 间隔（Timeline 实现），仿海底水纹脉动节奏
+### 停止
+- 恢复待机态，显示占位图
 
 ---
 
-## 七、FXML 骨架（枫丹风格 CSS 类名版）
+## 六、FXML 骨架
 
 ```xml
 <BorderPane fx:controller="com.fatigue.controller.MainController"
             stylesheets="@../css/style.css"
             styleClass="root-pane">
+
     <top>
-        <ToolBar styleClass="fontaine-toolbar">
-            <Button styleClass="btn-settings" text="① 设置" />
-            <Button styleClass="btn-monitor" text="▶ 开始监测"
-                    onAction="#onToggleMonitor" />
+        <ToolBar styleClass="toolbar">
+            <Button fx:id="toggleButton" styleClass="btn-monitor"
+                    text="▶ 开始监测" onAction="#onToggleMonitor" />
             <Region HBox.setHgrow="ALWAYS" />
             <Label styleClass="fps-label" text="帧率: -- fps" />
-            <Label styleClass="status-label" text="★ 正常" />
+            <Separator orientation="VERTICAL" />
+            <Label fx:id="statusLabel" styleClass="status-badge"
+                   text="★ 正常" />
         </ToolBar>
     </top>
+
     <center>
         <StackPane styleClass="video-container">
-            <ImageView fx:id="videoView" preserveRatio="true" />
+            <ImageView fx:id="pauseImage"
+                       styleClass="pause-image"
+                       preserveRatio="true" />
+            <ImageView fx:id="videoView" visible="false"
+                       preserveRatio="false" fitWidth="640" fitHeight="480" />
             <Canvas fx:id="overlayCanvas" width="640" height="480" />
         </StackPane>
     </center>
+
     <right>
-        <VBox styleClass="dashboard-panel" spacing="12">
-            <!-- EAR 区域 -->
-            <HBox styleClass="section-title">
-                <Label text="①" styleClass="section-number" />
-                <Label text="水文 · 实时 EAR" />
-            </HBox>
-            <ProgressBar fx:id="earBar" styleClass="ear-bar" />
+        <VBox styleClass="dashboard" spacing="4">
+            <Label text="人物列表" styleClass="section-title" />
 
-            <!-- 疲劳指数区域 -->
-            <HBox styleClass="section-title">
-                <Label text="②" styleClass="section-number" />
-                <Label text="潮汐 · 疲劳指数" />
-            </HBox>
-            <StackPane styleClass="indicator-container">
-                <ProgressIndicator fx:id="fatigueIndicator"
-                                   styleClass="fatigue-ring" />
-                <VBox styleClass="indicator-overlay">
-                    <Label fx:id="fatigueValue" text="--"
-                           styleClass="fatigue-number" />
-                    <Label fx:id="fatigueLabel" text="待机"
-                           styleClass="fatigue-status-text" />
-                </VBox>
-            </StackPane>
+            <!-- 人脸卡片列表 — 动态生成，flex:1 可滚动 -->
+            <VBox fx:id="faceList" styleClass="face-list" spacing="4">
+                <!-- 由 Java 代码动态添加/移除 FaceCard -->
+                <!-- 无人时显示: <Label text="暂未检测到人脸" styleClass="empty-list-msg" /> -->
+            </VBox>
 
-            <!-- 状态信息 -->
-            <HBox styleClass="section-title">
-                <Label text="③" styleClass="section-number" />
-                <Label text="状态 · 「枫钟」" />
-            </HBox>
-            <Label fx:id="statusLabel" text="★ 待机"
-                   styleClass="status-text" />
-            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00"
+            <Separator styleClass="dash-sep" />
+
+            <Label fx:id="timeLabel" text="运行时长: 00:00"
                    styleClass="time-text" />
         </VBox>
     </right>
+
     <bottom>
         <HBox styleClass="status-bar">
-            <Label text="⚗ 观测已启" />
+            <Label fx:id="observeLabel">
+                <graphic><Circle fx:id="observeDot" radius="3" fill="#B0B0C8" /></graphic>
+                观测未启
+            </Label>
             <Label fx:id="resolutionLabel" text="画境: --×--" />
             <Label fx:id="modelLabel" text="模型在线" />
+            <Region HBox.setHgrow="ALWAYS" />
             <Label fx:id="fpsLabel" text="-- fps" />
         </HBox>
     </bottom>
+
 </BorderPane>
 ```
 
 ---
 
-## 八、CSS 样式要点（style.css 核心片段）
+## 七、CSS 样式要点
 
 ```css
-/* ── 枫丹海底背景 ── */
+/* ───── 根容器：暖白渐变底色 ───── */
 .root-pane {
-    -fx-background-color: linear-gradient(to bottom, #0C1828, #112236, #1A2D46);
-    -fx-font-family: "Noto Sans CJK SC", "PingFang SC", "Helvetica Neue", sans-serif;
+    -fx-background-color: linear-gradient(to bottom, #FFF9F5, #FDF6F0);
+    -fx-font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-/* ── 金色标题与图标 ── */
-.section-number {
-    -fx-text-fill: #C9B78A;
-    -fx-font-weight: bold;
-    -fx-font-size: 12px;
-}
-.section-title {
-    -fx-text-fill: #C9B78A;
-    -fx-font-weight: bold;
-    -fx-font-size: 13px;
-    -fx-border-color: transparent transparent rgba(201, 183, 138, 0.3) transparent;
-    -fx-border-width: 0 0 1px 0;
-    -fx-padding: 0 0 4px 0;
+/* ───── 工具栏 ───── */
+.toolbar {
+    -fx-background-color: #FFFFFF;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.04), 8, 0, 0, 2);
+    -fx-padding: 6 16;
+    -fx-min-height: 44;
+    -fx-spacing: 10;
 }
 
-/* ── 工具栏 ── */
-.fontaine-toolbar {
-    -fx-background-color: linear-gradient(to right, #0F1E32, #1C3255, #0F1E32);
-    -fx-border-color: #C9B78A transparent #C9B78A transparent;
-    -fx-border-width: 1px 0 2px 0;
-    -fx-padding: 6px 12px;
-}
-
-/* ── 按钮 ── */
+/* ───── 按钮 — pill 形状 ───── */
 .btn-monitor {
-    -fx-background-color: rgba(201, 183, 138, 0.08);
-    -fx-border-color: #C9B78A;
-    -fx-border-width: 1px;
-    -fx-border-radius: 6px;
-    -fx-text-fill: #C9B78A;
-    -fx-font-size: 14px;
-    -fx-padding: 4px 20px;
+    -fx-background-color: #F0ECF5;
+    -fx-border-color: #E0DCE8;
+    -fx-border-width: 1;
+    -fx-border-radius: 20;
+    -fx-background-radius: 20;
+    -fx-text-fill: #5A5A7A;
+    -fx-font-size: 13px;
+    -fx-padding: 6 24;
     -fx-cursor: hand;
 }
 .btn-monitor:hover {
-    -fx-background-color: rgba(201, 183, 138, 0.2);
-    -fx-border-color: #E8D9B4;
-    -fx-text-fill: #E8D9B4;
+    -fx-background-color: #F5F0FF;
+    -fx-border-color: #C3AED6;
+    -fx-text-fill: #4A4A6A;
 }
 
-/* ── EAR 进度条 ── */
+/* ───── 视频容器 — 圆角 + 阴影 ───── */
+.video-container {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.06), 10, 0, 0, 3);
+    -fx-padding: 4;
+}
+
+/* ───── 仪表盘 — 纯白面板 ───── */
+.dashboard {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #EEEEF5;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 12 14;
+    -fx-spacing: 4;
+}
+
+/* ───── 分区标题 ───── */
+.section-title {
+    -fx-text-fill: #B0B0C8;
+    -fx-font-size: 9px;
+    -fx-font-weight: bold;
+    -fx-letter-spacing: 1.2;
+    -fx-padding: 4 0 2 0;
+}
+
+/* ───── EAR 进度条 ───── */
 .ear-bar > .track {
-    -fx-background-color: rgba(255, 255, 255, 0.1);
-    -fx-background-radius: 4px;
+    -fx-background-color: #F0ECF5;
+    -fx-background-radius: 6;
 }
 .ear-bar > .bar {
-    -fx-background-color: #68C3A0;   /* 默认柔翡翠 */
-    -fx-background-radius: 4px;
-}
-.ear-bar > .bar-mild {
-    -fx-background-color: #CEA85E;   /* 轻度 */
-}
-.ear-bar > .bar-severe {
-    -fx-background-color: #D5634A;   /* 重度 */
+    -fx-background-color: #A8E6CF;
+    -fx-background-radius: 6;
 }
 
-/* ── 疲劳指数环形指示器 ── */
+/* ───── 指标数值 (等宽数字) ───── */
+.metric-value {
+    -fx-text-fill: #4A4A6A;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 20;
+    -fx-font-weight: bold;
+}
+
+/* ───── 环形疲劳指示器 ───── */
 .fatigue-ring {
-    -fx-progress-color: #68C3A0;
+    -fx-progress-color: #A8E6CF;
 }
 .fatigue-ring > .indicator {
-    -fx-border-color: #68C3A0;
-    -fx-border-width: 2px;
-    -fx-effect: dropshadow(gaussian, rgba(104, 195, 160, 0.3), 15, 0.5, 0, 0);
+    -fx-border-color: #A8E6CF;
+    -fx-border-width: 2.5;
 }
 
-/* ── 状态栏 ── */
-.status-bar {
-    -fx-background-color: rgba(12, 18, 28, 0.9);
-    -fx-border-color: #C9B78A transparent transparent transparent;
-    -fx-border-width: 1px 0 0 0;
-    -fx-text-fill: #A09780;
+/* ───── 环内数值叠层 ───── */
+.fatigue-number {
+    -fx-text-fill: #4A4A6A;
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 28;
+    -fx-font-weight: bold;
+}
+.fatigue-status {
+    -fx-text-fill: #8A8AA0;
+    -fx-font-size: 12;
+}
+
+/* ───── 状态文字 ───── */
+.state-text {
+    -fx-font-size: 15;
+    -fx-font-weight: bold;
+}
+
+/* ───── 状态徽章 ───── */
+.status-badge {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #A8E6CF;
+}
+
+/* ───── 运行时长 ───── */
+.time-text {
+    -fx-text-fill: #B0B0C8;
+    -fx-font-size: 11;
+}
+
+/* ───── 人脸卡片列表（可滚动） ───── */
+.face-list {
+    -fx-padding: 2 0;
+    -fx-spacing: 4;
+}
+
+.face-card {
+    -fx-background-color: #FDF9F5;
+    -fx-background-radius: 6;
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-padding: 6 10;
+    -fx-spacing: 2;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.03), 4, 0, 0, 1);
+}
+.face-card.mild {
+    -fx-border-color: #FFD3B6;
+}
+.face-card.severe {
+    -fx-border-color: #FF8B94;
+}
+
+.face-name {
     -fx-font-size: 11px;
-    -fx-padding: 2px 12px;
+    -fx-font-weight: bold;
 }
 
-/* ── 三态颜色变量 ── */
-.root {
-    -color-normal: #68C3A0;       /* 柔翡翠 — 水 */
-    -color-mild: #CEA85E;         /* 金琥珀 — 金 */
-    -color-severe: #D5634A;       /* 珊瑚红 — 火 */
-    -color-gold: #C9B78A;         /* 柔金 — 枫丹金 */
-    -color-bg-deep: #0C1828;     /* 深海青 */
-    -color-bg-mid: #112236;      /* 海渊青 */
-    -color-bg-surface: #1A2D46;  /* 浅海青 */
-    -color-text-primary: #E4D7C3; /* 米白暖光 */
-    -color-text-secondary: #A09780; /* 灰褐 */
+.face-ear-row {
+    -fx-spacing: 6;
+}
+
+.face-ear-bar {
+    -fx-pref-width: 80;
+    -fx-pref-height: 4;
+}
+.face-ear-bar > .track {
+    -fx-background-color: #F0ECF5;
+    -fx-background-radius: 3;
+}
+.face-ear-bar > .bar {
+    -fx-background-radius: 3;
+}
+
+.face-ear-value {
+    -fx-font-family: "JetBrains Mono", "Consolas", monospace;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #4A4A6A;
+}
+
+.face-fatigue-text {
+    -fx-font-size: 10px;
+    -fx-text-fill: #8A8AA0;
+}
+
+.empty-list-msg {
+    -fx-text-fill: #C0C0D0;
+    -fx-font-size: 10px;
+    -fx-text-alignment: center;
+    -fx-padding: 20 0;
+}
+
+/* ───── 分隔线 ───── */
+.dash-sep {
+    -fx-opacity: 0.5;
+}
+
+/* ───── 底部状态栏 ───── */
+.status-bar {
+    -fx-background-color: #F8F4F0;
+    -fx-border-color: #E8E8EE transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-text-fill: #B0B0C8;
+    -fx-font-size: 11;
+    -fx-padding: 2 16;
+    -fx-spacing: 18;
+}
+
+/* ───── 状态标签标签 ───── */
+.tag {
+    -fx-padding: 2 8;
+    -fx-background-radius: 10;
+    -fx-font-size: 10;
+    -fx-font-weight: bold;
+}
+.tag-normal {
+    -fx-background-color: rgba(168,230,207,0.15);
+    -fx-text-fill: #8CD4BA;
+}
+.tag-mild {
+    -fx-background-color: rgba(255,211,182,0.2);
+    -fx-text-fill: #E8BFA0;
+}
+.tag-severe {
+    -fx-background-color: rgba(255,139,148,0.15);
+    -fx-text-fill: #E87580;
 }
 ```
 
 ---
 
-## 九、枫丹风格装饰细节建议
+## 八、视觉细节要点
 
-### 9.1 水下波纹动态效果
+### 8.1 圆角体系
 
-在根布局的最底层添加一个 `Canvas`，绘制缓慢漂移的水下光纹（仿枫丹水下世界）：
+| 元素 | 圆角半径 | 说明 |
+|------|----------|------|
+| 窗口 | 无 | 系统窗口，不留自定义圆角 |
+| 视频容器 | 8px | 卡片感，与内部画面留 4px padding |
+| 按钮 | 20px | pill 形状，柔和 |
+| ProgressBar | 6px | 轨道和填充统一 |
+| Canvas 画面 | 4px | 轻微圆角 |
+| 人脸卡片 | 6px | 紧凑小卡片 |
+| 人脸标签 | 8px | 半透明衬底 |
 
-```java
-// 伪代码示意 — 在 MainController 中启动
-Timeline waveAnimation = new Timeline(
-    new KeyFrame(Duration.seconds(3), e -> {
-        // 修改波纹位置和透明度 0.1 ↔ 0.3
-    })
-);
-waveAnimation.setCycleCount(Timeline.INDEFINITE);
-waveAnimation.play();
+### 8.2 阴影体系
+
+| 层级 | 阴影值 | 用途 |
+|------|--------|------|
+| 1 | `rgba(0,0,0,0.04) 0 2px 8px` | 工具栏轻微浮起 |
+| 2 | `rgba(0,0,0,0.06) 0 3px 10px` | 视频卡片浮起 |
+| 3 | `rgba(0,0,0,0.03) 0 1px 3px` | 按钮/卡片微浮起 |
+
+### 8.3 多人脸颜色分配
+
+每张人脸独立判定疲劳状态，眼部轮廓颜色 = 该人脸当前状态色（不固定颜色）：
+
+| 人脸状态 | 眼部轮廓颜色 |
+|----------|-------------|
+| 正常 | `#A8E6CF` 薄荷 |
+| 轻度疲劳 | `#FFD3B6` 浅琥珀 |
+| 重度疲劳 | `#FF8B94` 珊瑚粉 |
+
+> 多人同框时每张人脸框上方显示各自 EAR 标签（等宽小字），仪表盘列表同步显示每个人的 EAR + 疲劳值。
+> 完全动态：检测出几人就显示几人，不设上限硬编码（上限20人）。仪表盘列表可滚动（auto scrollbar），底部控件自动换行。
+
+### 8.4 状态过渡
+
+| 切换 | 效果 |
+|------|------|
+| 正常→轻度 | ProgressBar 颜色 0.4s 淡入淡出 |
+| 轻度→重度 | 仪表盘边框脉冲 0.3s + 环辉光增强 |
+| 重度→正常 | 闪烁平复，辉光 0.8s 淡出 |
+| 待机→监测 | pauseImage → videoView 交叉淡入 0.3s |
+
+### 8.5 重度疲劳卡片脉冲动画
+
+```css
+@keyframes cardPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,139,148,0); }
+    50% { box-shadow: 0 0 8px 2px rgba(255,139,148,0.2); }
+}
 ```
-
-### 9.2 水仙纹路边框
-
-对仪表盘面板使用 CSS 背景图片或 `-fx-border-image`，叠加枫丹风格的水仙纹/齿轮纹 SVG 图案。
-
-### 9.3 状态切换动画
-
-| 状态切换 | 动画效果 |
-|----------|----------|
-| 正常→轻度 | ProgressBar 颜色渐变 0.5s（柔翡翠→金琥珀） |
-| 轻度→重度 | 仪表盘外圈出现脉冲辉光 0.3s + 颜色渐变 |
-| 重度→正常 | 闪烁平息，辉光淡出 1s 过渡 |
-
-### 9.4 角色彩蛋（可选）
-
-在启动画面或关于页面加入枫丹角色 Q 版形象及台词：
-
-| 角色 | 台词 | 触发条件 |
-|------|------|----------|
-| 剑鱼人二番队队长 |「审判之时，还请专注。」 | 首次点击开始监测 |
-| 水神 |「舞台已经准备好了，精彩表现哦！」 | 模型加载成功 |
-| 双子魔术师 |「盯着看太久的话，魔术可就要被看穿了哦～」 | 检测到闭眼 |
-| 自闭潜水员 |「海底……更安静一些。」 | 误报/无人脸（卖萌） |
-
-> **备注**：角色彩蛋属于锦上添花，核心 UI 定稿后再考虑加入。如时间紧张，优先保证水下背景 + 金色边框的质感的实现。
 
 ---
 
-## 十、实现优先级
+## 九、实现优先级
 
-| 优先级 | 内容 | 状态 |
+| 优先级 | 内容 | 说明 |
 |--------|------|------|
-| P0 | 暗色背景 + 金色边框 + 工具栏 gold 装饰 | ✅ 已完成 |
-| P0 | 三态颜色切换（柔翡翠/金琥珀/珊瑚红） | ✅ 已完成 |
-| P0 | ProgressIndicator 替代 ProgressBar（疲劳指数环形） | ✅ 已完成 |
-| P0 | 底部状态栏（观测已启/画境/模型在线） | ✅ 已完成 |
-| P0 | 运行时长计时器 | ✅ 已完成 |
-| P0 | 眼部关键点叠加层（柔翡翠轮廓 + 米白暖光圆点 + 金琥珀虚线） | ✅ 已完成 |
-| P1 | 仪表盘 ProgressIndicator 辉光效果 | 🟡 CSS 基础辉光已有 |
-| P1 | 状态文字颜色动画过渡 | 🟡 颜色切换已有，动画待加 |
-| P2 | 水下波纹背景 Canvas | 🔴 未实现 |
-| P2 | 水仙纹 SVG 边框装饰 | 🔴 未实现 |
-| P3 | 角色台词彩蛋 | 🔴 未实现 |
+| P0 | 浅色背景 + 圆角卡片视觉体系 | 窗口 #FFF9F5→#FDF6F0 渐变 |
+| P0 | 三态颜色切换（薄荷/浅琥珀/珊瑚粉） | 见配色方案 |
+| P0 | 暂停占位图片 + visible 切换 | 两个 ImageView 互斥显示 |
+| P1 | 紧凑布局（窗口 1080×660，仪表盘 240px） | 最大化视频区域 |
+| P1 | 动态人脸卡片列表（可滚动，flex:1） | 检测几人显示几张 |
+| P1 | Pill 形状圆角按钮 | border-radius: 20 |
+| P1 | 统一阴影层级 | 工具栏/视频卡片/按钮三级 |
+| P1 | 多人脸各自独立状态色 | 每张人脸眼部轮廓色 = 其状态色 |
+| P1 | 画面左下角检测人数 badge | `👤 检测到 N 人` |
+| P2 | 待机↔监测交叉淡入动画 | Timeline 0.3s |
+| P2 | 状态间平滑颜色过渡 | CSS transition 模拟 |
+| P2 | 重度疲劳卡片脉冲动画 | cardPulse keyframe |
+| P2 | 状态栏观测圆点切换 | 灰 ↔ 薄荷绿 |
