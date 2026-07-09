@@ -219,19 +219,20 @@ fatigue.yellow=30
 
 # 重度疲劳阈值
 fatigue.red=60
+
+# 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态）
+face.lost.timeout=180
 ```
 
 ## 风险与对策
 
 | 风险 | 对策 |
 |------|------|
-| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 ONNX Runtime + ONNX 模型 |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ 已解决：改用 ONNX Runtime Java API + Face Mesh ONNX 模型，原生支持 NHWC 输入 |
 | ~~摄像头 Frame → JavaFX Image 转换卡顿~~ | ✅ 已解决：FrameConverter 使用 PixelWriter + ByteBuffer 直接写 WritableImage，复用缓存避免每帧分配 |
 | ~~不同光照下 EAR 误判~~ | ✅ 已解决：EarCalculator.smoothEar() 实现 5 帧滑动平均滤波，AppConfig 支持运行时调参 |
-| ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：从 OpenCV DNN 迁移至 ONNX Runtime Java API（`com.microsoft.onnxruntime:onnxruntime:1.17.0`），原生支持 NHWC 输入 |
-| ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：`FaceDetector.INPUT_SIZE` 已更新为 256 |
-| ~~ONNX Runtime 输出解析 ClassCastException~~ | ✅ 已解决：`flattenFloatArray()` 递归展平任意维度 float 数组 |
-| ~~摄像头画面黑屏~~ | ✅ 已解决：`frame.clone()` 防止 buffer 复用导致黑帧；`onToggleMonitor()` 已实现完整启停逻辑 |
+| ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：从 OpenCV DNN 迁移至 ONNX Runtime Java API，原生支持 NHWC 输入布局 |
+| ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：`INPUT_SIZE = 256` 与模型实际输入一致 |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
 | 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用（待实际打包验证） |
 
@@ -246,20 +247,6 @@ fatigue.red=60
 - [x] **摄像头画面黑屏修复**（李 + 樊）— `frame.clone()` 防 buffer 复用；`onToggleMonitor()` 完整启停逻辑
 - [x] **ONNX Runtime 输出解析 ClassCastException**（coder 李）— `flattenFloatArray()` 递归展平任意维度 float 数组
 
-### P1 — 核心功能（已全部实现 ✅）
-
-- [x] **MainController.onToggleMonitor 按钮逻辑**（designer 樊）— 点击启动/停止摄像头监测，状态指示灯切换
-- [x] **视频帧处理全链路**（樊 + 李）— FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新，一帧内完整串行
-- [x] **仪表盘实时显示**（designer 樊）— EAR 值、疲劳指数、状态文字、帧率实时刷新，颜色随状态变化
-- [x] **预警闪烁动画 + 报警音效骨架**（designer 樊）— `MainController.processFrame` 中根据 `FatigueState` 触发效果，alarmClip 已加载（需 `alarm.wav` 文件）
-- [x] **FaceDetector ONNX Runtime 推理**（coder 李）— 模型加载、预热、NHWC 输入构造、478 关键点解析
-
-### P1 — 待完善 🟡
-
-- [x] **眼部关键点绘制叠加层**（designer 樊）— Canvas 640×480 叠加在视频画面上方，每帧绘制双眼 16 点闭合轮廓（翠青双层描边）+ 6 个 EAR 特征点（琉璃白双层圆环）+ 明黄虚线连接
-- [ ] **报警音效文件**（全员）— 下载 `alarm.wav` 放入 `src/main/resources/audio/`
-- [ ] **处理边界情况**（coder 李）— 人脸丢失、画面无人、光线变化等异常场景的容错
-
 ### P2 — 打磨与答辩准备
 
 - [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题已全面实现（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态、ProgressIndicator 环形仪表、底部状态栏）
@@ -272,21 +259,15 @@ fatigue.red=60
 
 - [x] MediaPipe → ONNX Runtime 方案切换
 - [x] 项目骨架搭建（Maven + 包结构 + .gitignore + Maven Wrapper）
-- [x] 全部 11 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
-- [x] FXML 布局 + CSS 璃月星夜主题（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）
+- [x] 全部 10 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
+- [x] FXML 布局 + CSS 暗色主题
 - [x] Launcher.java 修复 JavaFX 模块检查错误
 - [x] EarCalculator 算法 + 4 个单元测试通过
 - [x] FatigueJudge 滑窗算法实现
-- [x] CameraService 采集循环（captureLoop + frame.clone）
+- [x] CameraService 采集循环（captureLoop）
 - [x] AppConfig 配置加载 + 热加载 + 自动生成默认配置
 - [x] FrameConverter 缓存复用 + PixelWriter 性能优化
-- [x] config.properties 6 个运行时参数
-- [x] `mvn compile` — 11 source files, 0 errors
-- [x] `mvn javafx:run` — BUILD SUCCESS，摄像头画面正常显示，璃月星夜 UI 正常渲染
-- [x] 人脸 478 关键点检测验证通过，无推理错误
-- [x] 眼部关键点绘制叠加层（Canvas 640×480，翠青双层描边 + 琉璃白圆点 + 明黄虚线）
-- [x] ProgressIndicator 环形疲劳仪表 + 运行时长计时器 + 底部状态栏
-- [x] Canvas/ImageView 坐标对齐（640×480 匹配摄像头原始比例，preserveRatio=true）
+- [x] config.properties 7 个运行时参数
 
 ## 许可证
 

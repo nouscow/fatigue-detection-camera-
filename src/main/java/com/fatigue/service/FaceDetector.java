@@ -31,7 +31,7 @@ import java.util.Optional;
  * <p>【模型文件】
  * 需要手动下载 face_mesh.onnx 放入项目根目录的 models/ 文件夹。
  * 模型输入：NHWC [1, 256, 256, 3] RGB 图像，像素值 0–1。
- * 模型输出：468 个面部关键点的 (x, y, z) 坐标。
+ * 模型输出：478 个面部关键点的 (x, y, z) 坐标。
  * </p>
  *
  * <p>【李】这是整个项目最核心的模块。实现步骤：
@@ -158,11 +158,70 @@ public class FaceDetector {
                 return null;
             }
 
+            // 验证关键点是否构成真实人脸（模型无人时也会输出 478 点，但会聚集）
+            if (!hasFace(points)) {
+                inputTensor.close();
+                result.close();
+                return null;
+            }
+
             return new FaceLandmarks(points, imgW, imgH);
         } catch (Exception e) {
             System.err.println("[FaceDetector] 推理失败: " + e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 验证关键点是否构成真实人脸。
+     *
+     * <p>MediaPipe Face Mesh 无论画面中是否有人脸，都会输出 478 个关键点。
+     * 当无人脸时，关键点会聚集在很小区域内（接近原点）。
+     * 此方法通过检查关键点的空间分布范围和鼻子位置来判断是否有真实人脸。</p>
+     *
+     * @param points 关键点列表（归一化坐标 0–1）
+     * @return true 表示检测到真实人脸
+     */
+    public static boolean hasFace(List<Point> points) {
+        if (points == null || points.size() < 10) return false;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (Point p : points) {
+            double x = p.x();
+            double y = p.y();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+
+        // 真实人脸在归一化坐标中宽度通常 > 0.1，高度 > 0.1
+        // 无人脸时关键点聚集，spread 通常 < 0.05
+        if (spreadX < 0.05 || spreadY < 0.05) {
+            return false;
+        }
+
+        // 检查鼻子位置（landmark 1）是否在合理范围内
+        // 鼻子应在面部中心附近
+        if (points.size() > 1) {
+            double noseX = points.get(1).x();
+            double noseY = points.get(1).y();
+            // 鼻子 x 应在关键点范围的中间 60% 内
+            if (noseX < minX + spreadX * 0.2 || noseX > maxX - spreadX * 0.2) {
+                return false;
+            }
+            // 鼻子 y 应在关键点范围的上半部分到中间
+            if (noseY < minY || noseY > minY + spreadY * 0.8) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -234,8 +293,8 @@ public class FaceDetector {
      * 解析 ONNX Runtime 的输出，提取面部关键点。
      *
      * <p>MediaPipe Face Mesh 的输出格式：
-     * 主输出包含 468 个关键点的 (x, y, z) 坐标，
-     * 可能以 [1, 1, 1, 1404] 或 [1, 468, 3] 等形状返回。</p>
+     * 主输出包含 478 个关键点的 (x, y, z) 坐标，
+     * 可能以 [1, 1, 1, 1434] 或 [1, 478, 3] 等形状返回。</p>
      *
      * @param result ONNX Runtime 推理结果
      * @return 关键点列表，可能为空
@@ -262,8 +321,8 @@ public class FaceDetector {
                 }
 
                 // 面部关键点数据通常是最大的那个输出
-                // 1404 = 468 × 3，或 1434 = 478 × 3
-                if (totalElements >= 468 * 3) {
+                // 1434 = 478 × 3
+                if (totalElements >= 478 * 3) {
                     // getValue() 返回的 Java 类型取决于 tensor 维度：
                     //   4D [1,1,1,N] → float[][][][]
                     //   2D [1,N]     → float[][]
@@ -276,8 +335,8 @@ public class FaceDetector {
                     System.out.println("[FaceDetector] 解析到 " + numLandmarks + " 个关键点");
 
                     for (int i = 0; i < numLandmarks; i++) {
-                        float x = data[i * 3];
-                        float y = data[i * 3 + 1];
+                        float x = data[i * 3]     / INPUT_SIZE; // 归一化到 0–1
+                        float y = data[i * 3 + 1] / INPUT_SIZE; // 归一化到 0–1
                         float z = data[i * 3 + 2];
                         points.add(new Point(x, y, z));
                     }
