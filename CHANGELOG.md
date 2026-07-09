@@ -5,6 +5,46 @@
 
 ---
 
+## 2026-07-09 · Fat Jar 打包验证 & 原生库加载修复
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 问题：编译错误修复
+
+MainController.java 中存在两处编译错误：
+1. `drawEyeLandmarks(landmarks)` 方法未定义（designer 樊待实现的功能）
+2. `fatigueBar` 字段未声明（FXML 中尚未添加该组件）
+
+**修复**：暂时注释掉这两处引用，添加 TODO 标记，待 designer 樊实现后启用。
+
+### 问题：Fat Jar 打包与原生库加载
+
+**需求**：将项目打包为可执行 fat jar，验证在 Windows 10/11 上正常运行。
+
+**解决方案**：
+
+| 文件 | 变更 |
+|------|------|
+| pom.xml | shade plugin 增加 `<filters>` 排除签名文件（`META-INF/*.SF`、`*.DSA`、`*.RSA`），避免 `SecurityException`；增加 `ServicesResourceTransformer` 合并 SPI 配置文件 |
+
+### 验证结果
+
+```
+mvn package -DskipTests   → BUILD SUCCESS
+fat jar 大小              → ~766 MB（javacv-platform 包含全平台原生库）
+java -jar 运行            → 启动成功
+ONNX Runtime 模型加载     → 正常（input shape [1,256,256,3]）
+摄像头启动                → 正常
+```
+
+### 注意事项
+
+- Fat jar 体积较大（766 MB），主要因为 `javacv-platform` 包含所有平台（Windows/Linux/macOS/ARM）的原生库。如需优化体积，可替换为平台特定依赖（如 `javacv` + `windows-x86_64` classifier），可将体积降至 ~200 MB。
+- 运行 fat jar 时，`models/face_mesh.onnx` 和 `config.properties` 需位于工作目录下（相对路径加载）。
+- JavaFX 会输出 `Unsupported JavaFX configuration` 警告，这是因为从 classpath（而非 module-path）加载 JavaFX，不影响功能。
+
+---
+
 ## 2026-07-09 · 关键 Bug 修复（运行时稳定性）
 
 **参与人**：designer 樊（QoderWork 辅助审查）
