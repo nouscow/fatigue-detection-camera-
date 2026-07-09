@@ -10,11 +10,11 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.chart.LineChart;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
 import javafx.scene.media.AudioClip;
@@ -89,17 +89,33 @@ public class MainController implements Initializable {
     @FXML
     private Label earValueLabel;
 
-    /** 疲劳指数进度条 */
+    /** 疲劳指数环形指示器 */
     @FXML
-    private ProgressBar fatigueBar;
+    private ProgressIndicator fatigueIndicator;
 
-    /** 疲劳指数数值标签 */
+    /** 疲劳指数数值标签（环形内大字） */
     @FXML
     private Label fatigueValueLabel;
+
+    /** 疲劳指数状态文字（环形内小字） */
+    @FXML
+    private Label fatigueLabel;
 
     /** 疲劳状态文字（正常 / 轻度疲劳 / 重度疲劳） */
     @FXML
     private Label stateLabel;
+
+    /** 运行时长标签 */
+    @FXML
+    private Label timeLabel;
+
+    /** 底部分辨率标签 */
+    @FXML
+    private Label resolutionLabel;
+
+    /** 底部模型状态标签 */
+    @FXML
+    private Label modelLabel;
 
     // ========== 服务实例 ==========
 
@@ -123,6 +139,9 @@ public class MainController implements Initializable {
     private AudioClip alarmClip;
     private FatigueState lastAlertState = FatigueState.NORMAL;
 
+    /** 监测开始时间（用于计算运行时长） */
+    private long monitorStartTime = 0;
+
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
      */
@@ -145,11 +164,13 @@ public class MainController implements Initializable {
 
         // 4. 初始化 UI 状态
         earBar.setProgress(0);
-        fatigueBar.setProgress(0);
-        earValueLabel.setText("0.000");
-        fatigueValueLabel.setText("0");
-        stateLabel.setText("待机");
-        statusIndicator.setFill(Color.GRAY);
+        fatigueIndicator.setProgress(0);
+        earValueLabel.setText("--");
+        fatigueValueLabel.setText("--");
+        fatigueLabel.setText("待机");
+        stateLabel.setText("★ 待机");
+        timeLabel.setText("⏳ 运行时长: 00:00");
+        statusIndicator.setFill(Color.web("#908A70"));
 
         // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
         landmarkCanvas.setMouseTransparent(true);
@@ -169,15 +190,18 @@ public class MainController implements Initializable {
     private void onToggleMonitor() {
         if (cameraService.isRunning()) {
             cameraService.stop();
-            toggleButton.setText("开始监测");
-            statusIndicator.setFill(Color.GRAY);
-            stateLabel.setText("待机");
+            toggleButton.setText("▶ 开始监测");
+            statusIndicator.setFill(Color.web("#908A70"));
+            stateLabel.setText("★ 待机");
             fatigueJudge.reset();
+            monitorStartTime = 0;
+            timeLabel.setText("⏳ 运行时长: 00:00");
         } else {
             try {
                 cameraService.start();
-                toggleButton.setText("停止监测");
-                statusIndicator.setFill(Color.GREEN);
+                toggleButton.setText("■ 停止监测");
+                statusIndicator.setFill(Color.web("#7BE0AD"));
+                monitorStartTime = System.currentTimeMillis();
             } catch (Exception e) {
                 new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
             }
@@ -257,16 +281,33 @@ public class MainController implements Initializable {
             earBar.setProgress(Math.max(0, Math.min(1, displayEar / 0.4))); // 归一化到 0–0.4 范围
             earValueLabel.setText(String.format("%.3f", displayEar));
 
-            // 更新疲劳指数显示
-            fatigueBar.setProgress(fatigueIndex / 100.0);
+            // 更新疲劳指数环形指示器
+            fatigueIndicator.setProgress(fatigueIndex / 100.0);
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
-            stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
-            stateLabel.setStyle("-fx-text-fill: " + state.getColor());
-            fatigueBar.setStyle("-fx-accent: " + state.getColor());
+            fatigueLabel.setText(detected ? state.getLabel() : "未检测到");
+            fatigueIndicator.setStyle("-fx-progress-color: " + state.getColor() + ";");
+
+            // 更新状态文字（璃月风格 ★ 前缀）
+            stateLabel.setText(detected ? "★ " + state.getLabel() : "★ 未检测到人脸");
+            stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
+
+            // 更新运行时长
+            if (monitorStartTime > 0) {
+                long elapsed = (System.currentTimeMillis() - monitorStartTime) / 1000;
+                long mins = elapsed / 60;
+                long secs = elapsed % 60;
+                timeLabel.setText(String.format("⏳ 运行时长: %02d:%02d", mins, secs));
+            }
 
             // 更新帧率
             if (displayFps > 0) {
-                fpsLabel.setText(String.format("%.1f FPS", displayFps));
+                fpsLabel.setText(String.format("%.1f fps", displayFps));
+            }
+
+            // 更新底部分辨率
+            if (detected && landmarks != null) {
+                resolutionLabel.setText(String.format("画境: %d×%d",
+                        landmarks.getImageWidth(), landmarks.getImageHeight()));
             }
 
             // TODO【樊】预警效果：
@@ -308,13 +349,15 @@ public class MainController implements Initializable {
         double scaleX = canvasW / landmarks.getImageWidth();
         double scaleY = canvasH / landmarks.getImageHeight();
 
-        // 绘制左眼和右眼轮廓
-        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, Color.LIME);
-        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, Color.LIME);
+        // 绘制左眼和右眼轮廓（翠青 — 风元素）
+        Color contourColor = Color.web("#7BE0AD");
+        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
+        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
 
-        // 突出显示 EAR 计算用的 6 个特征点
-        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, Color.CYAN);
-        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, Color.CYAN);
+        // 突出显示 EAR 计算用的 6 个特征点（琉璃白）
+        Color earPointColor = Color.web("#F5E6C8");
+        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, earPointColor);
+        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, earPointColor);
     }
 
     /**
@@ -394,8 +437,8 @@ public class MainController implements Initializable {
             return;
         }
 
-        // 绘制上下眼睑之间的纵向连线（P2-P6, P3-P5），直观展示眼睛开合距离
-        gc.setStroke(Color.YELLOW);
+        // 绘制上下眼睑之间的纵向连线（明黄虚线），直观展示眼睛开合距离
+        gc.setStroke(Color.web("#F5D742"));
         gc.setLineWidth(1.5);
         gc.setGlobalAlpha(0.9);
         gc.setLineDashes(4, 3);

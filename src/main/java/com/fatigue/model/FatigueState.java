@@ -17,14 +17,14 @@ package com.fatigue.model;
  */
 public enum FatigueState {
 
-    /** 正常状态 — 绿色，无预警 */
-    NORMAL("正常", "#4CAF50"),
+    /** 正常状态 — 翠青（风元素） */
+    NORMAL("正常", "#7BE0AD"),
 
-    /** 轻度疲劳 — 黄色，界面提示 */
-    YELLOW("轻度疲劳", "#FFC107"),
+    /** 轻度疲劳 — 明黄（岩元素） */
+    YELLOW("轻度疲劳", "#F5D742"),
 
-    /** 重度疲劳 — 红色闪烁 + 报警音 */
-    RED("重度疲劳", "#F44336");
+    /** 重度疲劳 — 焰红（火元素） */
+    RED("重度疲劳", "#FF6B35");
 
     private final String label;
     private final String color;

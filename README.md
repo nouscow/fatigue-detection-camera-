@@ -28,7 +28,7 @@
 |------|------|------|
 | 架构师/开发者 | designer 樊 | 项目规划、技术选型、JavaFX UI 实现、模块集成、Git 版本管理、打包部署、答辩主讲 |
 | 核心开发者 | coder 李 | 摄像头采集、MediaPipe 人脸检测、EAR 计算、疲劳判定算法、帧处理管线 |
-| 文档与演示 | ppter 沈 | UI 设计稿与配色方案（供樊实现）、答辩 PPT、演示视频录制与剪辑、用户手册、测试验收 |
+| 文档与演示 | ppter 沈 | UI 设计方案（供樊实现）、答辩 PPT、演示视频录制与剪辑、用户手册、测试验收 |
 
 ## 技术方案
 
@@ -126,9 +126,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 | 疲劳指数 | 状态 | 表现 |
 |----------|------|------|
-| 0 – 29 | 正常 | 绿色，无操作 |
-| 30 – 59 | 轻度疲劳 | 黄色，界面提示 |
-| ≥ 60 | 重度疲劳 | 红色闪烁 + 报警音 |
+| 0 – 29 | 正常 | 翠青色，无操作 |
+| 30 – 59 | 轻度疲劳 | 明黄色，界面提示 |
+| ≥ 60 | 重度疲劳 | 焰红色闪烁 + 报警音 |
 
 ## 迭代计划
 
@@ -159,7 +159,7 @@ opencv_project/
 │   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image
 │   │   └── resources/
 │   │       ├── fxml/main.fxml            # FXML 布局
-│   │       ├── css/style.css             # 样式
+│   │       ├── css/style.css             # 璃月星夜主题样式
 │   │       ├── images/icon.png           # 应用图标
 │   │       └── audio/                    # 报警音效（需自行添加 alarm.wav）
 │   └── test/java/com/fatigue/
@@ -256,14 +256,14 @@ fatigue.red=60
 
 ### P1 — 待完善 🟡
 
-- [x] **眼部关键点绘制叠加层**（designer 樊）— Canvas 叠加在视频画面上方，每帧绘制双眼 16 点轮廓（LIME）+ 6 个 EAR 特征点（CYAN）
+- [x] **眼部关键点绘制叠加层**（designer 樊）— Canvas 640×480 叠加在视频画面上方，每帧绘制双眼 16 点闭合轮廓（翠青双层描边）+ 6 个 EAR 特征点（琉璃白双层圆环）+ 明黄虚线连接
 - [ ] **报警音效文件**（全员）— 下载 `alarm.wav` 放入 `src/main/resources/audio/`
 - [ ] **处理边界情况**（coder 李）— 人脸丢失、画面无人、光线变化等异常场景的容错
 
 ### P2 — 打磨与答辩准备
 
-- [ ] **UI 布局方案和配色设计稿**（ppter 沈）— 输出给樊参考实现（当前 CSS 已有暗色主题初版）
-- [ ] **答辩 PPT 大纲**（ppter 沈）— 项目背景、技术方案、演示环节
+- [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题已全面实现（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态、ProgressIndicator 环形仪表、底部状态栏）
+- [x] **答辩 PPT 大纲**（ppter 沈）— 13 页结构 + 演讲话术 + Q&A 预案，见 `答辩PPT大纲_疲劳监测系统.md`
 - [ ] **fat jar 打包验证**（designer 樊）— `mvn package shade:shade`，在不同机器测试原生库加载
 - [ ] **离线演示模式**（designer 樊）— 准备预录视频文件，答辩时摄像头不可用作为备选
 - [ ] **端到端测试**（全员）— 不同光照、不同人脸、不同角度下的稳定性测试
@@ -273,7 +273,7 @@ fatigue.red=60
 - [x] MediaPipe → ONNX Runtime 方案切换
 - [x] 项目骨架搭建（Maven + 包结构 + .gitignore + Maven Wrapper）
 - [x] 全部 11 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
-- [x] FXML 布局 + CSS 暗色主题
+- [x] FXML 布局 + CSS 璃月星夜主题（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）
 - [x] Launcher.java 修复 JavaFX 模块检查错误
 - [x] EarCalculator 算法 + 4 个单元测试通过
 - [x] FatigueJudge 滑窗算法实现
@@ -282,8 +282,11 @@ fatigue.red=60
 - [x] FrameConverter 缓存复用 + PixelWriter 性能优化
 - [x] config.properties 6 个运行时参数
 - [x] `mvn compile` — 11 source files, 0 errors
-- [x] `mvn javafx:run` — BUILD SUCCESS，摄像头画面正常显示
+- [x] `mvn javafx:run` — BUILD SUCCESS，摄像头画面正常显示，璃月星夜 UI 正常渲染
 - [x] 人脸 478 关键点检测验证通过，无推理错误
+- [x] 眼部关键点绘制叠加层（Canvas 640×480，翠青双层描边 + 琉璃白圆点 + 明黄虚线）
+- [x] ProgressIndicator 环形疲劳仪表 + 运行时长计时器 + 底部状态栏
+- [x] Canvas/ImageView 坐标对齐（640×480 匹配摄像头原始比例，preserveRatio=true）
 
 ## 许可证
 

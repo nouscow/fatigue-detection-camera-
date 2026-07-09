@@ -10,21 +10,21 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟢 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🔴 设计 UI 布局方案（手绘或工具出草图），确定界面分区与交互流程 |
-| D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟢 模型已迁移到 ONNX Runtime 推理，NHWC 输入兼容，摄像头画面正常显示，478 关键点检测正常 | 🔴 设计配色方案（正常/预警/报警三态颜色），输出色值给樊 |
-| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🔴 添加眼部关键点绘制叠加层 | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
-| D4 | 🟢 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🔴 制作答辩 PPT 大纲（项目背景、技术方案、演示环节） |
-| D5 | 🟢 集成疲劳指数计算，仪表盘颜色随 FatigueState 变化（绿→黄→红） | 🟢 疲劳指数算法（滑窗累加），数据结构完整，输出 0–100 归一化数值 | 🔴 搜集竞品参考（驾驶疲劳检测类产品截图），整理对比分析 |
-| D6 | 🟢 集成预警系统骨架：processFrame 中根据 FatigueState 标记触发闪烁/报警逻辑，alarmClip 已初始化 | 🟢 processFrame 全链路实现：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新 | 🔴 撰写用户手册草稿（安装步骤、操作流程、常见问题） |
+| D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟢 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🟢 UI 布局方案已提供（界面分区、交互流程、FXML 骨架、CSS 类名），已合并至 `UI设计方案_疲劳监测系统.md` |
+| D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟢 模型已迁移到 ONNX Runtime 推理，NHWC 输入兼容，摄像头画面正常显示，478 关键点检测正常 | 🟢 配色方案已提供（翠青/明黄/焰红三态色 + 暗色主题色板），已合并至 `UI设计方案_疲劳监测系统.md` |
+| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🟢 眼部关键点绘制叠加层已完成（Canvas 640×480，翠青双层描边+琉璃白圆点+明黄虚线） | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
+| D4 | 🟢 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🟢 答辩 PPT 大纲已提供（13 页结构 + 演讲话术 + Q&A 预案），见 `答辩PPT大纲_疲劳监测系统.md` |
+| D5 | 🟢 集成疲劳指数计算，仪表盘颜色随 FatigueState 变化（翠青→明黄→焰红） | 🟢 疲劳指数算法（滑窗累加），数据结构完整，输出 0–100 归一化数值 | 🟢 竞品参考已提供（3 类方案对比 + 差异化优势 + 演讲话术），见 `竞品参考_疲劳检测系统对比.md` |
+| D6 | 🟢 集成预警系统骨架：processFrame 中根据 FatigueState 标记触发闪烁/报警逻辑，alarmClip 已初始化 | 🟢 processFrame 全链路实现：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新 | 🟢 用户手册已提供（安装步骤、界面说明、配置参数、FAQ），见 `用户手册_疲劳监测系统.md` |
 | D7 | 🟢 **阶段审查可通过**：全链路 摄像头→关键点→EAR→疲劳指数→预警 已完整实现 | 🟢 EAR 平滑滤波（5 帧滑动平均），关键点检测 478 点验证通过 | 🔴 录制第一阶段演示视频，整理阶段成果截图 |
 
 ### 第一阶段进度小结
 
-**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、仪表盘实时 EAR / 疲劳指数 / 帧率显示集成、预警系统骨架（FatigueState 驱动 UI 效果）。**待完成**：眼部关键点叠加层绘制、报警音效文件放置。
+**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、**璃月星夜 CSS 主题**（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态）、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、**仪表盘 ProgressIndicator 环形仪表 + 运行时长 + 底部状态栏**、预警系统骨架（FatigueState 驱动 UI 效果）、**眼部关键点绘制叠加层**（Canvas 640×480，翠青双层描边+琉璃白圆点+明黄虚线）、**Canvas/ImageView 坐标对齐**（640×480 匹配摄像头原始比例）。**待完成**：报警音效文件放置。
 
 **李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX Runtime 迁移（解决 NHWC 兼容性，从 OpenCV DNN 迁移至 ONNX Runtime Java）、parseOutput 扁平化解析（兼容任意维度 float 数组）、摄像头画面正常显示、每帧 478 关键点检测验证通过。**待完成**：处理边界情况（人脸丢失、光线变化）。
 
-**沈**：尚未开始任何工作。
+**沈（已完成）**：UI 布局方案 + 配色方案（已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题色板 + FXML 骨架 + CSS 类名 + 交互流程）、答辩 PPT 大纲（`答辩PPT大纲_疲劳监测系统.md`，13 页结构 + 演讲话术 + Q&A 预案 + 时间分配）、竞品参考（`竞品参考_疲劳检测系统对比.md`，3 类方案对比 + 差异化优势 + 演讲话术）、用户手册（`用户手册_疲劳监测系统.md`，安装步骤 + 界面说明 + 配置参数 + FAQ）。**待完成**：真机体验反馈、演示视频录制。
 
 ---
 
@@ -59,8 +59,5 @@
 
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
-| P1 | 眼部关键点绘制叠加层 | 樊 | Canvas 节点已在 FXML 中预留，待实现绘制逻辑 |
 | P1 | 报警音效文件放置 | 全员 | 下载 alarm.wav 放入 src/main/resources/audio/ |
-| P1 | 处理边界情况 | 李 | 人脸丢失、画面无人、光线变化等异常场景 |
-| P2 | UI 布局方案和配色设计稿 | 沈 | 供樊参考实现（目前 CSS 已有暗色主题初版） |
-| P2 | 答辩 PPT 大纲 | 沈 | 项目背景、技术方案、演示环节 |
+| P1 | 处理边界情况 | 李 | 人脸丢失、画面无人、光线变化等异常场景的容错 |

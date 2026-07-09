@@ -5,6 +5,48 @@
 
 ---
 
+## 2026-07-09 · 璃月星夜 UI 全面重构 & 眼部关键点叠加层
+
+**参与人**：designer 樊（QoderWork 辅助实现）
+
+### 完成事项
+
+基于 `UI布局方案` + `配色方案` 设计文档，对全部 UI 相关文件进行璃月星夜主题重构。
+
+| 文件 | 主要变更 |
+|------|----------|
+| style.css | 全面重写为璃月星夜主题：渊海蓝渐变背景、琥珀金边框/标题、翠青/明黄/焰红三态色、liyue-toolbar / dashboard / status-bar / fatigue-ring / section-title 等璃月风格 CSS 类 |
+| main.fxml | 视频区 640×480 (4:3) + preserveRatio=true（摄像头原始比例不拉伸）；Canvas 叠加层 640×480；仪表盘 ProgressBar→ProgressIndicator（fatigueIndicator 环形）+ fatigueLabel 叠加；新增 timeLabel / resolutionLabel / modelLabel；底部状态栏（神机已启/画境/百闻牌在线） |
+| MainController.java | fatigueBar→fatigueIndicator (ProgressIndicator)；璃月风格按钮文字（▶ 开始监测/■ 停止监测）；processFrame 更新 timeLabel (mm:ss)、resolutionLabel、Liyue 状态标签；眼部绘制增强：双层描边（黑色阴影4px+翠青2.5px）、白底圆点、明黄虚线、大圆环 EAR 点 |
+| FatigueState.java | 颜色更新：NORMAL #7BE0AD（翠青）、YELLOW #F5D742（明黄）、RED #FF6B35（焰红） |
+| App.java | 窗口尺寸 1000×650→1280×720；标题更新为含「璃月星夜」 |
+
+### 眼部关键点叠加层（P1→已完成）
+
+- Canvas 叠加在 ImageView 上方（StackPane 内），640×480 与视频区一致
+- `drawEyeContour()`：16 点闭合多边形，双层描边（黑色 4px 阴影 + 翠青 2.5px），70% 不透明度
+- `drawEARPoints()`：6 个 EAR 特征点，白底双层圆环（6px 外圈 + 4px 内圈），P2-P6/P3-P5 明黄虚线连接
+- 配色同步璃月主题：LIME→翠青(#7BE0AD)、CYAN→琉璃白(#F5E6C8)、YELLOW→明黄(#F5D742)
+
+### 关键修复
+
+- **Canvas 叠加层错位**：ImageView 和 Canvas 均设为 640×480（与摄像头原始 4:3 比例一致），`preserveRatio=true` 保持画面不拉伸，Canvas 坐标与视频画面精确对齐
+- **绘制效果不明显**：增加黑色阴影描边（4px, 40% 不透明度）、加大线宽至 2.5px、白底圆点、明黄虚线
+
+### 文档变更
+
+- 合并 `UI布局方案_疲劳监测系统.md` + `配色方案_疲劳监测系统.md` → `UI设计方案_疲劳监测系统.md`（单一设计文档）
+- 更新 README.md / PLAN.md / CHANGELOG.md / 用户手册 / 竞品参考 / 答辩PPT大纲 反映当前 UI 状态
+
+### 编译验证
+
+```
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，璃月星夜 UI 正常显示
+```
+
+---
+
 ## 2026-07-09 · 全链路功能完善与文档更新
 
 **参与人**：designer 樊、coder 李（QoderWork 辅助审查）
