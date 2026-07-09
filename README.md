@@ -126,9 +126,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 | 疲劳指数 | 状态 | 表现 |
 |----------|------|------|
-| 0 – 29 | 正常 | 翠青色，无操作 |
-| 30 – 59 | 轻度疲劳 | 明黄色，界面提示 |
-| ≥ 60 | 重度疲劳 | 焰红色闪烁 + 报警音 |
+| 0 – 29 | 正常 | 柔翡翠色，无操作 |
+| 30 – 59 | 轻度疲劳 | 金琥珀色，界面提示 |
+| ≥ 60 | 重度疲劳 | 珊瑚红色闪烁 + 报警音 |
 
 ## 迭代计划
 
@@ -159,7 +159,7 @@ opencv_project/
 │   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image
 │   │   └── resources/
 │   │       ├── fxml/main.fxml            # FXML 布局
-│   │       ├── css/style.css             # 璃月星夜主题样式
+│   │       ├── css/style.css             # 枫丹潮汐主题样式
 │   │       ├── images/icon.png           # 应用图标
 │   │       └── audio/                    # 报警音效（需自行添加 alarm.wav）
 │   └── test/java/com/fatigue/
@@ -249,7 +249,7 @@ face.lost.timeout=180
 
 ### P2 — 打磨与答辩准备
 
-- [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题已全面实现（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态、ProgressIndicator 环形仪表、底部状态栏）
+- [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，枫丹潮汐主题已全面实现（深海青渐变、柔金边框、柔翡翠/金琥珀/珊瑚红三态、ProgressIndicator 环形仪表、多人脸检测、水下波纹动画、眼部矩形框+EAR标签）
 - [x] **答辩 PPT 大纲**（ppter 沈）— 13 页结构 + 演讲话术 + Q&A 预案，见 `答辩PPT大纲_疲劳监测系统.md`
 - [x] **fat jar 打包验证**（designer 樊 + coder 李）— `mvn package` BUILD SUCCESS，shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动验证通过（~766 MB，含全平台原生库）
 - [ ] **离线演示模式**（designer 樊）— 准备预录视频文件，答辩时摄像头不可用作为备选

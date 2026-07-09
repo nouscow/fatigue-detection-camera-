@@ -5,6 +5,55 @@
 
 ---
 
+## 2026-07-09 · 眼部轮廓不可见 Bug 修复 + 多人脸检测 + 波纹动画
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 严重 Bug 修复：眼部轮廓始终不可见
+
+**根因**：`isValidEye()` 的阈值基于归一化坐标 (0-1) 设计（`spreadX < 0.005`、`p.x() > 1.1`），但 `drawEyeLandmarks()` 传入的是 `FaceLandmarks.getLeftEyeContourPoints()` 的**像素坐标**。
+
+**影响**：对于 640×480 的摄像头，眼睛像素坐标 spreadX ≈ 30px，远超阈值 1.1 → **所有眼睛被判定为不可见，一帧都不画**。
+
+**修复**：
+| 文件 | 变更 |
+|------|------|
+| MainController.java | 新增 `normalizePoints()` 辅助方法，将像素坐标除以 imageWidth/imageHeight 归一化到 0-1 后再传给 `isValidEye()`；复用已获取的 `leftContour`/`rightContour` 变量避免重复调用 |
+
+### preserveRatio 修复：Canvas 坐标与视频画面不对齐
+
+**根因**：FXML 中 ImageView 的 `preserveRatio="true"` 在摄像头宽高比非精确 4:3 时（如 16:9），图像会在 640×480 的 ImageView 内 letterbox，但 Canvas 始终以满幅 640×480 坐标绘制，导致轮廓线和实际眼睛位置错位。
+
+**修复**：
+| 文件 | 变更 |
+|------|------|
+| main.fxml | ImageView `preserveRatio="true"` → `preserveRatio="false"`，确保图像始终拉满 640×480 与 Canvas 坐标系一致 |
+
+### landmarkCanvas 层级加固
+
+**修复**：在 `initialize()` 中添加 `landmarkCanvas.toFront()`，显式确保 Canvas 在硬件加速渲染的 ImageView 之上。
+
+### .gitignore 更新
+
+添加 `!models/*.onnx` 和 `!models/*.xml` 反向规则，确保 face_mesh.onnx 和 haarcascade XML 不被意外忽略。
+
+### 多人脸检测（detectAll）— 前次会话实现
+
+**流程**：Haar cascade 检测人脸区域 → 按面积降序 → 逐脸裁剪 expand 30% → resize 256×256 → ONNX 推理 → 坐标映射回原图。主脸柔翡翠色 #68C3A0，其他脸海雾紫 #7B6E9E。
+
+### 水下波纹动画（initWaveAnimation）— 前次会话实现
+
+Canvas(640×480) + Timeline(50ms) 驱动 3 层正弦波光纹：柔金(0.5α)、柔翡翠(0.35α)、沧澜蓝(0.25α)，mouseTransparent + managed=false 插入 videoPane 最底层。
+
+### 编译验证
+
+```
+mvn compile        → 11 source files, 0 errors
+mvn javafx:run     → BUILD SUCCESS，眼部轮廓正常叠加在视频之上
+```
+
+---
+
 ## 2026-07-09 · 璃月星夜 → 枫丹潮汐 UI 主题迁移
 
 **参与人**：designer 樊（QoderWork 辅助实现）
