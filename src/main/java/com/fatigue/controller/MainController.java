@@ -224,24 +224,31 @@ public class MainController implements Initializable {
         // Step 2: 人脸检测（可能返回 null = 未检测到人脸）
         FaceLandmarks landmarks = faceDetector.detect(frame);
 
-        // Step 3: EAR 计算
+        // Step 3: EAR 计算（仅对有效的眼睛计算）
         double rawEar = 0.0;
         boolean faceDetected = (landmarks != null);
+        boolean eyesValidTmp = false;
         if (faceDetected) {
             rawEar = earCalculator.calculateAverageEar(landmarks);
+            if (rawEar >= 0) {
+                // 至少有一只眼睛有效
+                eyesValidTmp = true;
 
-            // 平滑滤波
-            earHistory.add(rawEar);
-            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
-                earHistory.poll();
+                // 平滑滤波
+                earHistory.add(rawEar);
+                while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                    earHistory.poll();
+                }
             }
+            // rawEar < 0 表示双眼都被遮挡或超出画面，不更新 EAR
         }
+        final boolean eyesValid = eyesValidTmp;
         double smoothedEar = earCalculator.smoothEar(
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 4: 疲劳判定
-        if (faceDetected) {
+        // Step 4: 疲劳判定（仅在有有效眼睛时更新，避免遮挡时误判）
+        if (eyesValid) {
             fatigueJudge.update(smoothedEar);
         }
         double fatigueIndex = fatigueJudge.getFatigueIndex();
@@ -277,8 +284,16 @@ public class MainController implements Initializable {
             // 更新疲劳指数环形指示器
             fatigueIndicator.setProgress(fatigueIndex / 100.0);
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
-            stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
-            stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
+            if (!detected) {
+                stateLabel.setText("未检测到人脸");
+                stateLabel.setStyle("-fx-text-fill: #908A70;");
+            } else if (!eyesValid) {
+                stateLabel.setText("眼部被遮挡");
+                stateLabel.setStyle("-fx-text-fill: #F5D742;");
+            } else {
+                stateLabel.setText(state.getLabel());
+                stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
+            }
             fatigueIndicator.setStyle("-fx-progress-color: " + state.getColor() + ";");
 
             // 更新帧率
@@ -341,13 +356,18 @@ public class MainController implements Initializable {
         // 翠青色（璃月主题）
         String contourColor = "#7BE0AD";
 
-        // 绘制左右眼轮廓（16 点多边形）
-        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
-        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
+        // 分别检查左右眼有效性（遮挡或超出画面时跳过绘制）
+        boolean leftValid = landmarks.isLeftEyeValid();
+        boolean rightValid = landmarks.isRightEyeValid();
 
-        // 绘制 EAR 特征点（6 点）
-        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
-        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+        if (leftValid) {
+            drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
+            drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+        }
+        if (rightValid) {
+            drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
+            drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+        }
     }
 
     /**

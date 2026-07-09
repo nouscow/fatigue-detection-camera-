@@ -64,18 +64,31 @@ public class EarCalculator {
     }
 
     /**
-     * 计算左右眼的平均 EAR 值。
+     * 计算左右眼的平均 EAR 值（仅计算有效的眼睛）。
      *
-     * <p>实际使用中取左右眼 EAR 的平均值更稳定，
-     * 可以避免侧脸时单眼 EAR 偏差过大。</p>
+     * <p>分别检查左右眼关键点是否有效（未被遮挡、在画面内），
+     * 只计算有效眼睛的 EAR 并取平均。双眼都无效时返回 -1。</p>
      *
      * @param landmarks 人脸关键点数据
-     * @return 左右眼平均 EAR 值
+     * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
-        double leftEar = calculateEar(landmarks.getLeftEyePoints());
-        double rightEar = calculateEar(landmarks.getRightEyePoints());
-        return (leftEar + rightEar) / 2.0;
+        boolean leftValid = landmarks.isLeftEyeValid();
+        boolean rightValid = landmarks.isRightEyeValid();
+
+        if (!leftValid && !rightValid) {
+            return -1; // 双眼都无效（遮挡或超出画面），无法计算 EAR
+        }
+
+        if (leftValid && rightValid) {
+            double leftEar = calculateEar(landmarks.getLeftEyePoints());
+            double rightEar = calculateEar(landmarks.getRightEyePoints());
+            return (leftEar + rightEar) / 2.0;
+        } else if (leftValid) {
+            return calculateEar(landmarks.getLeftEyePoints());
+        } else {
+            return calculateEar(landmarks.getRightEyePoints());
+        }
     }
 
     /**
