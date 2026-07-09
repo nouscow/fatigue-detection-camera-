@@ -274,8 +274,8 @@ public class MainController implements Initializable {
                 videoView.setImage(fxImage);
             }
 
-            // 绘制眼部关键点和轮廓叠加层
-            drawEyeLandmarks(landmarks);
+            // TODO【樊】绘制眼部关键点和轮廓叠加层（待实现）
+            // drawEyeLandmarks(landmarks);
 
             // 更新 EAR 显示
             earBar.setProgress(Math.max(0, Math.min(1, displayEar / 0.4))); // 归一化到 0–0.4 范围
@@ -286,7 +286,8 @@ public class MainController implements Initializable {
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
             stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
             stateLabel.setStyle("-fx-text-fill: " + state.getColor());
-            fatigueBar.setStyle("-fx-accent: " + state.getColor());
+            // TODO【樊】疲劳进度条颜色（待 FXML 添加 fatigueBar 后启用）
+            // fatigueBar.setStyle("-fx-accent: " + state.getColor());
 
             // 更新帧率
             if (displayFps > 0) {
