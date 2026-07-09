@@ -258,15 +258,15 @@ public class MainController implements Initializable {
             }
 
             // TODO【樊】预警效果：
-            // if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
-            //     // 触发红色闪烁动画（Timeline）
-            //     // 播放报警音
-            //     if (alarmClip != null) alarmClip.play();
-            // } else if (state == FatigueState.YELLOW) {
-            //     // 黄色提示
-            // } else {
-            //     // 停止闪烁和音效
-            // }
+             if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
+                 // 触发红色闪烁动画（Timeline）
+                 // 播放报警音
+                 if (alarmClip != null) alarmClip.play();
+             } else if (state == FatigueState.YELLOW) {
+                 // 黄色提示
+             } else {
+                 // 停止闪烁和音效
+             }
             lastAlertState = state;
         });
     }
