@@ -234,7 +234,7 @@ face.lost.timeout=180
 | ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：从 OpenCV DNN 迁移至 ONNX Runtime Java API，原生支持 NHWC 输入布局 |
 | ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：`INPUT_SIZE = 256` 与模型实际输入一致 |
 | 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
-| 打包后原生库加载失败 | javacv-platform 已包含 Windows native 库，fat jar 直接可用（待实际打包验证） |
+| ~~打包后原生库加载失败~~ | ✅ 已解决：shade plugin 排除签名文件 + ServicesResourceTransformer，fat jar 在 Windows 上启动成功，ONNX Runtime 模型加载正常 |
 
 ## 待办事项（TODO）
 
@@ -251,7 +251,7 @@ face.lost.timeout=180
 
 - [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，璃月星夜主题已全面实现（渊海蓝渐变、琥珀金边框、翠青/明黄/焰红三态、ProgressIndicator 环形仪表、底部状态栏）
 - [x] **答辩 PPT 大纲**（ppter 沈）— 13 页结构 + 演讲话术 + Q&A 预案，见 `答辩PPT大纲_疲劳监测系统.md`
-- [ ] **fat jar 打包验证**（designer 樊）— `mvn package shade:shade`，在不同机器测试原生库加载
+- [x] **fat jar 打包验证**（designer 樊 + coder 李）— `mvn package` BUILD SUCCESS，shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动验证通过（~766 MB，含全平台原生库）
 - [ ] **离线演示模式**（designer 樊）— 准备预录视频文件，答辩时摄像头不可用作为备选
 - [ ] **端到端测试**（全员）— 不同光照、不同人脸、不同角度下的稳定性测试
 
