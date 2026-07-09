@@ -1,174 +1,186 @@
 /*
- * 璃月星夜主题 — 人物疲劳监测摄像头
+ * 枫丹潮汐主题 — 人物疲劳监测摄像头
  *
- * 设计灵感：原神·璃月 — 星辉夜幕 · 金纹岩韵 · 元素回响
- * 色板：渊海蓝底色 + 琥珀金装饰 + 翠青/明黄/焰红三态
+ * 设计灵感：原神·枫丹 — 潮起潮落 · 水文流转 · 古国回音
+ * 色板：深海青底 + 柔金装饰 + 柔翡翠/金琥珀/珊瑚红三态
  */
 
-/* ===== 根容器 — 渊海蓝渐变夜空 ===== */
-.root-pane {
-    -fx-background-color: linear-gradient(to bottom, #0B1A2E, #0F1D36, #121E3D);
-    -fx-font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+/* ===== CSS 变量 ===== */
+.root {
+    -color-normal: #68C3A0;
+    -color-mild: #CEA85E;
+    -color-severe: #D5634A;
+    -color-gold: #C9B78A;
+    -color-gold-bright: #E8D9B4;
+    -color-bg-deep: #0C1828;
+    -color-bg-mid: #112236;
+    -color-bg-surface: #1A2D46;
+    -color-bg-hover: #243655;
+    -color-text-primary: #E4D7C3;
+    -color-text-secondary: #A09780;
 }
 
-/* ===== 顶部工具栏 — 岩纹渐变 ===== */
+/* ===== 根容器 — 深海青渐变海底 ===== */
+.root-pane {
+    -fx-background-color: linear-gradient(to bottom, #0C1828, #112236, #1A2D46);
+    -fx-font-family: "Noto Sans CJK SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+}
+
+/* ===== 顶部工具栏 — 海底渐变 + 金线 ===== */
 .tool-bar {
-    -fx-background-color: linear-gradient(to right, #0F1D36, #1A2A4A, #0F1D36);
-    -fx-border-color: #D4AF37 transparent #D4AF37 transparent;
-    -fx-border-width: 1 0 1 0;
-    -fx-padding: 8 16 8 16;
+    -fx-background-color: linear-gradient(to right, #0F1E32, #1C3255, #0F1E32);
+    -fx-border-color: #C9B78A transparent #C9B78A transparent;
+    -fx-border-width: 1 0 2 0;
+    -fx-padding: 6 12 6 12;
     -fx-spacing: 12;
 }
 
 .title-label {
-    -fx-text-fill: #D4AF37;
+    -fx-text-fill: #C9B78A;
     -fx-font-weight: bold;
     -fx-font-size: 18px;
 }
 
 .fps-label {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 12px;
 }
 
 .status-label {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 12px;
 }
 
 .status-indicator-label {
-    -fx-text-fill: #F5E6C8;
+    -fx-text-fill: #E4D7C3;
     -fx-font-size: 12px;
 }
 
-/* ===== 开始/停止按钮 — 金边璃月风 ===== */
+/* ===== 开始/停止按钮 — 柔金边框 ===== */
 .toggle-button {
-    -fx-background-color: transparent;
-    -fx-border-color: #D4AF37;
+    -fx-background-color: rgba(201, 183, 138, 0.08);
+    -fx-border-color: #C9B78A;
     -fx-border-width: 1;
-    -fx-border-radius: 4;
-    -fx-text-fill: #D4AF37;
+    -fx-border-radius: 6;
+    -fx-text-fill: #C9B78A;
     -fx-font-size: 14px;
     -fx-font-weight: bold;
-    -fx-padding: 6 24 6 24;
+    -fx-padding: 4 20 4 20;
     -fx-cursor: hand;
 }
 
 .toggle-button:hover {
-    -fx-background-color: rgba(212, 175, 55, 0.15);
-    -fx-border-color: #F5D742;
-    -fx-text-fill: #F5D742;
+    -fx-background-color: rgba(201, 183, 138, 0.2);
+    -fx-border-color: #E8D9B4;
+    -fx-text-fill: #E8D9B4;
 }
 
 .toggle-button:pressed {
-    -fx-background-color: rgba(212, 175, 55, 0.25);
+    -fx-background-color: rgba(201, 183, 138, 0.3);
 }
 
-/* ===== 视频区域 ===== */
+/* ===== 视频区域 — 浅海青底 + 柔金描边 ===== */
 .video-pane {
-    -fx-background-color: #0A1426;
-    -fx-border-color: #D4AF37;
+    -fx-background-color: #1A2D46;
+    -fx-border-color: #C9B78A;
     -fx-border-width: 1;
 }
 
-/* ===== 右侧仪表盘 — 云来蓝面板 + 金边 ===== */
+/* ===== 右侧仪表盘 — 海渊青面板 + 金边 ===== */
 .dashboard {
-    -fx-background-color: #0F1D36;
-    -fx-border-color: transparent #D4AF37 transparent transparent;
+    -fx-background-color: #112236;
+    -fx-border-color: transparent #C9B78A transparent transparent;
     -fx-border-width: 0 1 0 0;
     -fx-min-width: 280;
     -fx-max-width: 320;
 }
 
-/* 区块标题 — 琥珀金 + 底部金线 */
+/* 区块标题 — 柔金 + 底部金线 */
 .section-title {
-    -fx-text-fill: #D4AF37;
+    -fx-text-fill: #C9B78A;
     -fx-font-weight: bold;
     -fx-font-size: 13px;
     -fx-padding: 0 0 4 0;
-    -fx-border-color: transparent transparent rgba(212, 175, 55, 0.4) transparent;
+    -fx-border-color: transparent transparent rgba(201, 183, 138, 0.3) transparent;
     -fx-border-width: 0 0 1 0;
 }
 
-/* 区块内金色图标 ◆ */
+/* 区块编号 ① ② ③ */
 .icon-gold {
-    -fx-text-fill: #D4AF37;
-    -fx-font-size: 14px;
+    -fx-text-fill: #C9B78A;
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
 }
 
 .metric-label {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 12px;
 }
 
 .metric-value {
-    -fx-text-fill: #F5E6C8;
+    -fx-text-fill: #E4D7C3;
     -fx-font-size: 22px;
     -fx-font-weight: bold;
 }
 
-/* ===== EAR 进度条 — 翠青默认 ===== */
+/* ===== EAR 进度条 — 柔翡翠默认 ===== */
 .ear-bar .bar {
-    -fx-background-color: #7BE0AD;
-    -fx-background-radius: 6;
+    -fx-background-color: #68C3A0;
+    -fx-background-radius: 4;
 }
 
 .ear-bar .track {
-    -fx-background-color: #1E2D4A;
-    -fx-background-radius: 6;
+    -fx-background-color: rgba(255, 255, 255, 0.1);
+    -fx-background-radius: 4;
 }
 
-/* ===== 疲劳指数进度条 ===== */
-.fatigue-bar .track {
-    -fx-background-color: #1E2D4A;
-    -fx-background-radius: 6;
-}
-
-/* ===== 圆形疲劳指示器 ===== */
+/* ===== 圆形疲劳指示器 — 潮汐之眼 ===== */
 .fatigue-ring {
-    -fx-progress-color: #7BE0AD;
+    -fx-progress-color: #68C3A0;
 }
 
 .fatigue-ring .indicator {
-    -fx-border-color: transparent;
+    -fx-border-color: #68C3A0;
+    -fx-border-width: 2;
+    -fx-effect: dropshadow(gaussian, rgba(104, 195, 160, 0.3), 15, 0.5, 0, 0);
 }
 
 /* 环形指示器内的数值 */
 .fatigue-number {
-    -fx-text-fill: #F5E6C8;
+    -fx-text-fill: #E4D7C3;
     -fx-font-size: 36px;
     -fx-font-weight: bold;
 }
 
 .fatigue-status-text {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 14px;
 }
 
 /* ===== 状态文字 ===== */
 .state-label {
-    -fx-text-fill: #7BE0AD;
+    -fx-text-fill: #68C3A0;
     -fx-font-weight: bold;
     -fx-font-size: 22px;
 }
 
 /* ===== 运行时长 ===== */
 .time-label {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 12px;
 }
 
-/* ===== 底部状态栏 ===== */
+/* ===== 底部状态栏 — 深海青 + 上金线 ===== */
 .status-bar {
-    -fx-background-color: #0A1426;
-    -fx-border-color: #D4AF37 transparent transparent transparent;
+    -fx-background-color: rgba(12, 18, 28, 0.9);
+    -fx-border-color: #C9B78A transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
-    -fx-padding: 4 16 4 16;
+    -fx-padding: 2 12 2 12;
     -fx-spacing: 20;
 }
 
 .status-bar-label {
-    -fx-text-fill: #908A70;
+    -fx-text-fill: #A09780;
     -fx-font-size: 11px;
 }
 
@@ -178,14 +190,14 @@
 }
 
 .progress-bar > .bar {
-    -fx-background-radius: 6;
+    -fx-background-radius: 4;
 }
 
 .progress-bar > .track {
-    -fx-background-radius: 6;
+    -fx-background-radius: 4;
 }
 
 /* ===== 分隔符 ===== */
 .separator *.line {
-    -fx-border-color: rgba(212, 175, 55, 0.3);
+    -fx-border-color: rgba(201, 183, 138, 0.3);
 }

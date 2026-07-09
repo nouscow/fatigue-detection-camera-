@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-    璃月星夜主题 · 主界面 FXML 布局
+    枫丹潮汐主题 · 主界面 FXML 布局
 
     整体结构：BorderPane
     ├── Top:    ToolBar（标题 + 按钮 + 帧率 + 状态）
@@ -9,7 +9,7 @@
     ├── Right:  VBox（仪表盘：EAR / 疲劳指数环形 / 状态 / 时长）
     └── Bottom: HBox（底部状态栏）
 
-    设计灵感：原神·璃月 — 星辉夜幕 · 金纹岩韵
+    设计灵感：原神·枫丹 — 潮起潮落 · 水文流转 · 古国回音
 -->
 
 <?import javafx.geometry.Insets?>
@@ -24,12 +24,13 @@
             fx:controller="com.fatigue.controller.MainController"
             styleClass="root-pane">
 
-    <!-- ========== 顶部工具栏 — 岩纹渐变 + 金边 ========== -->
+    <!-- ========== 顶部工具栏 — 海底渐变 + 金线 ========== -->
     <top>
         <ToolBar styleClass="tool-bar">
             <Label text="人物疲劳监测系统" styleClass="title-label">
-                <font><Font size="18" name="Microsoft YaHei"/></font>
+                <font><Font size="18" name="Noto Sans CJK SC"/></font>
             </Label>
+            <Label text="枫丹·水仙庭 | 潮汐" styleClass="fps-label"/>
 
             <Pane HBox.hgrow="ALWAYS"/>
 
@@ -40,7 +41,7 @@
 
             <Label fx:id="fpsLabel" text="-- fps" styleClass="fps-label"/>
 
-            <Circle fx:id="statusIndicator" radius="5" fill="#908A70"/>
+            <Circle fx:id="statusIndicator" radius="5" fill="#A09780"/>
             <Label text="待机" styleClass="status-indicator-label"/>
         </ToolBar>
     </top>
@@ -55,15 +56,15 @@
         </StackPane>
     </center>
 
-    <!-- ========== 右侧仪表盘 — 璃月金纹面板 ========== -->
+    <!-- ========== 右侧仪表盘 — 枫丹金纹面板 ========== -->
     <right>
         <VBox spacing="16" styleClass="dashboard">
             <padding><Insets top="20" right="16" bottom="16" left="16"/></padding>
 
-            <!-- ===== 神之眼 · EAR ===== -->
+            <!-- ===== ① 水文 · EAR ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="◆" styleClass="icon-gold"/>
-                <Label text="神之眼 · 实时 EAR"/>
+                <Label text="①" styleClass="icon-gold"/>
+                <Label text="水文 · 实时 EAR"/>
             </HBox>
 
             <ProgressBar fx:id="earBar" progress="0" maxWidth="Infinity"
@@ -71,10 +72,10 @@
 
             <Label fx:id="earValueLabel" text="--" styleClass="metric-value"/>
 
-            <!-- ===== 洞悉 · 疲劳指数 ===== -->
+            <!-- ===== ② 潮汐 · 疲劳指数 ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="◆" styleClass="icon-gold"/>
-                <Label text="洞悉 · 疲劳指数"/>
+                <Label text="②" styleClass="icon-gold"/>
+                <Label text="潮汐 · 疲劳指数"/>
             </HBox>
 
             <StackPane styleClass="indicator-container">
@@ -87,10 +88,10 @@
                 </VBox>
             </StackPane>
 
-            <!-- ===== 状态 · 岩盾 ===== -->
+            <!-- ===== ③ 状态 · 枫钟 ===== -->
             <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="◆" styleClass="icon-gold"/>
-                <Label text="状态 · 「岩盾」"/>
+                <Label text="③" styleClass="icon-gold"/>
+                <Label text="状态 · 「枫钟」"/>
             </HBox>
 
             <Label fx:id="stateLabel" text="★ 待机" styleClass="state-label"/>
@@ -102,11 +103,11 @@
     <!-- ========== 底部状态栏 ========== -->
     <bottom>
         <HBox styleClass="status-bar" alignment="CENTER_LEFT">
-            <Label text="⚗ 神机已启" styleClass="status-bar-label"/>
+            <Label text="⚗ 观测已启" styleClass="status-bar-label"/>
             <Label fx:id="resolutionLabel" text="画境: --×--" styleClass="status-bar-label"/>
-            <Label fx:id="modelLabel" text="百闻牌在线" styleClass="status-bar-label"/>
+            <Label fx:id="modelLabel" text="模型在线" styleClass="status-bar-label"/>
             <Pane HBox.hgrow="ALWAYS"/>
-            <Label text="璃月港 · 玉衡阁" styleClass="status-bar-label"/>
+            <Label text="水仙十字结社 · 司巡察" styleClass="status-bar-label"/>
         </HBox>
     </bottom>
 

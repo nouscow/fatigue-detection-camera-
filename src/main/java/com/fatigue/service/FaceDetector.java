@@ -160,8 +160,6 @@ public class FaceDetector {
 
             // 验证关键点是否构成真实人脸（模型无人时也会输出 478 点，但会聚集）
             if (!hasFace(points)) {
-                inputTensor.close();
-                result.close();
                 return null;
             }
 

@@ -142,6 +142,9 @@ public class MainController implements Initializable {
     /** 监测开始时间（用于计算运行时长） */
     private long monitorStartTime = 0;
 
+    /** 连续无人脸帧计数器（用于 face.lost.timeout 超时重置） */
+    private int noFaceFrameCount = 0;
+
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
      */
@@ -170,7 +173,7 @@ public class MainController implements Initializable {
         fatigueLabel.setText("待机");
         stateLabel.setText("★ 待机");
         timeLabel.setText("⏳ 运行时长: 00:00");
-        statusIndicator.setFill(Color.web("#908A70"));
+        statusIndicator.setFill(Color.web("#A09780"));
 
         // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
         landmarkCanvas.setMouseTransparent(true);
@@ -191,16 +194,20 @@ public class MainController implements Initializable {
         if (cameraService.isRunning()) {
             cameraService.stop();
             toggleButton.setText("▶ 开始监测");
-            statusIndicator.setFill(Color.web("#908A70"));
+            statusIndicator.setFill(Color.web("#A09780"));
             stateLabel.setText("★ 待机");
             fatigueJudge.reset();
+            earHistory.clear();
+            noFaceFrameCount = 0;
+            frameCount = 0;
+            lastFpsTime = System.currentTimeMillis();
             monitorStartTime = 0;
             timeLabel.setText("⏳ 运行时长: 00:00");
         } else {
             try {
                 cameraService.start();
                 toggleButton.setText("■ 停止监测");
-                statusIndicator.setFill(Color.web("#7BE0AD"));
+                statusIndicator.setFill(Color.web("#68C3A0"));
                 monitorStartTime = System.currentTimeMillis();
             } catch (Exception e) {
                 new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
@@ -224,16 +231,29 @@ public class MainController implements Initializable {
         // Step 2: 人脸检测（可能返回 null = 未检测到人脸）
         FaceLandmarks landmarks = faceDetector.detect(frame);
 
+        // 释放克隆帧的原生内存（CameraService.clone() 分配的 buffer 必须手动释放）
+        frame.close();
+
         // Step 3: EAR 计算
         double rawEar = 0.0;
         boolean faceDetected = (landmarks != null);
         if (faceDetected) {
+            noFaceFrameCount = 0; // 有人脸时重置计数
             rawEar = earCalculator.calculateAverageEar(landmarks);
 
             // 平滑滤波
             earHistory.add(rawEar);
             while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                 earHistory.poll();
+            }
+        } else {
+            // 无人脸帧：注入"非闭眼"帧使疲劳指数自然衰减
+            fatigueJudge.onNoFaceDetected();
+            noFaceFrameCount++;
+            // 超时重置：连续 face.lost.timeout 帧无人脸则完全重置疲劳状态
+            if (noFaceFrameCount >= AppConfig.getInstance().getFaceLostTimeout()) {
+                fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
+                noFaceFrameCount = 0;
             }
         }
         double smoothedEar = earCalculator.smoothEar(
@@ -338,8 +358,8 @@ public class MainController implements Initializable {
         double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
         double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
 
-        // 翠青色（璃月主题）
-        String contourColor = "#7BE0AD";
+        // 柔翡翠色（枫丹主题）
+        String contourColor = "#68C3A0";
 
         // 绘制左右眼轮廓（16 点多边形）
         drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
@@ -353,7 +373,7 @@ public class MainController implements Initializable {
     /**
      * 绘制眼部轮廓（16 点闭合多边形）。
      *
-     * <p>双 pass 绘制：先画黑色阴影线（4px），再画翠青高亮线（2.5px），
+     * <p>双 pass 绘制：先画黑色阴影线（4px），再画柔翡翠高亮线（2.5px），
      * 最后在每个关键点位置画小圆点标记。</p>
      */
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
@@ -375,7 +395,7 @@ public class MainController implements Initializable {
         // 闭合多边形：从最后一点画回第一点
         gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
 
-        // Pass 2: 翠青高亮线
+        // Pass 2: 柔翡翠高亮线
         gc.setStroke(Color.web(color, 0.9));
         gc.setLineWidth(2.5);
         gc.strokePolyline(xPoints, yPoints, n);
@@ -394,7 +414,7 @@ public class MainController implements Initializable {
      * <p>绘制内容：
      * <ul>
      *   <li>上眼睑→下眼睑的黄色虚线（垂直距离辅助线）</li>
-     *   <li>白底双环圆点标记（外环白色、内环翠青）</li>
+     *   <li>白底双环圆点标记（外环白色、内环柔翡翠）</li>
      * </ul>
      * EAR 6 点顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
      */
@@ -404,8 +424,8 @@ public class MainController implements Initializable {
 
         double radius = 3.0;
 
-        // 黄色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
-        gc.setStroke(Color.web("#F5D742", 0.8));
+        // 金琥珀色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
+        gc.setStroke(Color.web("#CEA85E", 0.8));
         gc.setLineWidth(1.5);
         gc.setLineDashes(4, 4);
         // P2→P5

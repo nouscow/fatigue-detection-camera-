@@ -5,6 +5,30 @@
 
 ---
 
+## 2026-07-09 · 关键 Bug 修复（运行时稳定性）
+
+**参与人**：designer 樊（QoderWork 辅助审查）
+
+### 修复列表
+
+| # | 严重性 | 文件 | 问题 | 修复方案 |
+|---|--------|------|------|----------|
+| 1 | CRITICAL | FaceDetector.java | `OnnxTensor` 和 `OrtSession.Result` 在 `hasFace()` 分支中被二次 `close()`，导致原生内存崩溃 | 移除 `hasFace()` 检查内的重复 `close()` 调用（已在前面释放） |
+| 2 | CRITICAL | MainController.java | `CameraService.frame.clone()` 分配的 Frame 从未 `close()`，每帧泄漏 ~920KB 原生内存，数分钟内耗尽 RAM | 在 `processFrame()` 中 `convert()` + `detect()` 后立即调用 `frame.close()` |
+| 3 | CRITICAL | FrameConverter.java | 摄像头线程写 `WritableImage`、JavaFX 渲染线程读同一张图，产生画面撕裂 | 改为双缓冲（`buffers[0]` / `buffers[1]` 交替写入），写后缓冲区、读前缓冲区，互不干扰 |
+| 4 | CRITICAL | MainController.java | 无人脸时 `FatigueJudge.onNoFaceDetected()` 从未被调用，疲劳指数冻结在最后一次值不衰减 | 在 `!faceDetected` 分支中调用 `fatigueJudge.onNoFaceDetected()` 注入非闭眼帧 |
+| 5 | HIGH | MainController.java | `face.lost.timeout=180` 配置项已定义但从未使用，人脸丢失后疲劳状态永不重置 | 新增 `noFaceFrameCount` 计数器，连续超时后调用 `fatigueJudge.reset()` |
+| 6 | HIGH | MainController.java | 停止监测后 `earHistory`（5 帧平滑队列）、`frameCount`、`lastFpsTime` 未重置，重启后首几帧数据错误 | 在 `onToggleMonitor()` 停止分支中清空 `earHistory`、重置 `frameCount` / `lastFpsTime` / `noFaceFrameCount` |
+
+### 编译验证
+
+```
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，模型加载正常，应用正常启动
+```
+
+---
+
 ## 2026-07-09 · 璃月星夜 UI 全面重构 & 眼部关键点叠加层
 
 **参与人**：designer 樊（QoderWork 辅助实现）
