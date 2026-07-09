@@ -31,7 +31,7 @@ import java.util.Optional;
  * <p>【模型文件】
  * 需要手动下载 face_mesh.onnx 放入项目根目录的 models/ 文件夹。
  * 模型输入：NHWC [1, 256, 256, 3] RGB 图像，像素值 0–1。
- * 模型输出：468 个面部关键点的 (x, y, z) 坐标。
+ * 模型输出：478 个面部关键点的 (x, y, z) 坐标。
  * </p>
  *
  * <p>【李】这是整个项目最核心的模块。实现步骤：
@@ -293,8 +293,8 @@ public class FaceDetector {
      * 解析 ONNX Runtime 的输出，提取面部关键点。
      *
      * <p>MediaPipe Face Mesh 的输出格式：
-     * 主输出包含 468 个关键点的 (x, y, z) 坐标，
-     * 可能以 [1, 1, 1, 1404] 或 [1, 468, 3] 等形状返回。</p>
+     * 主输出包含 478 个关键点的 (x, y, z) 坐标，
+     * 可能以 [1, 1, 1, 1434] 或 [1, 478, 3] 等形状返回。</p>
      *
      * @param result ONNX Runtime 推理结果
      * @return 关键点列表，可能为空
@@ -321,8 +321,8 @@ public class FaceDetector {
                 }
 
                 // 面部关键点数据通常是最大的那个输出
-                // 1404 = 468 × 3，或 1434 = 478 × 3
-                if (totalElements >= 468 * 3) {
+                // 1434 = 478 × 3
+                if (totalElements >= 478 * 3) {
                     // getValue() 返回的 Java 类型取决于 tensor 维度：
                     //   4D [1,1,1,N] → float[][][][]
                     //   2D [1,N]     → float[][]

@@ -147,7 +147,7 @@ public class MainController implements Initializable {
      */
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        // TODO【樊】初始化要点：
+        // 初始化流程：
         // 1. 加载配置
         AppConfig.getInstance().load();
 
@@ -213,14 +213,7 @@ public class MainController implements Initializable {
      *
      * <p>⚠️ 此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。</p>
      *
-     * <p>TODO【樊 + 李】协作实现：
-     * <ol>
-     *   <li>FrameConverter 转换帧为 JavaFX Image</li>
-     *   <li>FaceDetector 检测人脸关键点</li>
-     *   <li>EarCalculator 计算 EAR</li>
-     *   <li>FatigueJudge 更新疲劳指数</li>
-     *   <li>Platform.runLater 更新所有 UI 组件</li>
-     * </ol>
+     * <p>帧处理流程：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → Platform.runLater UI 更新</p>
      *
      * @param frame 摄像头原始帧
      */
@@ -285,8 +278,8 @@ public class MainController implements Initializable {
             fatigueIndicator.setProgress(fatigueIndex / 100.0);
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
             stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
-            stateLabel.setStyle("-fx-text-fill: " + state.getColor());
-            fatigueBar.setStyle("-fx-accent: " + state.getColor());
+            stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
+            fatigueIndicator.setStyle("-fx-progress-color: " + state.getColor() + ";");
 
             // 更新帧率
             if (displayFps > 0) {
@@ -299,7 +292,7 @@ public class MainController implements Initializable {
                         landmarks.getImageWidth(), landmarks.getImageHeight()));
             }
 
-            // TODO【樊】预警效果：
+            // TODO【樊】添加红色闪烁动画（Timeline），报警音骨架已就位
              if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
                  // 触发红色闪烁动画（Timeline）
                  // 播放报警音
@@ -323,5 +316,116 @@ public class MainController implements Initializable {
         faceDetector.release();
         frameConverter.release();
         System.out.println("[MainController] 已关闭");
+    }
+
+    // ========== 眼部关键点绘制 ==========
+
+    /**
+     * 在 Canvas 上绘制眼部关键点和轮廓叠加层。
+     *
+     * <p>每帧调用一次，先清空画布再绘制。
+     * 坐标映射：关键点像素坐标 → Canvas 坐标（考虑缩放比例）。</p>
+     *
+     * @param landmarks 人脸关键点数据，null 时仅清空画布
+     */
+    private void drawEyeLandmarks(FaceLandmarks landmarks) {
+        GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
+
+        if (landmarks == null) return;
+
+        // 计算图像坐标到 Canvas 坐标的缩放比
+        double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
+        double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
+
+        // 翠青色（璃月主题）
+        String contourColor = "#7BE0AD";
+
+        // 绘制左右眼轮廓（16 点多边形）
+        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
+        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
+
+        // 绘制 EAR 特征点（6 点）
+        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+    }
+
+    /**
+     * 绘制眼部轮廓（16 点闭合多边形）。
+     *
+     * <p>双 pass 绘制：先画黑色阴影线（4px），再画翠青高亮线（2.5px），
+     * 最后在每个关键点位置画小圆点标记。</p>
+     */
+    private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
+                                 double scaleX, double scaleY, String color) {
+        int n = points.length;
+        if (n < 2) return;
+
+        double[] xPoints = new double[n];
+        double[] yPoints = new double[n];
+        for (int i = 0; i < n; i++) {
+            xPoints[i] = points[i].x() * scaleX;
+            yPoints[i] = points[i].y() * scaleY;
+        }
+
+        // Pass 1: 黑色阴影（提升可读性）
+        gc.setStroke(Color.rgb(0, 0, 0, 0.7));
+        gc.setLineWidth(4.0);
+        gc.strokePolyline(xPoints, yPoints, n);
+        // 闭合多边形：从最后一点画回第一点
+        gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
+
+        // Pass 2: 翠青高亮线
+        gc.setStroke(Color.web(color, 0.9));
+        gc.setLineWidth(2.5);
+        gc.strokePolyline(xPoints, yPoints, n);
+        gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
+
+        // 关键点圆点标记
+        gc.setFill(Color.web(color, 0.8));
+        for (int i = 0; i < n; i++) {
+            gc.fillOval(xPoints[i] - 2, yPoints[i] - 2, 4, 4);
+        }
+    }
+
+    /**
+     * 绘制 EAR 6 个特征点及辅助线。
+     *
+     * <p>绘制内容：
+     * <ul>
+     *   <li>上眼睑→下眼睑的黄色虚线（垂直距离辅助线）</li>
+     *   <li>白底双环圆点标记（外环白色、内环翠青）</li>
+     * </ul>
+     * EAR 6 点顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
+     */
+    private void drawEARPoints(GraphicsContext gc, FaceLandmarks.Point[] points,
+                                double scaleX, double scaleY, String color) {
+        if (points.length < 6) return;
+
+        double radius = 3.0;
+
+        // 黄色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
+        gc.setStroke(Color.web("#F5D742", 0.8));
+        gc.setLineWidth(1.5);
+        gc.setLineDashes(4, 4);
+        // P2→P5
+        gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
+                       points[4].x() * scaleX, points[4].y() * scaleY);
+        // P3→P6
+        gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
+                       points[5].x() * scaleX, points[5].y() * scaleY);
+        gc.setLineDashes(null); // 恢复实线
+
+        // 双环圆点标记
+        for (FaceLandmarks.Point p : points) {
+            double px = p.x() * scaleX;
+            double py = p.y() * scaleY;
+            // 外环：白色底
+            gc.setFill(Color.rgb(255, 255, 255, 0.9));
+            gc.fillOval(px - radius - 1, py - radius - 1, (radius + 1) * 2, (radius + 1) * 2);
+            // 内环：翠青色
+            gc.setFill(Color.web(color));
+            gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
+        }
     }
 }
