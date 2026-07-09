@@ -39,7 +39,7 @@ public class App extends Application {
         scene.getStylesheets().add(getClass().getResource("/css/style.css").toExternalForm());
 
         // 配置窗口
-        primaryStage.setTitle("人物疲劳监测摄像头 · 枫丹潮汐");
+        primaryStage.setTitle("人物疲劳监测系统");
         primaryStage.setScene(scene);
         primaryStage.setMinWidth(1000);
         primaryStage.setMinHeight(600);
