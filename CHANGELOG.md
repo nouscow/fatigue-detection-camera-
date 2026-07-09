@@ -5,6 +5,78 @@
 
 ---
 
+## 2026-07-09 · 任务分配：齿轮设置面板 + 后台运行 → coder 李
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 1. 齿轮设置面板（P1）
+
+- 工具栏添加齿轮图标按钮，点击弹出设置面板
+- 设置面板支持运行时修改参数：EAR 阈值、滑窗大小、疲劳黄色/红色阈值、人脸丢失超时等
+- 修改后实时写入 config.properties，AppConfig 热加载生效
+- 负责人：coder 李
+
+### 2. 后台运行（P2）
+
+- 窗口最小化时缩至系统托盘（SystemTray），摄像头继续采集
+- 托盘右键菜单：恢复窗口 / 暂停监测 / 退出
+- JavaFX Stage 配合 AWT SystemTray 实现（JavaFX 原生不支持托盘）
+- 负责人：coder 李
+
+### 3. 文档同步更新
+
+- `PLAN.md`：当前阻塞项新增两条任务行；D9 行 coder 李列添加齿轮设置和后台运行标记
+- `README.md`：TODO P2 列表新增两条待办
+
+---
+
+## 2026-07-09 · UI 改版：浅色/靛蓝主题 + 卡片式多脸监测
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 1. UI 改版：运行时长移至底部状态栏
+
+- timeLabel 从右侧仪表盘 "③ 状态·枫钟" 区域移至底部状态栏右侧
+- 底部状态栏布局：`[⚗ 观测已启] [画境] [模型在线] [--- 弹性间距 ---] [⏳ 运行时长: mm:ss] [|] [水仙十字结社·司巡察]`
+
+### 2. 多人脸编号标注
+
+- drawEyeContour() 新增 faceNumber 参数，标签格式从 "EAR: x.xxx" 改为 "#N EAR: x.xxx"
+- N 为人脸编号（按面积降序，#1 = 最大脸/主脸）
+- 矩形框左上角标签背景宽度从 70px 增加到 95px 以容纳编号
+
+### 3. 多脸监测列表（④ 区域）
+
+- 右侧仪表盘新增 "④ 多脸监测" 区块，含 ScrollPane + VBox(faceListPane)
+- updateFaceList() 方法：每帧动态构建人脸行，每行显示编号(#N)、EAR 值、疲劳状态
+- 疲劳状态颜色跟随三态：柔翡翠(≥0.25)/金琥珀(0.2-0.25)/珊瑚红(<0.2)
+- 无人脸时显示 "未检测到人脸" 提示
+
+### 4. style.css 新增多脸列表样式
+
+- `.face-list-scroll`: 透明背景 + 隐藏滚动条
+- `.face-list-pane`: 透明容器
+- `.face-item`: 浅海青底卡片 + 柔金边框 + hover 波光蓝高亮
+- `.face-id`: 柔金色编号
+- `.face-ear`: 米白暖光 EAR 值
+- `.face-state`: 三态色状态文字
+
+### 5. FaceDetector 原生内存修复
+
+| 严重性 | 问题 | 修复 |
+|--------|------|------|
+| CRITICAL | detectAll() 中 RectVector.get() 返回内部数组指针，RectVector 被 GC 后指针悬挂导致 JVM EXCEPTION_ACCESS_VIOLATION 崩溃 | 改用 `List<int[]>` 立即提取 Rect 原始值(x,y,w,h)，随后 faces.close() |
+| HIGH | RectVector 和 Size 对象从未释放（原生内存泄漏） | 添加 finally 块，所有 native 对象(gray/faces/minSize/maxSize/resized/inputSize)统一 close()/release() |
+
+### 6. 编译验证
+
+```
+mvn compile → 11 source files, 0 errors
+mvn javafx:run → BUILD SUCCESS，多人脸编号正常显示，列表实时更新
+```
+
+---
+
 ## 2026-07-09 · 眼部轮廓不可见 Bug 修复 + 多人脸检测 + 波纹动画
 
 **参与人**：designer 樊（QoderWork 辅助）

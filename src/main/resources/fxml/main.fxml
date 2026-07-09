@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-    枫丹潮汐主题 · 主界面 FXML 布局
+    浅色/靛蓝主题 · 主界面 FXML 布局
 
     整体结构：BorderPane
-    ├── Top:    ToolBar（标题 + 按钮 + 帧率 + 状态）
-    ├── Center: StackPane（摄像头画面 4:3 + 关键点叠加层）
-    ├── Right:  VBox（仪表盘：EAR / 疲劳指数环形 / 状态 / 时长）
+    ├── Top:    ToolBar（标题 + 副标题 + 按钮 + 帧率 + 状态）
+    ├── Center: StackPane（摄像头画面 + 关键点叠加层）
+    ├── Right:  VBox（人脸卡片列表）
     └── Bottom: HBox（底部状态栏）
 
-    设计灵感：原神·枫丹 — 潮起潮落 · 水文流转 · 古国回音
+    设计语言：简洁现代 — 浅色背景 + 靛蓝强调 + 卡片式多人脸监测
 -->
 
 <?import javafx.geometry.Insets?>
@@ -18,35 +18,39 @@
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.*?>
 <?import javafx.scene.shape.Circle?>
-<?import javafx.scene.text.Font?>
 
 <BorderPane xmlns:fx="http://javafx.com/fxml"
             fx:controller="com.fatigue.controller.MainController"
             styleClass="root-pane">
 
-    <!-- ========== 顶部工具栏 — 海底渐变 + 金线 ========== -->
+    <!-- ========== 顶部工具栏 ========== -->
     <top>
-        <ToolBar styleClass="tool-bar, fontaine-toolbar">
-            <Label text="人物疲劳监测系统" styleClass="title-label">
-                <font><Font size="18" name="Noto Sans CJK SC"/></font>
-            </Label>
-            <Label text="枫丹·水仙庭 | 潮汐" styleClass="fps-label"/>
+        <HBox styleClass="toolbar" alignment="CENTER_LEFT" spacing="12">
+            <padding><Insets top="0" right="16" bottom="0" left="16"/></padding>
+
+            <Label text="人物疲劳监测系统" styleClass="toolbar-title"/>
+            <Label text="实时视觉分析" styleClass="toolbar-subtitle"/>
 
             <Pane HBox.hgrow="ALWAYS"/>
 
-            <Button fx:id="toggleButton" text="▶ 开始监测" onAction="#onToggleMonitor"
-                    styleClass="toggle-button, btn-monitor"/>
+            <Button fx:id="settingsButton" text="⚙" onAction="#onOpenSettings"
+                    styleClass="btn-settings" prefWidth="36" prefHeight="36"/>
 
-            <Separator orientation="VERTICAL"/>
+            <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
+                    styleClass="btn-monitor"/>
 
-            <Label fx:id="fpsLabel" text="-- fps" styleClass="fps-label"/>
+            <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
 
-            <Circle fx:id="statusIndicator" radius="5" fill="#A09780"/>
-            <Label text="待机" styleClass="status-indicator-label"/>
-        </ToolBar>
+            <Label fx:id="fpsLabel" text="-- fps" styleClass="toolbar-fps"/>
+
+            <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
+
+            <Circle fx:id="statusIndicator" radius="4" styleClass="toolbar-status-dot"/>
+            <Label text="待机" styleClass="toolbar-status-text"/>
+        </HBox>
     </top>
 
-    <!-- ========== 中央视频区域 — 4:3 摄像头原始比例 ========== -->
+    <!-- ========== 中央视频区域 ========== -->
     <center>
         <StackPane fx:id="videoPane" styleClass="video-pane"
                    prefWidth="640" prefHeight="480"
@@ -54,63 +58,48 @@
                    maxWidth="640" maxHeight="480">
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
                        preserveRatio="false" smooth="true"/>
-
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
         </StackPane>
     </center>
 
-    <!-- ========== 右侧仪表盘 — 枫丹金纹面板 ========== -->
+    <!-- ========== 右侧人脸卡片列表 ========== -->
     <right>
-        <VBox spacing="16" styleClass="dashboard, dashboard-panel">
-            <padding><Insets top="20" right="16" bottom="16" left="16"/></padding>
-
-            <!-- ===== ① 水文 · EAR ===== -->
-            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="①" styleClass="icon-gold, section-number"/>
-                <Label text="水文 · 实时 EAR"/>
+        <VBox styleClass="face-list-panel" spacing="0">
+            <!-- 头部标题 -->
+            <HBox styleClass="face-list-header" alignment="CENTER_LEFT" spacing="8">
+                <padding><Insets top="12" right="16" bottom="12" left="16"/></padding>
+                <Label fx:id="faceCountBadge" text="0" styleClass="face-list-num"/>
+                <Label text="多脸监测" styleClass="face-list-title"/>
+                <Pane HBox.hgrow="ALWAYS"/>
+                <Label text="实时追踪" styleClass="face-list-sub"/>
             </HBox>
 
-            <ProgressBar fx:id="earBar" progress="0" maxWidth="Infinity"
-                         styleClass="ear-bar"/>
-
-            <Label fx:id="earValueLabel" text="--" styleClass="metric-value"/>
-
-            <!-- ===== ② 潮汐 · 疲劳指数 ===== -->
-            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="②" styleClass="icon-gold, section-number"/>
-                <Label text="潮汐 · 疲劳指数"/>
-            </HBox>
-
-            <StackPane styleClass="indicator-container">
-                <ProgressIndicator fx:id="fatigueIndicator" progress="0"
-                                   styleClass="fatigue-ring"
-                                   prefWidth="160" prefHeight="160"/>
-                <VBox alignment="CENTER" spacing="2" styleClass="indicator-overlay">
-                    <Label fx:id="fatigueValueLabel" text="--" styleClass="fatigue-number"/>
-                    <Label fx:id="fatigueLabel" text="待机" styleClass="fatigue-status-text"/>
+            <!-- 卡片滚动区域 -->
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                        styleClass="face-list-scroll" VBox.vgrow="ALWAYS">
+                <VBox fx:id="faceListPane" spacing="8" styleClass="face-list-cards">
+                    <padding><Insets top="8" right="8" bottom="8" left="8"/></padding>
                 </VBox>
-            </StackPane>
-
-            <!-- ===== ③ 状态 · 枫钟 ===== -->
-            <HBox spacing="6" alignment="CENTER_LEFT" styleClass="section-title">
-                <Label text="③" styleClass="icon-gold, section-number"/>
-                <Label text="状态 · 「枫钟」"/>
-            </HBox>
-
-            <Label fx:id="stateLabel" text="★ 待机" styleClass="state-label, status-text"/>
-
-            <Label fx:id="timeLabel" text="⏳ 运行时长: 00:00" styleClass="time-label, time-text"/>
+            </ScrollPane>
         </VBox>
     </right>
 
     <!-- ========== 底部状态栏 ========== -->
     <bottom>
-        <HBox styleClass="status-bar" alignment="CENTER_LEFT">
-            <Label text="⚗ 观测已启" styleClass="status-bar-label"/>
-            <Label fx:id="resolutionLabel" text="画境: --×--" styleClass="status-bar-label"/>
-            <Label fx:id="modelLabel" text="模型在线" styleClass="status-bar-label"/>
+        <HBox styleClass="status-bar" alignment="CENTER_LEFT" spacing="12">
+            <padding><Insets top="0" right="12" bottom="0" left="12"/></padding>
+
+            <Label text="观测已启" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label fx:id="resolutionLabel" text="画境: --x--" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label fx:id="modelLabel" text="模型在线" styleClass="status-item"/>
+
             <Pane HBox.hgrow="ALWAYS"/>
-            <Label text="水仙十字结社 · 司巡察" styleClass="status-bar-label"/>
+
+            <Label fx:id="timeLabel" text="运行时长: 00:00" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label text="视觉智能实验室" styleClass="status-brand"/>
         </HBox>
     </bottom>
 
