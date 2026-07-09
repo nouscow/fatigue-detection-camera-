@@ -38,8 +38,11 @@ public class FrameConverter {
     /** 复用：BGR → RGB 转换后的 Mat，避免每帧分配 */
     private Mat rgbMat;
 
-    /** 复用：JavaFX 可写图像，避免每帧分配 */
-    private WritableImage writableImage;
+    /** 双缓冲：两张 WritableImage 交替使用，避免摄像头线程写、JavaFX 线程读同一张图 */
+    private WritableImage[] buffers = new WritableImage[2];
+
+    /** 当前写入缓冲区索引（0 或 1） */
+    private int writeIndex = 0;
 
     /** 复用的像素字节缓冲区 */
     private byte[] pixelBuffer;
@@ -81,19 +84,23 @@ public class FrameConverter {
         }
         rgbMat.data().get(pixelBuffer);
 
-        if (writableImage == null || (int) writableImage.getWidth() != width || (int) writableImage.getHeight() != height) {
-            writableImage = new WritableImage(width, height);
+        if (buffers[0] == null || (int) buffers[0].getWidth() != width || (int) buffers[0].getHeight() != height) {
+            buffers[0] = new WritableImage(width, height);
+            buffers[1] = new WritableImage(width, height);
         }
 
-        // 使用 PixelWriter 直接写入，避免中间对象
-        writableImage.getPixelWriter().setPixels(
+        // 写入后缓冲区（JavaFX 渲染线程正在读前缓冲区，互不干扰）
+        WritableImage backBuffer = buffers[writeIndex];
+        backBuffer.getPixelWriter().setPixels(
                 0, 0, width, height,
                 PixelFormat.getByteRgbInstance(),
                 ByteBuffer.wrap(pixelBuffer),
                 width * 3 // scanline stride
         );
 
-        return writableImage;
+        // 交换缓冲区
+        writeIndex = 1 - writeIndex;
+        return backBuffer;
     }
 
     /**
@@ -105,6 +112,8 @@ public class FrameConverter {
             rgbMat = null;
         }
         // WritableImage 是 Java 对象，由 GC 回收
+        buffers[0] = null;
+        buffers[1] = null;
         pixelBuffer = null;
     }
 }

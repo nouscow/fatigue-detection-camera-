@@ -142,6 +142,12 @@ public class MainController implements Initializable {
     /** 监测开始时间（用于计算运行时长） */
     private long monitorStartTime = 0;
 
+    /** 连续无人脸帧计数器（用于 face.lost.timeout 超时重置） */
+    private int noFaceFrameCount = 0;
+
+    /** 运行时长定时器（每秒更新 timeLabel） */
+    private Timeline timerTimeline;
+
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
      */
@@ -170,13 +176,24 @@ public class MainController implements Initializable {
         fatigueLabel.setText("待机");
         stateLabel.setText("★ 待机");
         timeLabel.setText("⏳ 运行时长: 00:00");
-        statusIndicator.setFill(Color.web("#908A70"));
+        statusIndicator.setFill(Color.web("#A09780"));
 
         // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
         landmarkCanvas.setMouseTransparent(true);
 
         // 6. 注册摄像头帧回调 — 这是整个数据流的入口
         cameraService.setFrameCallback(this::processFrame);
+
+        // 7. 运行时长定时器 — 每秒更新 timeLabel
+        timerTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
+            if (monitorStartTime > 0) {
+                long elapsed = (System.currentTimeMillis() - monitorStartTime) / 1000;
+                long minutes = elapsed / 60;
+                long seconds = elapsed % 60;
+                timeLabel.setText(String.format("⏳ 运行时长: %02d:%02d", minutes, seconds));
+            }
+        }));
+        timerTimeline.setCycleCount(Animation.INDEFINITE);
 
         System.out.println("[MainController] 初始化完成");
     }
@@ -190,18 +207,24 @@ public class MainController implements Initializable {
     private void onToggleMonitor() {
         if (cameraService.isRunning()) {
             cameraService.stop();
+            timerTimeline.stop();
             toggleButton.setText("▶ 开始监测");
-            statusIndicator.setFill(Color.web("#908A70"));
+            statusIndicator.setFill(Color.web("#A09780"));
             stateLabel.setText("★ 待机");
             fatigueJudge.reset();
+            earHistory.clear();
+            noFaceFrameCount = 0;
+            frameCount = 0;
+            lastFpsTime = System.currentTimeMillis();
             monitorStartTime = 0;
             timeLabel.setText("⏳ 运行时长: 00:00");
         } else {
             try {
                 cameraService.start();
-                toggleButton.setText("■ 停止监测");
-                statusIndicator.setFill(Color.web("#7BE0AD"));
                 monitorStartTime = System.currentTimeMillis();
+                timerTimeline.play();
+                toggleButton.setText("■ 停止监测");
+                statusIndicator.setFill(Color.web("#68C3A0"));
             } catch (Exception e) {
                 new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
             }
@@ -224,31 +247,25 @@ public class MainController implements Initializable {
         // Step 2: 人脸检测（可能返回 null = 未检测到人脸）
         FaceLandmarks landmarks = faceDetector.detect(frame);
 
-        // Step 3: EAR 计算（仅对有效的眼睛计算）
+        // Step 3: EAR 计算
         double rawEar = 0.0;
         boolean faceDetected = (landmarks != null);
-        boolean eyesValidTmp = false;
         if (faceDetected) {
+            noFaceFrameCount = 0; // 有人脸时重置计数
             rawEar = earCalculator.calculateAverageEar(landmarks);
-            if (rawEar >= 0) {
-                // 至少有一只眼睛有效
-                eyesValidTmp = true;
 
-                // 平滑滤波
-                earHistory.add(rawEar);
-                while (earHistory.size() > EAR_SMOOTH_WINDOW) {
-                    earHistory.poll();
-                }
+            // 平滑滤波
+            earHistory.add(rawEar);
+            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                earHistory.poll();
             }
-            // rawEar < 0 表示双眼都被遮挡或超出画面，不更新 EAR
         }
-        final boolean eyesValid = eyesValidTmp;
         double smoothedEar = earCalculator.smoothEar(
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 4: 疲劳判定（仅在有有效眼睛时更新，避免遮挡时误判）
-        if (eyesValid) {
+        // Step 4: 疲劳判定
+        if (faceDetected) {
             fatigueJudge.update(smoothedEar);
         }
         double fatigueIndex = fatigueJudge.getFatigueIndex();
@@ -284,16 +301,8 @@ public class MainController implements Initializable {
             // 更新疲劳指数环形指示器
             fatigueIndicator.setProgress(fatigueIndex / 100.0);
             fatigueValueLabel.setText(String.format("%.0f", fatigueIndex));
-            if (!detected) {
-                stateLabel.setText("未检测到人脸");
-                stateLabel.setStyle("-fx-text-fill: #908A70;");
-            } else if (!eyesValid) {
-                stateLabel.setText("眼部被遮挡");
-                stateLabel.setStyle("-fx-text-fill: #F5D742;");
-            } else {
-                stateLabel.setText(state.getLabel());
-                stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
-            }
+            stateLabel.setText(detected ? state.getLabel() : "未检测到人脸");
+            stateLabel.setStyle("-fx-text-fill: " + state.getColor() + ";");
             fatigueIndicator.setStyle("-fx-progress-color: " + state.getColor() + ";");
 
             // 更新帧率
@@ -327,6 +336,9 @@ public class MainController implements Initializable {
      * <p>在 App.java 的 stop() 方法中调用。</p>
      */
     public void shutdown() {
+        if (timerTimeline != null) {
+            timerTimeline.stop();
+        }
         cameraService.stop();
         faceDetector.release();
         frameConverter.release();
@@ -336,7 +348,7 @@ public class MainController implements Initializable {
     // ========== 眼部关键点绘制 ==========
 
     /**
-     * 在 Canvas 上绘制眼部关键点和轮廓叠加层。
+     * 在 Canvas 上绘制眼部关键点、矩形框和 EAR 标签。
      *
      * <p>每帧调用一次，先清空画布再绘制。
      * 坐标映射：关键点像素坐标 → Canvas 坐标（考虑缩放比例）。</p>
@@ -353,31 +365,32 @@ public class MainController implements Initializable {
         double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
         double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
 
-        // 翠青色（璃月主题）
-        String contourColor = "#7BE0AD";
+        // 柔翡翠色（枫丹主题）
+        String contourColor = "#68C3A0";
 
-        // 分别检查左右眼有效性（遮挡或超出画面时跳过绘制）
-        boolean leftValid = landmarks.isLeftEyeValid();
-        boolean rightValid = landmarks.isRightEyeValid();
+        // 绘制左右眼轮廓（16 点多边形）
+        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
+        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
 
-        if (leftValid) {
-            drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor);
-            drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
-        }
-        if (rightValid) {
-            drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor);
-            drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
-        }
+        // 绘制 EAR 特征点（6 点）
+        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
     }
 
     /**
-     * 绘制眼部轮廓（16 点闭合多边形）。
+     * 绘制眼部轮廓（16 点闭合多边形）+ 绿色矩形框 + EAR 标签。
      *
-     * <p>双 pass 绘制：先画黑色阴影线（4px），再画翠青高亮线（2.5px），
-     * 最后在每个关键点位置画小圆点标记。</p>
+     * <p>绘制内容：
+     * <ul>
+     *   <li>双层描边多边形（黑色阴影 4px + 柔翡翠 2.5px）</li>
+     *   <li>绿色矩形包围框（基于轮廓点包围盒 + 5px 内边距）</li>
+     *   <li>矩形框左上角显示 EAR 值（白底黑字，提升可读性）</li>
+     * </ul>
+     *
+     * @param earValue 该眼的 EAR 值，显示在矩形框左上角
      */
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
-                                 double scaleX, double scaleY, String color) {
+                                 double scaleX, double scaleY, String color, double earValue) {
         int n = points.length;
         if (n < 2) return;
 
@@ -392,10 +405,9 @@ public class MainController implements Initializable {
         gc.setStroke(Color.rgb(0, 0, 0, 0.7));
         gc.setLineWidth(4.0);
         gc.strokePolyline(xPoints, yPoints, n);
-        // 闭合多边形：从最后一点画回第一点
         gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
 
-        // Pass 2: 翠青高亮线
+        // Pass 2: 柔翡翠高亮线
         gc.setStroke(Color.web(color, 0.9));
         gc.setLineWidth(2.5);
         gc.strokePolyline(xPoints, yPoints, n);
@@ -406,6 +418,42 @@ public class MainController implements Initializable {
         for (int i = 0; i < n; i++) {
             gc.fillOval(xPoints[i] - 2, yPoints[i] - 2, 4, 4);
         }
+
+        // ===== 绿色矩形框 =====
+        double minX = xPoints[0], maxX = xPoints[0];
+        double minY = yPoints[0], maxY = yPoints[0];
+        for (int i = 1; i < n; i++) {
+            if (xPoints[i] < minX) minX = xPoints[i];
+            if (xPoints[i] > maxX) maxX = xPoints[i];
+            if (yPoints[i] < minY) minY = yPoints[i];
+            if (yPoints[i] > maxY) maxY = yPoints[i];
+        }
+
+        double padding = 5.0;
+        double rectX = minX - padding;
+        double rectY = minY - padding;
+        double rectW = (maxX - minX) + padding * 2;
+        double rectH = (maxY - minY) + padding * 2;
+
+        // 矩形框：柔翡翠色描边
+        gc.setStroke(Color.web("#68C3A0", 0.85));
+        gc.setLineWidth(1.5);
+        gc.setLineDashes(null);
+        gc.strokeRect(rectX, rectY, rectW, rectH);
+
+        // ===== EAR 标签（矩形框左上角） =====
+        String earText = String.format("EAR: %.3f", earValue);
+
+        // 先画半透明黑底（提升文字可读性）
+        double textX = rectX;
+        double textY = rectY - 2;
+        gc.setFill(Color.rgb(0, 0, 0, 0.6));
+        gc.fillRoundRect(textX, textY - 13, 70, 15, 4, 4);
+
+        // 白色文字
+        gc.setFill(Color.web("#E4D7C3"));
+        gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
+        gc.fillText(earText, textX + 3, textY - 2);
     }
 
     /**
@@ -413,8 +461,8 @@ public class MainController implements Initializable {
      *
      * <p>绘制内容：
      * <ul>
-     *   <li>上眼睑→下眼睑的黄色虚线（垂直距离辅助线）</li>
-     *   <li>白底双环圆点标记（外环白色、内环翠青）</li>
+     *   <li>上眼睑→下眼睑的金琥珀色虚线（垂直距离辅助线）</li>
+     *   <li>白底双环圆点标记（外环白色、内环柔翡翠）</li>
      * </ul>
      * EAR 6 点顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
      */
@@ -424,8 +472,8 @@ public class MainController implements Initializable {
 
         double radius = 3.0;
 
-        // 黄色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
-        gc.setStroke(Color.web("#F5D742", 0.8));
+        // 金琥珀色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
+        gc.setStroke(Color.web("#CEA85E", 0.8));
         gc.setLineWidth(1.5);
         gc.setLineDashes(4, 4);
         // P2→P5
@@ -443,7 +491,7 @@ public class MainController implements Initializable {
             // 外环：白色底
             gc.setFill(Color.rgb(255, 255, 255, 0.9));
             gc.fillOval(px - radius - 1, py - radius - 1, (radius + 1) * 2, (radius + 1) * 2);
-            // 内环：翠青色
+            // 内环：柔翡翠色
             gc.setFill(Color.web(color));
             gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
         }
