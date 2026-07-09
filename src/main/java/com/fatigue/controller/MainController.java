@@ -316,16 +316,24 @@ public class MainController implements Initializable {
                         landmarks.getImageWidth(), landmarks.getImageHeight()));
             }
 
-            // TODO【樊】添加红色闪烁动画（Timeline），报警音骨架已就位
-             if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
-                 // 触发红色闪烁动画（Timeline）
-                 // 播放报警音
-                 if (alarmClip != null) alarmClip.play();
-             } else if (state == FatigueState.YELLOW) {
-                 // 黄色提示
-             } else {
-                 // 停止闪烁和音效
-             }
+            // 疲劳告警：红色边框闪烁（RED）、琥珀色边框（YELLOW）
+            if (state == FatigueState.RED) {
+                if (lastAlertState != FatigueState.RED) {
+                    videoPane.setStyle("-fx-border-color: #D5634A; -fx-border-width: 4;");
+                } else {
+                    // 每帧切换边框实现闪烁
+                    if (videoPane.getStyle().contains("#D5634A")) {
+                        videoPane.setStyle("-fx-border-color: transparent; -fx-border-width: 4;");
+                    } else {
+                        videoPane.setStyle("-fx-border-color: #D5634A; -fx-border-width: 4;");
+                    }
+                }
+                if (alarmClip != null) alarmClip.play();
+            } else if (state == FatigueState.YELLOW) {
+                videoPane.setStyle("-fx-border-color: #CEA85E; -fx-border-width: 2;");
+            } else {
+                videoPane.setStyle("");
+            }
             lastAlertState = state;
         });
     }
@@ -384,13 +392,12 @@ public class MainController implements Initializable {
      * <ul>
      *   <li>双层描边多边形（黑色阴影 4px + 柔翡翠 2.5px）</li>
      *   <li>绿色矩形包围框（基于轮廓点包围盒 + 5px 内边距）</li>
-     *   <li>矩形框左上角显示 EAR 值（白底黑字，提升可读性）</li>
      * </ul>
      *
-     * @param earValue 该眼的 EAR 值，显示在矩形框左上角
+     * @param color 轮廓线颜色
      */
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
-                                 double scaleX, double scaleY, String color, double earValue) {
+                                 double scaleX, double scaleY, String color) {
         int n = points.length;
         if (n < 2) return;
 
@@ -440,20 +447,6 @@ public class MainController implements Initializable {
         gc.setLineWidth(1.5);
         gc.setLineDashes(null);
         gc.strokeRect(rectX, rectY, rectW, rectH);
-
-        // ===== EAR 标签（矩形框左上角） =====
-        String earText = String.format("EAR: %.3f", earValue);
-
-        // 先画半透明黑底（提升文字可读性）
-        double textX = rectX;
-        double textY = rectY - 2;
-        gc.setFill(Color.rgb(0, 0, 0, 0.6));
-        gc.fillRoundRect(textX, textY - 13, 70, 15, 4, 4);
-
-        // 白色文字
-        gc.setFill(Color.web("#E4D7C3"));
-        gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
-        gc.fillText(earText, textX + 3, textY - 2);
     }
 
     /**
