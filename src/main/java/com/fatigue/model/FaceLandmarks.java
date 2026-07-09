@@ -5,7 +5,7 @@ import java.util.List;
 /**
  * 人脸关键点数据类
  *
- * <p>封装 MediaPipe Face Mesh 输出的 468 个面部关键点坐标，
+ * <p>封装 MediaPipe Face Mesh 输出的 478 个面部关键点坐标，
  * 并提供眼部、嘴部关键点的快捷访问方法。</p>
  *
  * <p>MediaPipe Face Mesh 关键点索引参考：
@@ -30,7 +30,7 @@ public class FaceLandmarks {
         }
     }
 
-    /** 全部 468 个关键点 */
+    /** 全部 478 个关键点 */
     private final List<Point> allPoints;
 
     /** 画面宽度（像素），用于将归一化坐标转为像素坐标 */
@@ -45,7 +45,7 @@ public class FaceLandmarks {
         this.imageHeight = imageHeight;
     }
 
-    /** 获取全部 468 个关键点 */
+    /** 获取全部 478 个关键点 */
     public List<Point> getAllPoints() {
         return allPoints;
     }
@@ -61,7 +61,7 @@ public class FaceLandmarks {
     /**
      * 按 MediaPipe 索引获取关键点（像素坐标）。
      *
-     * @param index 关键点索引（0–467）
+     * @param index 关键点索引（0–477）
      * @return 像素坐标的 Point
      * @throws IndexOutOfBoundsException 索引越界时抛出
      */
