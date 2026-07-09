@@ -14,6 +14,7 @@
 -->
 
 <?import javafx.geometry.Insets?>
+<?import javafx.scene.canvas.Canvas?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.image.ImageView?>
 <?import javafx.scene.layout.*?>
@@ -58,13 +59,10 @@
         -->
         <StackPane fx:id="videoPane" styleClass="video-pane">
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
-                       preserveRatio="true" smooth="true"/>
+                       preserveRatio="false" smooth="true"/>
 
-            <!-- TODO【樊】关键点绘制叠加层：
-                 可以用 Canvas 动态绘制，或用 JavaFX Shape 节点。
-                 示例：添加一个 Canvas 节点用于绘制眼部/嘴部轮廓
+            <!-- 关键点绘制叠加层：绘制眼部关键点和轮廓 -->
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
-            -->
         </StackPane>
     </center>
 

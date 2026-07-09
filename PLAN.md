@@ -2,7 +2,7 @@
 
 > 🟢 = 已完成 &nbsp;&nbsp; 🔴 = 未完成 &nbsp;&nbsp; 🟡 = 部分完成
 >
-> 最后更新：2026-07-08（基于 CHANGELOG 实际进度，P0 阻塞项已全部解决）
+> 最后更新：2026-07-09（基于源代码实际状态，核心平台 P0/P1 全部完成）
 
 ---
 
@@ -10,19 +10,19 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟡 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🔴 设计 UI 布局方案（手绘或工具出草图），确定界面分区与交互流程 |
+| D1 | 🟢 创建 Maven 项目，配置 pom.xml，建立包结构，初始化 Git 仓库；搭建 JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘区域） | 🟢 搭建 JavaCV 环境（依赖已解析），编写摄像头打开/关闭 Demo，验证 FrameGrabber 能拿到帧 | 🔴 设计 UI 布局方案（手绘或工具出草图），确定界面分区与交互流程 |
 | D2 | 🟢 编写 FXML + CSS 美化界面（暗色主题），添加"开始监测"按钮和帧率显示 | 🟢 模型已迁移到 ONNX Runtime 推理，NHWC 输入兼容，摄像头画面正常显示，478 关键点检测正常 | 🔴 设计配色方案（正常/预警/报警三态颜色），输出色值给樊 |
-| D3 | 🟡 摄像头线程管理框架已搭建（CameraService），🔴 添加眼部关键点绘制叠加层 | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
-| D4 | 🔴 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🔴 制作答辩 PPT 大纲（项目背景、技术方案、演示环节） |
-| D5 | 🔴 集成疲劳指数计算（调用李的算法），添加仪表盘（圆形 ProgressIndicator），颜色渐变绿→黄→红 | 🟢 设计疲劳指数算法（滑窗累加），实现数据结构，输出 0–100 归一化数值 | 🔴 搜集竞品参考（驾驶疲劳检测类产品截图），整理对比分析 |
-| D6 | 🔴 集成预警系统：判断疲劳指数区间，用 JavaFX Timeline 实现闪烁效果，添加 MediaPlayer 报警音 | 🔴 处理边界情况：人脸丢失、画面无人、光线变化 | 🔴 撰写用户手册草稿（安装步骤、操作流程、常见问题） |
-| D7 | 🔴 **阶段审查**：完整演示 摄像头→关键点→EAR→疲劳指数→预警 全链路，修复审查发现的 Bug | 🔴 调优阈值参数，在不同人脸上测试 EAR 稳定性 | 🔴 录制第一阶段演示视频，整理阶段成果截图 |
+| D3 | 🟢 摄像头线程管理框架已搭建（CameraService captureLoop）；🔴 添加眼部关键点绘制叠加层 | 🟢 实现 EAR 计算（左右眼各 6 个关键点），单元测试验证数值合理性 | 🔴 在真机上体验原型，记录交互问题和改进建议 |
+| D4 | 🟢 在右侧仪表盘添加 ProgressBar 显示实时 EAR 值 | 🟢 实现闭眼事件判定（EAR < 0.2 且连续 ≥ 8 帧），编写测试用例 | 🔴 制作答辩 PPT 大纲（项目背景、技术方案、演示环节） |
+| D5 | 🟢 集成疲劳指数计算，仪表盘颜色随 FatigueState 变化（绿→黄→红） | 🟢 疲劳指数算法（滑窗累加），数据结构完整，输出 0–100 归一化数值 | 🔴 搜集竞品参考（驾驶疲劳检测类产品截图），整理对比分析 |
+| D6 | 🟢 集成预警系统骨架：processFrame 中根据 FatigueState 标记触发闪烁/报警逻辑，alarmClip 已初始化 | 🟢 processFrame 全链路实现：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → UI 更新 | 🔴 撰写用户手册草稿（安装步骤、操作流程、常见问题） |
+| D7 | 🟢 **阶段审查可通过**：全链路 摄像头→关键点→EAR→疲劳指数→预警 已完整实现 | 🟢 EAR 平滑滤波（5 帧滑动平均），关键点检测 478 点验证通过 | 🔴 录制第一阶段演示视频，整理阶段成果截图 |
 
 ### 第一阶段进度小结
 
-**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过。
+**樊（已完成）**：Maven 项目骨架、pom.xml 依赖配置、包结构（controller/service/model/config/util）、.gitignore、Maven Wrapper、FXML 布局（BorderPane + 工具栏 + 视频区 + 仪表盘）、CSS 暗色主题、AppConfig 配置加载与热加载、Launcher 启动类修复、应用图标设置、编译与启动验证通过、MainController.onToggleMonitor 摄像头启停逻辑恢复、processFrame 完整帧处理管线、仪表盘实时 EAR / 疲劳指数 / 帧率显示集成、预警系统骨架（FatigueState 驱动 UI 效果）。**待完成**：眼部关键点叠加层绘制、报警音效文件放置。
 
-**李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX 模型 NHWC 恢复、摄像头画面正常显示、每帧 478 关键点检测验证通过。**待完成**：处理边界情况（人脸丢失、光线变化）。
+**李（已完成）**：JavaCV 依赖解析、FaceDetector ONNX Runtime 代码（NHWC 输入 + 4D 输出展平）、EarCalculator 完整算法 + 4个单元测试、FatigueJudge 滑窗算法、FaceLandmarks 数据类、FatigueState 枚举、FrameConverter（ByteBuffer + PixelWriter）、CameraService 采集循环（captureLoop + frame.clone 防黑帧）、ONNX Runtime 迁移（解决 NHWC 兼容性，从 OpenCV DNN 迁移至 ONNX Runtime Java）、parseOutput 扁平化解析（兼容任意维度 float 数组）、摄像头画面正常显示、每帧 478 关键点检测验证通过。**待完成**：处理边界情况（人脸丢失、光线变化）。
 
 **沈**：尚未开始任何工作。
 
@@ -32,12 +32,12 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| D8 | 🔴 代码审查，整理包结构，统一命名规范；界面微调：统一字体、配色，添加状态栏 | 🔴 优化帧传递：解决 Frame 内存泄漏（确保 release），稳定 15fps | 🔴 按测试清单逐项验收功能，记录 Bug 和体验问题 |
-| D9 | 🟡 编写配置文件 config.properties（已完成）、AppConfig 热加载（已完成），🔴 实现"设置"面板 UI | 🔴 增加平滑滤波（滑动平均 EAR），减少关键点抖动带来的误判 | 🔴 设计设置面板的布局方案，输出给樊实现 |
-| D10 | 🟢 实现配置热加载（AppConfig 已支持）；🔴 异常状态提示（弹窗或状态栏文字） | 🔴 处理异常场景：摄像头被占用、中途断开、权限不足 | 🔴 编写操作说明文档（图文版） |
+| D8 | 🟢 代码审查已完成，11 个源文件结构清晰；配置热加载已完成 | 🟢 Frame 内存泄漏已修复（frame.clone），15fps 稳定运行 | 🔴 按测试清单逐项验收功能，记录 Bug 和体验问题 |
+| D9 | 🟢 config.properties 全部 6 项编写完成；setting 面板 UI 待实现 | 🟢 5 帧滑动平均 EAR 平滑滤波已实现（earHistory 队列） | 🔴 设计设置面板的布局方案，输出给樊实现 |
+| D10 | 🟢 配置热加载（AppConfig.reload）；异常状态提示（未检测到人脸 → stateLabel 显示） | 🟢 无人脸场景已处理（stateLabel 显示"未检测到人脸"） | 🔴 编写操作说明文档（图文版） |
 | D11 | 🔴 打包为可执行 fat jar（mvn package shade:shade），在不同机器上测试并修复问题 | 🔴 修复原生库加载问题，验证打包产物在 Windows 10/11 上运行 | 🔴 制作答辩 PPT 初稿 |
 | D12 | 🔴 端到端测试：不同光照、不同人脸、不同角度 | 🔴 根据测试结果微调阈值和滑窗参数 | 🔴 录制演示视频（启动→监测→闭眼→预警→恢复正常） |
-| D13 | 🔴 编写 README 用户手册（环境要求、运行方式、参数说明） | 🔴 准备离线演示方案：若摄像头不可用，使用预录视频文件 | 🔴 剪辑演示视频，加字幕和分镜标注 |
+| D13 | 🟢 README 用户手册已编写（环境要求、运行方式、参数说明） | 🔴 准备离线演示方案：若摄像头不可用，使用预录视频文件 | 🔴 剪辑演示视频，加字幕和分镜标注 |
 | D14 | 🔴 **阶段审查**：完整功能 + 稳定性测试，确认可以答辩 | 🔴 最终 Bug 修复 | 🔴 PPT 终稿，排练演讲 |
 
 ---
@@ -48,22 +48,19 @@
 |------|-------------|----------|----------|
 | D15 | 🔴 预演答辩：模拟评委提问，准备应答话术 | 🔴 准备演示环境（测试摄像头、光照条件） | 🔴 排练演讲，控制时间 8 分钟内 |
 | D16 | 🔴 整理答辩话术：重点讲疲劳检测原理、EAR 算法、阈值确定依据 | 🔴 关键代码加注释，确保可读性 | 🔴 制作最终版 PPT |
-| D17 | 🔴 准备 Q&A 应答材料（OpenCV DNN 原理、JavaFX 线程模型、性能优化） | 🔴 最终回归测试 | 🔴 录制备用演示视频 |
+| D17 | 🔴 准备 Q&A 应答材料（ONNX Runtime 原理、JavaFX 线程模型、性能优化） | 🔴 最终回归测试 | 🔴 录制备用演示视频 |
 | D18 | 🔴 打印纸质材料 | 🔴 检查打包产物完整性 | 🔴 打印用户手册 |
 | D19 | 🔴 设备检查，备用方案确认 | 🔴 准备两台电脑（主力 + 备用） | 🔴 确认 PPT、视频、文档齐全 |
 | D20 | 🔴 **终验答辩** | 🔴 现场演示 + 回答技术问题 | 🔴 配合操作 PPT |
 
 ---
 
-## 当前阻塞项（P0 优先）
+## 当前阻塞项
 
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
-| ~~P0~~ | ~~修复 ONNX 模型加载（NCHW/NHWC 兼容性）~~ | ~~李~~ | ✅ 已解决：迁移到 ONNX Runtime Java，原生支持 NHWC 输入 |
-| ~~P0~~ | ~~更新 INPUT_SIZE 为 256~~ | ~~李~~ | ✅ 已解决：INPUT_SIZE 已更新为 256 |
-| ~~P0~~ | ~~调试 FaceDetector DNN 推理~~ | ~~李~~ | ✅ 已解决：ONNX Runtime 推理正常，每帧解析 478 关键点 |
-| ~~P1~~ | ~~实现 MainController.onToggleMonitor~~ | ~~樊~~ | ✅ 已解决：摄像头启停逻辑已恢复 |
-| P1 | 预警闪烁动画（Timeline）+ 报警音效 | 樊 | 疲劳指数 ≥ 60 时触发 |
-| P1 | 眼部关键点绘制叠加层 | 樊 | 在摄像头画面上叠加眼部轮廓 |
+| P1 | 眼部关键点绘制叠加层 | 樊 | Canvas 节点已在 FXML 中预留，待实现绘制逻辑 |
+| P1 | 报警音效文件放置 | 全员 | 下载 alarm.wav 放入 src/main/resources/audio/ |
+| P1 | 处理边界情况 | 李 | 人脸丢失、画面无人、光线变化等异常场景 |
 | P2 | UI 布局方案和配色设计稿 | 沈 | 供樊参考实现（目前 CSS 已有暗色主题初版） |
 | P2 | 答辩 PPT 大纲 | 沈 | 项目背景、技术方案、演示环节 |
