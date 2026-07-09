@@ -13,7 +13,10 @@ import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
+import org.bytedeco.opencv.opencv_core.Rect;
+import org.bytedeco.opencv.opencv_core.RectVector;
 import org.bytedeco.opencv.opencv_core.Size;
+import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 
 import java.io.File;
 import java.nio.FloatBuffer;
@@ -61,6 +64,12 @@ public class FaceDetector {
     /** 模型输入 tensor 的名称（从模型中读取） */
     private String inputName;
 
+    /** Haar 级联人脸检测器（用于 detectAll 多人脸检测） */
+    private CascadeClassifier faceCascade;
+
+    /** Haar 级联文件路径（相对于项目根目录） */
+    private static final String HAAR_CASCADE = "models/haarcascade_frontalface_default.xml";
+
     /** Frame ↔ Mat 转换器（复用 JavaCV 的摄像头采集能力） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
@@ -105,6 +114,16 @@ public class FaceDetector {
             warmup();
 
             System.out.println("[FaceDetector] 模型初始化完成 ✓");
+
+            // Step 5: 加载 Haar 级联人脸检测器（用于 detectAll）
+            File cascadeFile = new File(HAAR_CASCADE);
+            if (cascadeFile.exists()) {
+                faceCascade = new CascadeClassifier(cascadeFile.getAbsolutePath());
+                System.out.println("[FaceDetector] Haar 级联加载完成 ✓");
+            } else {
+                System.err.println("[FaceDetector] ⚠️ Haar 级联文件未找到: " + cascadeFile.getAbsolutePath());
+                System.err.println("[FaceDetector] detectAll() 将不可用，请放入 models/ 目录");
+            }
         } catch (Exception e) {
             System.err.println("[FaceDetector] 模型加载失败: " + e.getMessage());
             e.printStackTrace();
@@ -223,6 +242,49 @@ public class FaceDetector {
     }
 
     /**
+     * 验证单眼关键点是否构成可见的眼睛。
+     *
+     * <p>用于处理单眼可见（侧脸）、闭眼、或遮挡等场景。
+     * 检查眼部关键点的空间分布范围和归一化坐标是否在合理范围内。</p>
+     *
+     * @param eyePoints 单眼的 6 或 16 个关键点（归一化坐标 0–1）
+     * @return true 表示该眼可见且关键点有效
+     */
+    public static boolean isValidEye(Point[] eyePoints) {
+        if (eyePoints == null || eyePoints.length < 4) return false;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (Point p : eyePoints) {
+            double x = p.x();
+            double y = p.y();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+
+        // 眼睛宽度在归一化坐标中通常 0.02–0.08
+        // 侧脸时可能更小，但完全不可见时接近 0
+        if (spreadX < 0.005 || spreadY < 0.001) {
+            return false;
+        }
+
+        // 检查关键点是否在合理范围内（0–1.5，留一些余量）
+        for (Point p : eyePoints) {
+            if (p.x() < -0.1 || p.x() > 1.1 || p.y() < -0.1 || p.y() > 1.1) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * 释放模型资源。
      */
     public void release() {
@@ -233,10 +295,108 @@ public class FaceDetector {
             }
             // OrtEnvironment 是全局单例，不需要 close
             ortEnv = null;
+            if (faceCascade != null) {
+                faceCascade.close();
+                faceCascade = null;
+            }
         } catch (Exception e) {
             System.err.println("[FaceDetector] 释放资源失败: " + e.getMessage());
         }
         System.out.println("[FaceDetector] 资源已释放");
+    }
+
+    /**
+     * 检测帧中的所有人脸并提取关键点。
+     *
+     * <p>流程：Haar 级联检测人脸区域 → 对每个区域裁剪+resize+推理 → 关键点映射回原图坐标。</p>
+     *
+     * @param frame 摄像头原始帧
+     * @return 所有检测到的人脸关键点列表（按面积降序排列），未检测到时返回空列表
+     */
+    public List<FaceLandmarks> detectAll(Frame frame) {
+        List<FaceLandmarks> results = new ArrayList<>();
+
+        if (session == null || faceCascade == null) {
+            return results;
+        }
+
+        // Step 1: Frame → Mat
+        Mat bgr = converter.convert(frame);
+        if (bgr == null || bgr.empty()) {
+            return results;
+        }
+
+        int imgW = bgr.cols();
+        int imgH = bgr.rows();
+
+        // Step 2: Haar 级联检测人脸区域
+        Mat gray = new Mat();
+        opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
+        RectVector faces = new RectVector();
+        faceCascade.detectMultiScale(gray, faces, 1.1, 3, 0, new Size(80, 80), new Size());
+
+        int faceCount = (int) faces.size();
+        if (faceCount == 0) {
+            gray.release();
+            return results;
+        }
+
+        // 按面积降序排列（最大脸优先用于 EAR 管线）
+        List<Rect> faceRects = new ArrayList<>();
+        for (long i = 0; i < faceCount; i++) {
+            faceRects.add(faces.get(i));
+        }
+        faceRects.sort((a, b) -> (b.width() * b.height()) - (a.width() * a.height()));
+
+        // Step 3: 对每张人脸裁剪+推理+映射坐标
+        for (Rect faceRect : faceRects) {
+            // 扩大裁剪区域 30%（确保面部完整）
+            int expandX = (int) (faceRect.width() * 0.15);
+            int expandY = (int) (faceRect.height() * 0.15);
+            int x = Math.max(0, faceRect.x() - expandX);
+            int y = Math.max(0, faceRect.y() - expandY);
+            int w = Math.min(imgW - x, faceRect.width() + expandX * 2);
+            int h = Math.min(imgH - y, faceRect.height() + expandY * 2);
+
+            if (w < 40 || h < 40) continue;
+
+            Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
+            Mat resized = new Mat();
+            opencv_imgproc.resize(faceROI, resized, new Size(INPUT_SIZE, INPUT_SIZE));
+            float[] nhwcData = matToNHWC(resized);
+            resized.release();
+            faceROI.release();
+
+            try {
+                long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+                OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
+                OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
+                List<Point> rawPoints = parseOutput(result);
+                inputTensor.close();
+                result.close();
+
+                if (rawPoints.isEmpty() || !hasFace(rawPoints)) {
+                    continue;
+                }
+
+                // 将归一化坐标映射回原图像素坐标
+                List<Point> mappedPoints = new ArrayList<>();
+                for (Point p : rawPoints) {
+                    double mappedX = (x + p.x() * w) / imgW;
+                    double mappedY = (y + p.y() * h) / imgH;
+                    mappedPoints.add(new Point(mappedX, mappedY, p.z()));
+                }
+
+                results.add(new FaceLandmarks(mappedPoints, imgW, imgH));
+                System.out.println("[FaceDetector] 人脸 #" + results.size()
+                        + " (" + w + "x" + h + "): " + mappedPoints.size() + " 关键点");
+            } catch (Exception e) {
+                System.err.println("[FaceDetector] 人脸推理失败: " + e.getMessage());
+            }
+        }
+
+        gray.release();
+        return results;
     }
 
     /**

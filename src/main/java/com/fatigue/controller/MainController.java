@@ -27,6 +27,7 @@ import javafx.util.Duration;
 
 import java.net.URL;
 import java.util.LinkedList;
+import java.util.List;
 import java.util.Queue;
 import java.util.ResourceBundle;
 
@@ -148,6 +149,11 @@ public class MainController implements Initializable {
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
+    /** 水下波纹动画（设计文档 §9.1 — 枫丹海底氛围） */
+    private Timeline waveTimeline;
+    private Canvas waveCanvas;
+    private double wavePhase = 0;
+
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
      */
@@ -180,6 +186,8 @@ public class MainController implements Initializable {
 
         // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
         landmarkCanvas.setMouseTransparent(true);
+        // 显式确保 Canvas 在 ImageView 之上（防止高频 setImage 时硬件渲染穿透）
+        landmarkCanvas.toFront();
 
         // 6. 注册摄像头帧回调 — 这是整个数据流的入口
         cameraService.setFrameCallback(this::processFrame);
@@ -194,6 +202,22 @@ public class MainController implements Initializable {
             }
         }));
         timerTimeline.setCycleCount(Animation.INDEFINITE);
+
+        // 8. 水下波纹动画（设计文档 §9.1 — 仪表盘背景氛围）
+        initWaveAnimation();
+
+        // 9. 默认自动开启摄像头
+        Platform.runLater(() -> {
+            try {
+                cameraService.start();
+                monitorStartTime = System.currentTimeMillis();
+                timerTimeline.play();
+                toggleButton.setText("■ 停止监测");
+                statusIndicator.setFill(Color.web("#68C3A0"));
+            } catch (Exception e) {
+                System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+            }
+        });
 
         System.out.println("[MainController] 初始化完成");
     }
@@ -244,18 +268,19 @@ public class MainController implements Initializable {
         // Step 1: 帧格式转换
         javafx.scene.image.Image fxImage = frameConverter.convert(frame);
 
-        // Step 2: 人脸检测（可能返回 null = 未检测到人脸）
-        FaceLandmarks landmarks = faceDetector.detect(frame);
+        // Step 2: 多人脸检测（返回所有人脸，按面积降序排列）
+        List<FaceLandmarks> faces = faceDetector.detectAll(frame);
 
         // 释放克隆帧的原生内存（CameraService.clone() 分配的 buffer 必须手动释放）
         frame.close();
 
-        // Step 3: EAR 计算
+        // Step 3: EAR 计算（使用最大脸 = 列表第一张脸）
         double rawEar = 0.0;
-        boolean faceDetected = (landmarks != null);
+        boolean faceDetected = !faces.isEmpty();
+        FaceLandmarks primaryFace = faceDetected ? faces.get(0) : null;
         if (faceDetected) {
             noFaceFrameCount = 0; // 有人脸时重置计数
-            rawEar = earCalculator.calculateAverageEar(landmarks);
+            rawEar = earCalculator.calculateAverageEar(primaryFace);
 
             // 平滑滤波
             earHistory.add(rawEar);
@@ -303,8 +328,8 @@ public class MainController implements Initializable {
                 videoView.setImage(fxImage);
             }
 
-            // 绘制眼部关键点和轮廓叠加层
-            drawEyeLandmarks(landmarks);
+            // 绘制所有人脸的眼部关键点叠加层
+            drawEyeLandmarks(faces);
 
             // 更新 EAR 显示
             earBar.setProgress(Math.max(0, Math.min(1, displayEar / 0.4))); // 归一化到 0–0.4 范围
@@ -323,9 +348,9 @@ public class MainController implements Initializable {
             }
 
             // 更新底部分辨率
-            if (detected && landmarks != null) {
+            if (detected && primaryFace != null) {
                 resolutionLabel.setText(String.format("画境: %d×%d",
-                        landmarks.getImageWidth(), landmarks.getImageHeight()));
+                        primaryFace.getImageWidth(), primaryFace.getImageHeight()));
             }
 
             // TODO【樊】添加红色闪烁动画（Timeline），报警音骨架已就位
@@ -351,46 +376,148 @@ public class MainController implements Initializable {
         if (timerTimeline != null) {
             timerTimeline.stop();
         }
+        if (waveTimeline != null) {
+            waveTimeline.stop();
+        }
         cameraService.stop();
         faceDetector.release();
         frameConverter.release();
         System.out.println("[MainController] 已关闭");
     }
 
+    // ========== 水下波纹动画（设计文档 §9.1） ==========
+
+    /**
+     * 初始化水下波纹动画 — 在仪表盘背景上绘制缓慢漂移的柔金/柔翡翠光纹。
+     *
+     * <p>创建透明 Canvas 叠加在仪表盘上，通过 Timeline 每 50ms 更新波纹相位，
+     * 营造枫丹海底的沉静氛围。Canvas 设置 mouseTransparent 不影响交互。</p>
+     */
+    private void initWaveAnimation() {
+        waveCanvas = new Canvas(640, 480);
+        waveCanvas.setMouseTransparent(true);
+        waveCanvas.setManaged(false);
+        waveCanvas.getStyleClass().add("wave-canvas");
+
+        // 插入为 StackPane 的最底层（在视频画面之前）
+        videoPane.getChildren().add(0, waveCanvas);
+
+        // 波纹动画：50ms/帧，约 20fps，足够平滑
+        waveTimeline = new Timeline(new KeyFrame(Duration.millis(50), e -> {
+            wavePhase += 0.03;
+            drawWaves();
+        }));
+        waveTimeline.setCycleCount(Animation.INDEFINITE);
+        waveTimeline.play();
+    }
+
+    /**
+     * 绘制水下波纹 — 多条正弦波光纹，柔金/柔翡翠/沧澜蓝三色交替。
+     */
+    private void drawWaves() {
+        GraphicsContext gc = waveCanvas.getGraphicsContext2D();
+        double w = waveCanvas.getWidth();
+        double h = waveCanvas.getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        gc.clearRect(0, 0, w, h);
+
+        // 三层波纹：柔金 → 柔翡翠 → 沧澜蓝
+        double[][] waveConfigs = {
+            // {频率, 振幅, Y偏移比例, R, G, B, 透明度}
+            {0.015, 25, 0.3, 201, 183, 138, 0.5},   // 柔金光纹
+            {0.012, 18, 0.55, 104, 195, 160, 0.35},  // 柔翡翠光纹
+            {0.018, 20, 0.75, 91, 163, 201, 0.25},   // 沧澜蓝光纹
+        };
+
+        for (double[] cfg : waveConfigs) {
+            double freq = cfg[0];
+            double amp = cfg[1];
+            double yBase = h * cfg[2];
+            int r = (int) cfg[3], g = (int) cfg[4], b = (int) cfg[5];
+            double alpha = cfg[6];
+
+            gc.setStroke(Color.rgb(r, g, b, alpha));
+            gc.setLineWidth(1.5);
+
+            gc.beginPath();
+            for (double x = 0; x <= w; x += 3) {
+                double y = yBase + Math.sin(x * freq + wavePhase) * amp
+                         + Math.sin(x * freq * 0.7 + wavePhase * 1.3) * amp * 0.4;
+                if (x == 0) {
+                    gc.moveTo(x, y);
+                } else {
+                    gc.lineTo(x, y);
+                }
+            }
+            gc.stroke();
+        }
+    }
+
     // ========== 眼部关键点绘制 ==========
 
     /**
-     * 在 Canvas 上绘制眼部关键点、矩形框和 EAR 标签。
+     * 将像素坐标归一化到 0-1 范围（供 isValidEye 使用）。
+     *
+     * <p>isValidEye 的阈值基于归一化坐标设计（spreadX &lt; 0.005, 坐标 &gt; 1.1 等），
+     * 而 FaceLandmarks.getXxxPoints() 返回的是像素坐标，需先转换。</p>
+     */
+    private FaceLandmarks.Point[] normalizePoints(FaceLandmarks.Point[] points, int imgW, int imgH) {
+        FaceLandmarks.Point[] normalized = new FaceLandmarks.Point[points.length];
+        for (int i = 0; i < points.length; i++) {
+            normalized[i] = new FaceLandmarks.Point(
+                    points[i].x() / imgW,
+                    points[i].y() / imgH,
+                    points[i].z()
+            );
+        }
+        return normalized;
+    }
+
+    /**
+     * 在 Canvas 上绘制所有人脸的眼部关键点、矩形框和 EAR 标签。
      *
      * <p>每帧调用一次，先清空画布再绘制。
-     * 坐标映射：关键点像素坐标 → Canvas 坐标（考虑缩放比例）。</p>
+     * 对每张人脸分别验证左右眼可见性（处理单眼/侧脸/遮挡场景），
+     * 仅绘制可见的眼睛。多人场景用不同颜色区分。</p>
      *
-     * @param landmarks 人脸关键点数据，null 时仅清空画布
+     * @param faces 所有检测到的人脸关键点列表，空列表时仅清空画布
      */
-    private void drawEyeLandmarks(FaceLandmarks landmarks) {
+    private void drawEyeLandmarks(List<FaceLandmarks> faces) {
         GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
         gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
 
-        if (landmarks == null) return;
+        if (faces == null || faces.isEmpty()) return;
 
-        // 计算图像坐标到 Canvas 坐标的缩放比
-        double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
-        double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
+        for (int fi = 0; fi < faces.size(); fi++) {
+            FaceLandmarks landmarks = faces.get(fi);
 
-        // 柔翡翠色（枫丹主题）
-        String contourColor = "#68C3A0";
+            // 计算图像坐标到 Canvas 坐标的缩放比
+            double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
+            double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
 
-        // 分别计算左右眼 EAR（用于矩形框标签显示）
-        double leftEar = earCalculator.calculateEar(landmarks.getLeftEyePoints());
-        double rightEar = earCalculator.calculateEar(landmarks.getRightEyePoints());
+            // 主脸（最大）用柔翡翠色，其他脸用海雾紫
+            String contourColor = (fi == 0) ? "#68C3A0" : "#7B6E9E";
 
-        // 绘制左右眼轮廓 + 矩形框 + EAR 标签
-        drawEyeContour(gc, landmarks.getLeftEyeContourPoints(), scaleX, scaleY, contourColor, leftEar);
-        drawEyeContour(gc, landmarks.getRightEyeContourPoints(), scaleX, scaleY, contourColor, rightEar);
+            // 检查每只眼睛是否可见（处理单眼/侧脸/遮挡场景）
+            // 注意：isValidEye 期望归一化坐标 (0-1)，而 getContourPoints 返回像素坐标，需先归一化
+            FaceLandmarks.Point[] leftContour = landmarks.getLeftEyeContourPoints();
+            FaceLandmarks.Point[] rightContour = landmarks.getRightEyeContourPoints();
+            boolean leftVisible = FaceDetector.isValidEye(normalizePoints(leftContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
+            boolean rightVisible = FaceDetector.isValidEye(normalizePoints(rightContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
 
-        // 绘制 EAR 特征点辅助线（6 点虚线）
-        drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
-        drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+            if (leftVisible) {
+                double ear = earCalculator.calculateEar(landmarks.getLeftEyePoints());
+                drawEyeContour(gc, leftContour, scaleX, scaleY, contourColor, ear);
+                drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+            }
+
+            if (rightVisible) {
+                double ear = earCalculator.calculateEar(landmarks.getRightEyePoints());
+                drawEyeContour(gc, rightContour, scaleX, scaleY, contourColor, ear);
+                drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+            }
+        }
     }
 
     /**
