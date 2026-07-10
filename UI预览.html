@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>疲劳监测系统 UI 预览</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #F0ECF5;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 20px;
+  }
+
+  /* ─── 主窗口 1080×660 ─── */
+  .window {
+    width: 1080px;
+    height: 660px;
+    background: linear-gradient(to bottom, #FFF9F5, #FDF6F0);
+    border-radius: 0;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.08);
+    overflow: hidden;
+  }
+
+  /* ─── 工具栏 44px ─── */
+  .toolbar {
+    height: 44px;
+    min-height: 44px;
+    background: #FFFFFF;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    position: relative;
+    z-index: 2;
+  }
+
+  .btn-monitor {
+    background: #F0ECF5;
+    border: 1px solid #E0DCE8;
+    border-radius: 20px;
+    padding: 6px 24px;
+    font-size: 13px;
+    color: #5A5A7A;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+  .btn-monitor:hover { background: #F5F0FF; border-color: #C3AED6; color: #4A4A6A; }
+
+  .toolbar-spacer { flex: 1; }
+
+  .fps-label { font-size: 12px; color: #B0B0C8; }
+
+  .status-badge {
+    font-size: 13px;
+    font-weight: bold;
+    color: #A8E6CF;
+  }
+
+  .separator-v {
+    width: 1px;
+    height: 20px;
+    background: #E8E8EE;
+  }
+
+  /* ─── 内容主体 (flex row) ─── */
+  .content {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  /* ─── 左侧视频区 ─── */
+  .video-area {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 12px 16px 16px;
+  }
+
+  .video-card {
+    background: #FFFFFF;
+    border-radius: 8px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.06);
+    padding: 4px;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* 暂停占位图 */
+  /* ─── 视频画面模拟 ─── */
+  .video-placeholder {
+    width: 100%;
+    height: 100%;
+    background: #F8F4F0;
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .pause-placeholder {
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, #FDF6F0 0%, #F0ECF5 40%, #F5F0FF 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* 多人脸关键点模拟 */
+  .face-zone {
+    position: absolute;
+    border-radius: 12px;
+  }
+  .face-zone .face-label {
+    position: absolute;
+    bottom: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 9px;
+    font-weight: bold;
+    white-space: nowrap;
+    padding: 1px 6px;
+    border-radius: 8px;
+  }
+  .face-zone .eye-pts {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    top: 0; left: 0;
+  }
+  .eye-pt {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  /* 装饰圆 */
+  .deco-circle {
+    position: absolute;
+    border-radius: 50%;
+  }
+  .deco-c1 {
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(168,230,207,0.15), transparent);
+    top: -40px; right: -30px;
+  }
+  .deco-c2 {
+    width: 150px; height: 150px;
+    background: radial-gradient(circle, rgba(168,216,234,0.12), transparent);
+    bottom: -20px; left: -20px;
+  }
+  .deco-c3 {
+    width: 80px; height: 80px;
+    background: radial-gradient(circle, rgba(195,174,214,0.1), transparent);
+    bottom: 60px; right: 60px;
+  }
+
+  .pause-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #F0ECF5, #E8E0F0);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    color: #C3AED6;
+    box-shadow: 0 4px 12px rgba(195,174,214,0.2);
+    position: relative;
+    z-index: 1;
+  }
+
+  .pause-text {
+    margin-top: 16px;
+    font-size: 14px;
+    color: #B0B0C8;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ─── 右侧仪表盘 240px ─── */
+  .dashboard {
+    width: 240px;
+    min-width: 240px;
+    background: #FFFFFF;
+    border-left: 1px solid #EEEEF5;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow: hidden;
+  }
+
+  .section-title {
+    font-size: 9px;
+    font-weight: bold;
+    color: #B0B0C8;
+    letter-spacing: 1.2px;
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
+  .section-title:first-child { margin-top: 0; }
+
+  /* EAR 进度条 */
+  .ear-track {
+    width: 100%;
+    height: 8px;
+    background: #F0ECF5;
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 4px 0;
+  }
+  .ear-fill {
+    height: 100%;
+    width: 72%;
+    background: #A8E6CF;
+    border-radius: 6px;
+    transition: width 0.4s;
+  }
+
+  .ear-value {
+    font-family: "JetBrains Mono", "Consolas", monospace;
+    font-size: 20px;
+    font-weight: bold;
+    color: #4A4A6A;
+  }
+
+  .dash-sep {
+    height: 1px;
+    background: #E8E8EE;
+    margin: 6px 0;
+    opacity: 0.6;
+  }
+
+  /* 环形指示器 */
+  .ring-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 8px 0;
+    position: relative;
+  }
+
+  .ring-outer {
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: conic-gradient(#A8E6CF 0deg, #A8E6CF 108deg, #F0ECF5 108deg, #F0ECF5 360deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    box-shadow: 0 0 15px rgba(168,230,207,0.15);
+  }
+  .ring-inner {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: #FFFFFF;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  .ring-number {
+    font-family: "JetBrains Mono", "Consolas", monospace;
+    font-size: 28px;
+    font-weight: bold;
+    color: #4A4A6A;
+    line-height: 1;
+  }
+  .ring-status {
+    font-size: 12px;
+    color: #8A8AA0;
+    margin-top: 2px;
+  }
+
+  .state-text {
+    font-size: 15px;
+    font-weight: bold;
+    color: #A8E6CF;
+  }
+
+  .time-text {
+    font-size: 11px;
+    color: #B0B0C8;
+  }
+
+  /* ─── 底部状态栏 24px ─── */
+  .status-bar {
+    height: 24px;
+    min-height: 24px;
+    background: #F8F4F0;
+    border-top: 1px solid #E8E8EE;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 18px;
+    font-size: 11px;
+    color: #B0B0C8;
+  }
+
+  /* ─── 状态标签颜色 ─── */
+  .tag {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: bold;
+  }
+  .tag-normal { background: rgba(168,230,207,0.15); color: #8CD4BA; }
+  .tag-mild { background: rgba(255,211,182,0.2); color: #E8BFA0; }
+  .tag-severe { background: rgba(255,139,148,0.15); color: #E87580; }
+
+  /* ─── 模式切换按钮（紧凑） ─── */
+  .mode-switch {
+    display: flex;
+    gap: 4px;
+  }
+  .mode-btn {
+    font-size: 9px;
+    padding: 1px 7px;
+    border-radius: 8px;
+    border: 1px solid #E8E8EE;
+    background: #FFFFFF;
+    color: #8A8AA0;
+    cursor: pointer;
+    font-family: inherit;
+    line-height: 1.6;
+    flex-shrink: 0;
+  }
+  .mode-btn.active {
+    background: #F0ECF5;
+    border-color: #C3AED6;
+    color: #4A4A6A;
+  }
+
+  .mode-label {
+    font-size: 9px;
+    color: #C0C0D0;
+    flex-shrink: 0;
+  }
+
+  .monitor-toggle-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .monitor-toggle-row .label {
+    font-size: 9px;
+    color: #B0B0C8;
+    min-width: 24px;
+  }
+  .toggle-pill {
+    display: flex;
+    background: #F0ECF5;
+    border-radius: 10px;
+    padding: 1px;
+    gap: 1px;
+  }
+  .toggle-pill button {
+    font-size: 9px;
+    padding: 1px 7px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: #8A8AA0;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    line-height: 1.5;
+  }
+  .toggle-pill button.active {
+    background: #FFFFFF;
+    color: #4A4A6A;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+
+  .face-count-dash {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: #8A8AA0;
+    margin-top: 2px;
+  }
+
+  /* ─── 人脸卡片列表（可滚动） ─── */
+  .face-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+    padding-right: 2px;
+  }
+  .face-list::-webkit-scrollbar { width: 3px; }
+  .face-list::-webkit-scrollbar-thumb { background: #E0DCE8; border-radius: 3px; }
+
+  .face-card {
+    background: #FDF9F5;
+    border-radius: 6px;
+    border: 1.5px solid #A8E6CF;
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex-shrink: 0;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+    transition: border-color 0.3s;
+  }
+  .face-card.mild { border-color: #FFD3B6; }
+  .face-card.severe { border-color: #FF8B94; animation: cardPulse 0.8s ease-in-out infinite; }
+
+  @keyframes cardPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(255,139,148,0); }
+    50% { box-shadow: 0 0 8px 2px rgba(255,139,148,0.2); }
+  }
+
+  .face-name { font-size: 11px; font-weight: bold; }
+  .face-ear-row { display: flex; align-items: center; gap: 6px; }
+  .face-ear-bar { flex: 1; height: 4px; background: #F0ECF5; border-radius: 3px; overflow: hidden; max-width: 80px; }
+  .face-ear-bar .fill { height: 100%; border-radius: 3px; transition: width 0.4s, background 0.3s; }
+  .face-ear-value { font-family: "JetBrains Mono", "Consolas", monospace; font-size: 11px; font-weight: bold; color: #4A4A6A; min-width: 38px; }
+  .face-fatigue-row { display: flex; align-items: center; gap: 4px; }
+  .face-fatigue-dot { width: 6px; height: 6px; border-radius: 50%; transition: background 0.3s; }
+  .face-fatigue-text { font-size: 10px; color: #8A8AA0; }
+
+  .empty-list-msg {
+    font-size: 10px;
+    color: #C0C0D0;
+    text-align: center;
+    padding: 20px 0;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #B0B0C8;
+    display: inline-block;
+    margin-right: 6px;
+  }
+  .status-dot.on { background: #A8E6CF; }
+</style>
+</head>
+<body>
+
+<div class="window">
+
+  <!-- ═══ 工具栏 ═══ -->
+  <div class="toolbar">
+    <button class="btn-monitor">▶ 开始监测</button>
+    <div class="toolbar-spacer"></div>
+    <span class="fps-label">帧率: 29 fps</span>
+    <div class="separator-v"></div>
+    <span class="status-badge">★ 正常</span>
+  </div>
+
+  <!-- ═══ 内容 ═══ -->
+  <div class="content">
+
+    <!-- 视频区 -->
+    <div class="video-area">
+      <div class="video-card">
+        <!-- 暂停模式 -->
+        <div class="pause-placeholder" id="pauseView">
+          <div class="deco-circle deco-c1"></div>
+          <div class="deco-circle deco-c2"></div>
+          <div class="deco-circle deco-c3"></div>
+          <div class="pause-icon">◉</div>
+          <div class="pause-text">点击「开始监测」启动摄像头</div>
+        </div>
+
+        <!-- 监测模式（多人脸） -->
+        <div class="video-placeholder" id="monitorView" style="display:none;">
+          <!-- 人脸 1（主脸） -->
+          <div class="face-zone" style="left:15%; top:18%; width:35%; height:55%; border:2px solid rgba(168,230,207,0.7);">
+            <div class="face-label" style="background:rgba(168,230,207,0.2); color:#8CD4BA;">主脸 EAR: 0.312</div>
+            <!-- 左眼 -->
+            <div style="position:absolute; left:28%; top:38%; width:18%; height:10%;">
+              <div class="eye-pt" style="left:0; top:50%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:20%; top:30%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:45%; top:28%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:70%; top:40%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:55%; top:58%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:30%; top:55%; background:#A8E6CF;"></div>
+              <!-- 虚线连接（模拟） -->
+              <svg style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+                <line x1="0%" y1="50%" x2="20%" y2="30%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="20%" y1="30%" x2="45%" y2="28%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="45%" y1="28%" x2="70%" y2="40%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="70%" y1="40%" x2="55%" y2="58%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="55%" y1="58%" x2="30%" y2="55%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="30%" y1="55%" x2="0%" y2="50%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+              </svg>
+            </div>
+            <!-- 右眼 -->
+            <div style="position:absolute; left:55%; top:35%; width:20%; height:12%;">
+              <div class="eye-pt" style="left:0; top:50%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:25%; top:28%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:50%; top:25%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:75%; top:35%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:60%; top:55%; background:#A8E6CF;"></div>
+              <div class="eye-pt" style="left:35%; top:55%; background:#A8E6CF;"></div>
+              <svg style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+                <line x1="0%" y1="50%" x2="25%" y2="28%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="25%" y1="28%" x2="50%" y2="25%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="50%" y1="25%" x2="75%" y2="35%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="75%" y1="35%" x2="60%" y2="55%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="60%" y1="55%" x2="35%" y2="55%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+                <line x1="35%" y1="55%" x2="0%" y2="50%" stroke="#A8E6CF" stroke-width="1.5" stroke-dasharray="3,3" opacity="0.6"/>
+              </svg>
+            </div>
+          </div>
+
+          <!-- 人脸 2 -->
+          <div class="face-zone" style="right:5%; top:30%; width:28%; height:40%; border:2px solid rgba(195,174,214,0.6);">
+            <div class="face-label" style="background:rgba(195,174,214,0.2); color:#C3AED6;">人脸2 EAR: 0.287</div>
+            <div style="position:absolute; left:25%; top:40%; width:20%; height:10%;">
+              <div class="eye-pt" style="left:0; top:50%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:25%; top:30%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:50%; top:28%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:75%; top:40%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:60%; top:58%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:35%; top:55%; background:#C3AED6;"></div>
+            </div>
+            <div style="position:absolute; left:55%; top:38%; width:20%; height:10%;">
+              <div class="eye-pt" style="left:0; top:50%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:25%; top:30%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:50%; top:28%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:75%; top:40%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:60%; top:58%; background:#C3AED6;"></div>
+              <div class="eye-pt" style="left:35%; top:55%; background:#C3AED6;"></div>
+            </div>
+          </div>
+
+          <!-- 画面水印：检测人数 -->
+          <div class="face-count-badge" style="position:absolute; bottom:12px; left:12px; background:rgba(255,255,255,0.85); border-radius:10px; padding:3px 10px; font-size:11px; color:#4A4A6A; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+            👤 检测到 2 人
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 仪表盘 -->
+    <div class="dashboard">
+
+      <div class="section-title">人物列表</div>
+
+      <!-- 人脸卡片列表（动态生成） -->
+      <div class="face-list" id="faceList">
+        <div class="empty-list-msg">暂未检测到人脸</div>
+      </div>
+
+      <div class="dash-sep"></div>
+
+      <div class="time-text">运行时长: 02:35</div>
+
+      <!-- 底部控制区（紧凑，不占滚动空间） -->
+      <div style="flex-shrink:0; border-top:1px solid #EEEEF5; padding-top:6px; margin-top:4px;">
+        <div class="section-title">预览切换</div>
+        <div class="monitor-toggle-row">
+          <span class="label">画面</span>
+          <div class="toggle-pill">
+            <button class="active" onclick="toggleMonitor(false)">暂停</button>
+            <button onclick="toggleMonitor(true)">监测中</button>
+          </div>
+        </div>
+        <div class="monitor-toggle-row">
+          <span class="label">人数</span>
+          <input type="number" id="faceCountInput" value="1" min="0" max="20"
+            style="width:46px; font-size:10px; padding:1px 4px; border:1px solid #E0DCE8; border-radius:6px; background:#FFFFFF; color:#4A4A6A; font-family:inherit; outline:none;"
+            oninput="setFaceCount(+this.value || 0)">
+          <span style="font-size:9px; color:#B0B0C8;">人</span>
+        </div>
+        <div id="dynamicControls" style="display:flex; flex-wrap:wrap; gap:1px 4px; margin-top:3px;"></div>
+        <div class="mode-label" style="margin-top:2px;">检测到几人就显示几张卡片</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ═══ 状态栏 ═══ -->
+  <div class="status-bar">
+    <span><span class="status-dot"></span> 观测未启</span>
+    <span>画境: --×--</span>
+    <span>模型在线</span>
+    <span style="flex:1"></span>
+    <span>-- fps</span>
+  </div>
+
+</div>
+
+<script>
+  const colors = {
+    normal: { fill: '#A8E6CF', deep: '#8CD4BA' },
+    mild: { fill: '#FFD3B6', deep: '#E8BFA0' },
+    severe: { fill: '#FF8B94', deep: '#E87580' }
+  };
+  const stateLabels = { normal: '正常', mild: '轻度疲劳', severe: '重度疲劳' };
+
+  let faceCount = 1;
+  // 每人的状态
+  let faceStates = ['normal'];
+
+  const MAX_FACES = 8;
+  const faceNames = ['主脸', '人脸2', '人脸3', '人脸4', '人脸5', '人脸6', '人脸7', '人脸8'];
+  const faceEars = ['0.312', '0.287', '0.265', '0.251', '0.238'];
+  const faceEarW = ['78%', '72%', '68%', '63%', '60%'];
+
+  function buildFaceCard(index, state) {
+    const pct = { normal: 12, mild: 45, severe: 78 }[state];
+    const c = colors[state];
+    const name = index === 0 ? faceNames[0] : faceNames[Math.min(index, MAX_FACES - 1)];
+    const ei = Math.min(index, faceEars.length - 1);
+
+    return `
+      <div class="face-card${state !== 'normal' ? ' ' + state : ''}" style="border-color: ${c.fill};">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="face-name" style="color: ${c.fill};">${name}</span>
+          <span class="face-fatigue-text">${stateLabels[state]} · ${pct}</span>
+        </div>
+        <div class="face-ear-row">
+          <div class="face-ear-bar"><div class="fill" style="width:${faceEarW[ei]}; background:${c.fill};"></div></div>
+          <span class="face-ear-value">${faceEars[ei]}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildControls(index) {
+    const name = index === 0 ? faceNames[0] : faceNames[Math.min(index, MAX_FACES - 1)];
+    const labels = ['normal', 'mild', 'severe'];
+    const current = faceStates[index] || 'normal';
+    const shortLabels = { normal: '正常', mild: '轻度', severe: '重度' };
+    return `
+      <span style="font-size:9px; color:#B0B0C8; min-width:30px;">${name}</span>
+      ${labels.map(s =>
+        `<button class="mode-btn${s === current ? ' active' : ''}" onclick="setFaceState(${index}, '${s}', this)">${shortLabels[s]}</button>`
+      ).join('')}
+    `;
+  }
+
+  function rebuildUI() {
+    // 重建仪表盘卡片
+    const list = document.getElementById('faceList');
+    if (faceCount === 0) {
+      list.innerHTML = '<div class="empty-list-msg">暂未检测到人脸</div>';
+    } else {
+      list.innerHTML = '';
+      for (let i = 0; i < faceCount; i++) {
+        list.innerHTML += buildFaceCard(i, faceStates[i] || 'normal');
+      }
+    }
+
+    // 重建控制按钮
+    const ctrl = document.getElementById('dynamicControls');
+    ctrl.innerHTML = '';
+    for (let i = 0; i < faceCount; i++) {
+      ctrl.innerHTML += buildControls(i);
+    }
+
+    // 重建视频中的人脸
+    rebuildVideoFaces();
+
+    // 更新工具栏
+    updateToolbar();
+  }
+
+  function rebuildVideoFaces() {
+    const container = document.getElementById('monitorView');
+    if (!container) return;
+
+    const badge = container.querySelector('.face-count-badge');
+    container.querySelectorAll('.face-zone').forEach(el => el.remove());
+
+    if (faceCount === 0) return;
+
+    const zonesHtml = [];
+    const positions = [
+      { left: '4%', top: '5%', w: '38%', h: '50%' },
+      { left: '56%', top: '8%', w: '30%', h: '40%' },
+      { left: '4%', top: '52%', w: '28%', h: '38%' },
+      { left: '54%', top: '52%', w: '28%', h: '38%' },
+      { left: '28%', top: '12%', w: '22%', h: '30%' },
+    ];
+
+    for (let i = 0; i < faceCount; i++) {
+      const state = faceStates[i] || 'normal';
+      const c = colors[state];
+      const name = i === 0 ? faceNames[0] : faceNames[Math.min(i, MAX_FACES - 1)];
+      const ei = Math.min(i, faceEars.length - 1);
+      const pos = positions[i % positions.length];
+
+      zonesHtml.push(`
+        <div class="face-zone" style="left:${pos.left}; top:${pos.top}; width:${pos.w}; height:${pos.h}; border:2px solid ${c.fill};">
+          <div class="face-label" style="background:${c.fill}33; color:${c.deep};">${name} EAR: ${faceEars[ei]}</div>
+          <div style="position:absolute; left:28%; top:38%; width:18%; height:10%;">
+            ${[0,1,2,3,4,5].map(j => `<div class="eye-pt" style="left:${[0,20,45,70,55,30][j]}%; top:${[50,30,28,40,58,55][j]}%; background:${c.fill};"></div>`).join('')}
+          </div>
+          <div style="position:absolute; left:55%; top:35%; width:20%; height:12%;">
+            ${[0,1,2,3,4,5].map(j => `<div class="eye-pt" style="left:${[0,25,50,75,60,35][j]}%; top:${[50,28,25,35,55,55][j]}%; background:${c.fill};"></div>`).join('')}
+          </div>
+        </div>
+      `);
+    }
+
+    container.insertAdjacentHTML('afterbegin', zonesHtml.join(''));
+
+    if (badge) {
+      badge.innerHTML = `👤 检测到 ${faceCount} 人`;
+    }
+  }
+
+  function updateToolbar() {
+    const states = faceStates.slice(0, faceCount);
+    const worst = states.includes('severe') ? 'severe' : states.includes('mild') ? 'mild' : 'normal';
+    const cWorst = colors[worst];
+    document.querySelector('.status-badge').textContent = '★ ' + stateLabels[worst];
+    document.querySelector('.status-badge').style.color = cWorst.fill;
+
+    document.querySelector('.fps-label').textContent = `帧率: 29 fps    检测 ${faceCount} 人`;
+  }
+
+  function setFaceState(index, state, btn) {
+    faceStates[index] = state;
+    rebuildUI();
+
+    // 仅清除当前行 active
+    const parent = btn.parentNode;
+    parent.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  function setFaceCount(count) {
+    if (count < 0) count = 0;
+    if (count > 20) count = 20;
+    faceCount = count;
+    while (faceStates.length < count) faceStates.push('normal');
+    faceStates = faceStates.slice(0, count);
+    rebuildUI();
+  }
+
+  function toggleMonitor(monitoring) {
+    document.getElementById('pauseView').style.display = monitoring ? 'none' : 'flex';
+    document.getElementById('monitorView').style.display = monitoring ? 'block' : 'none';
+
+    document.querySelectorAll('.monitor-toggle-row:first-child .toggle-pill button').forEach(b => b.classList.remove('active'));
+    event.target.classList.add('active');
+
+    const statusBar = document.querySelector('.status-bar');
+    const firstLabel = statusBar.querySelector('span:first-child');
+    if (monitoring) {
+      firstLabel.innerHTML = '<span class="status-dot on"></span> 观测已启';
+    } else {
+      firstLabel.innerHTML = '<span class="status-dot"></span> 观测未启';
+    }
+
+    const btn = document.querySelector('.btn-monitor');
+    btn.textContent = monitoring ? '■ 停止监测' : '▶ 开始监测';
+  }
+</script>
+
+</body>
+</html>
