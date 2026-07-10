@@ -265,28 +265,30 @@
 }
 
 .metric-bar {
-    -fx-pref-height: 3;
-    -fx-max-height: 3;
+    -fx-pref-height: 12;
+    -fx-max-height: 12;
 }
 
 .metric-bar .bar {
-    -fx-background-color: #A8E6CF;
-    -fx-background-radius: 2;
+    -fx-background-color: #4CAF50;
+    -fx-background-radius: 3;
     -fx-padding: 0;
+    -fx-min-height: 12;
 }
 
 .metric-bar .track {
-    -fx-background-color: #F0ECF5;
-    -fx-background-radius: 2;
+    -fx-background-color: #E0E0E0;
+    -fx-background-radius: 3;
     -fx-padding: 0;
+    -fx-min-height: 12;
 }
 
 .metric-bar-mild .bar {
-    -fx-background-color: #FFD3B6;
+    -fx-background-color: #FF9800;
 }
 
 .metric-bar-severe .bar {
-    -fx-background-color: #FF8B94;
+    -fx-background-color: #F44336;
 }
 
 .metric-value-text {

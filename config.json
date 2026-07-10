@@ -10,7 +10,8 @@
     "closedFrames": 8
   },
   "window": {
-    "size": 90
+    "size": 90,
+    "closeBehavior": "ask"
   },
   "fatigue": {
     "yellow": 30.0,

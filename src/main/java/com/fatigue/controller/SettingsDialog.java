@@ -295,6 +295,24 @@ public class SettingsDialog {
         notificationEnabled.getStyleClass().add("settings-label");
         addRow(grid, row++, "弹窗通知", notificationEnabled, "严重疲劳时在右下角显示通知");
 
+        // --- 窗口关闭行为 ---
+        addSectionHeader(grid, row++, "窗口");
+
+        javafx.collections.ObservableList<String> closeBehaviorOptions = javafx.collections.FXCollections.observableArrayList(
+                "每次询问", "最小化到托盘", "直接退出"
+        );
+        ComboBox<String> closeBehaviorCombo = new ComboBox<>(closeBehaviorOptions);
+        String currentCloseBehavior = cfg.getCloseBehavior();
+        String closeBehaviorDisplay = switch (currentCloseBehavior) {
+            case "minimize_to_tray" -> "最小化到托盘";
+            case "exit" -> "直接退出";
+            default -> "每次询问";
+        };
+        closeBehaviorCombo.setValue(closeBehaviorDisplay);
+        closeBehaviorCombo.setPrefWidth(180);
+        closeBehaviorCombo.getStyleClass().add("settings-spinner");
+        addRow(grid, row++, "点击 × 时", closeBehaviorCombo, "关闭按钮的行为");
+
         // 设置列宽
         grid.getColumnConstraints().addAll(
                 col(100),   // 标签列
@@ -344,6 +362,15 @@ public class SettingsDialog {
 
                 // 保存通知设置
                 cfg.setNotificationEnabled(notificationEnabled.isSelected());
+
+                // 保存关闭行为设置
+                String selectedCloseBehavior = closeBehaviorCombo.getValue();
+                String closeBehaviorValue = switch (selectedCloseBehavior) {
+                    case "最小化到托盘" -> "minimize_to_tray";
+                    case "直接退出" -> "exit";
+                    default -> "ask";
+                };
+                cfg.setCloseBehavior(closeBehaviorValue);
 
                 // 持久化到 config.json
                 cfg.save();

@@ -228,6 +228,19 @@ public class AppConfig {
     }
 
     /**
+     * 获取点击关闭按钮(×)时的行为。
+     * @return "minimize_to_tray"=最小化到托盘, "exit"=直接退出, "ask"=每次询问
+     */
+    public String getCloseBehavior() {
+        return getString("window", "closeBehavior", "ask");
+    }
+
+    /** 设置点击关闭按钮(×)时的行为 */
+    public void setCloseBehavior(String val) {
+        ensureGroup("window").addProperty("closeBehavior", val);
+    }
+
+    /**
      * 将当前内存中的配置写入 config.json 文件。
      * setter 只修改内存，调用 save() 后才持久化到磁盘。
      */
