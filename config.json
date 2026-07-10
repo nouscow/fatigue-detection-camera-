@@ -10,7 +10,8 @@
     "closedFrames": 8
   },
   "window": {
-    "size": 90
+    "size": 90,
+    "closeBehavior": "ask"
   },
   "fatigue": {
     "yellow": 30.0,
@@ -20,6 +21,11 @@
     "lostTimeout": 180
   },
   "alarm": {
-    "sound": "audio/alert.wav"
+    "sound": "audio/alert.wav",
+    "trimStart": -1.0,
+    "trimEnd": -1.0
+  },
+  "notification": {
+    "enabled": true
   }
 }

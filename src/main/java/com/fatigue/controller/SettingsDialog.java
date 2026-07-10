@@ -206,10 +206,9 @@ public class SettingsDialog {
             }
             File selected = fc.showOpenDialog(dialog.getOwner());
             if (selected != null) {
-                customAlarmField.setText(selected.getAbsolutePath());
-                customAlarmName.setText(selected.getName());
-                // 自动切换到"自定义..."
-                soundComboBox.setValue("自定义...");
+                // 检查音频时长，如果超过7.5秒则弹出截取窗口
+                javafx.stage.Stage ownerStage = (dialog.getOwner() instanceof javafx.stage.Stage) ? (javafx.stage.Stage) dialog.getOwner() : null;
+                checkAndTrimAudio(selected, customAlarmField, customAlarmName, soundComboBox, ownerStage);
             }
         });
 
@@ -288,6 +287,32 @@ public class SettingsDialog {
         alarmVBox.setAlignment(Pos.CENTER_LEFT);
         addRow(grid, row++, "音效选择", alarmVBox, "选择内置音效或自定义音频文件");
 
+        // --- 通知设置 ---
+        addSectionHeader(grid, row++, "通知");
+
+        CheckBox notificationEnabled = new CheckBox("启用右下角弹窗通知");
+        notificationEnabled.setSelected(cfg.isNotificationEnabled());
+        notificationEnabled.getStyleClass().add("settings-label");
+        addRow(grid, row++, "弹窗通知", notificationEnabled, "严重疲劳时在右下角显示通知");
+
+        // --- 窗口关闭行为 ---
+        addSectionHeader(grid, row++, "窗口");
+
+        javafx.collections.ObservableList<String> closeBehaviorOptions = javafx.collections.FXCollections.observableArrayList(
+                "每次询问", "最小化到托盘", "直接退出"
+        );
+        ComboBox<String> closeBehaviorCombo = new ComboBox<>(closeBehaviorOptions);
+        String currentCloseBehavior = cfg.getCloseBehavior();
+        String closeBehaviorDisplay = switch (currentCloseBehavior) {
+            case "minimize_to_tray" -> "最小化到托盘";
+            case "exit" -> "直接退出";
+            default -> "每次询问";
+        };
+        closeBehaviorCombo.setValue(closeBehaviorDisplay);
+        closeBehaviorCombo.setPrefWidth(180);
+        closeBehaviorCombo.getStyleClass().add("settings-spinner");
+        addRow(grid, row++, "点击 × 时", closeBehaviorCombo, "关闭按钮的行为");
+
         // 设置列宽
         grid.getColumnConstraints().addAll(
                 col(100),   // 标签列
@@ -323,6 +348,30 @@ public class SettingsDialog {
                 }
                 cfg.setAlarmSoundPath(alarmPath);
 
+                // 保存截取时间（如果有）
+                Object userData = customAlarmField.getUserData();
+                if (userData instanceof double[]) {
+                    double[] trimTimes = (double[]) userData;
+                    cfg.setAlarmTrimStart(trimTimes[0]);
+                    cfg.setAlarmTrimEnd(trimTimes[1]);
+                } else {
+                    // 没有截取信息，重置为 -1
+                    cfg.setAlarmTrimStart(-1.0);
+                    cfg.setAlarmTrimEnd(-1.0);
+                }
+
+                // 保存通知设置
+                cfg.setNotificationEnabled(notificationEnabled.isSelected());
+
+                // 保存关闭行为设置
+                String selectedCloseBehavior = closeBehaviorCombo.getValue();
+                String closeBehaviorValue = switch (selectedCloseBehavior) {
+                    case "最小化到托盘" -> "minimize_to_tray";
+                    case "直接退出" -> "exit";
+                    default -> "ask";
+                };
+                cfg.setCloseBehavior(closeBehaviorValue);
+
                 // 持久化到 config.json
                 cfg.save();
 
@@ -344,6 +393,230 @@ public class SettingsDialog {
         return dialog.getResult() == saveBtn;
     }
 
+    // ========== 音频截取功能 ==========
+
+    /**
+     * 检查音频时长，如果超过7.5秒则弹出截取对话框。
+     */
+    private static void checkAndTrimAudio(File audioFile, TextField pathField, Label nameLabel, 
+                                          ComboBox<String> comboBox, javafx.stage.Stage owner) {
+        try {
+            String url = audioFile.toURI().toString();
+            javafx.scene.media.Media media = new javafx.scene.media.Media(url);
+            javafx.scene.media.MediaPlayer player = new javafx.scene.media.MediaPlayer(media);
+            
+            // 等待元数据加载完成
+            player.setOnReady(() -> {
+                double durationSec = media.getDuration().toSeconds();
+                System.out.println("[SettingsDialog] 音频时长: " + String.format("%.2f", durationSec) + " 秒");
+                
+                if (durationSec > 7.5) {
+                    player.stop();
+                    player.dispose();
+                    // 弹出截取对话框
+                    showTrimDialog(audioFile, pathField, nameLabel, comboBox, owner);
+                } else {
+                    // 时长符合要求，直接使用
+                    player.dispose();
+                    pathField.setText(audioFile.getAbsolutePath());
+                    nameLabel.setText(audioFile.getName());
+                    comboBox.setValue("自定义...");
+                }
+            });
+            
+            // 设置超时保护，防止元数据加载卡住
+            javafx.animation.PauseTransition timeout = new javafx.animation.PauseTransition(javafx.util.Duration.seconds(3));
+            timeout.setOnFinished(ev -> {
+                if (player.getStatus() == javafx.scene.media.MediaPlayer.Status.UNKNOWN) {
+                    System.err.println("[SettingsDialog] 音频元数据加载超时，直接使用原文件");
+                    player.dispose();
+                    pathField.setText(audioFile.getAbsolutePath());
+                    nameLabel.setText(audioFile.getName());
+                    comboBox.setValue("自定义...");
+                }
+            });
+            timeout.play();
+            
+        } catch (Exception ex) {
+            System.err.println("[SettingsDialog] 音频检查失败: " + ex.getMessage());
+            // 出错时直接使用原文件
+            pathField.setText(audioFile.getAbsolutePath());
+            nameLabel.setText(audioFile.getName());
+            comboBox.setValue("自定义...");
+        }
+    }
+
+    /**
+     * 显示音频截取对话框。
+     */
+    private static void showTrimDialog(File audioFile, TextField pathField, Label nameLabel, 
+                                       ComboBox<String> comboBox, javafx.stage.Stage owner) {
+        Dialog<ButtonType> trimDialog = new Dialog<>();
+        trimDialog.setTitle("截取音频");
+        trimDialog.setHeaderText("音频超过7.5秒，请截取需要的部分（最长7.5秒）");
+        if (owner != null) {
+            trimDialog.initOwner(owner);
+        }
+        
+        ButtonType confirmBtn = new ButtonType("确认截取", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        trimDialog.getDialogPane().getButtonTypes().addAll(confirmBtn, cancelBtn);
+        trimDialog.getDialogPane().getStylesheets().add(SettingsDialog.class.getResource("/css/style.css").toExternalForm());
+        
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(16));
+        content.getStyleClass().add("settings-dialog");
+        
+        // 播放器
+        String url = audioFile.toURI().toString();
+        javafx.scene.media.Media media = new javafx.scene.media.Media(url);
+        javafx.scene.media.MediaPlayer player = new javafx.scene.media.MediaPlayer(media);
+        
+        // 总时长
+        double totalDuration = media.getDuration().toSeconds();
+        Label durationLabel = new Label(String.format("总时长: %.2f 秒", totalDuration));
+        durationLabel.getStyleClass().add("settings-label");
+        
+        // 滑块：起始时间和结束时间
+        Slider startSlider = new Slider(0, totalDuration, 0);
+        startSlider.setShowTickLabels(true);
+        startSlider.setShowTickMarks(true);
+        startSlider.setMajorTickUnit(Math.max(1, totalDuration / 10));
+        startSlider.setBlockIncrement(0.1);
+        startSlider.setPrefWidth(300);
+        startSlider.getStyleClass().add("trim-slider");
+        
+        Slider endSlider = new Slider(0, totalDuration, Math.min(7.5, totalDuration));
+        endSlider.setShowTickLabels(true);
+        endSlider.setShowTickMarks(true);
+        endSlider.setMajorTickUnit(Math.max(1, totalDuration / 10));
+        endSlider.setBlockIncrement(0.1);
+        endSlider.setPrefWidth(300);
+        endSlider.getStyleClass().add("trim-slider");
+        
+        Label startLabel = new Label(String.format("开始: %.2f 秒", 0.0));
+        Label endLabel = new Label(String.format("结束: %.2f 秒", Math.min(7.5, totalDuration)));
+        
+        // 限制截取长度不超过7.5秒
+        endSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
+            double start = startSlider.getValue();
+            double end = newVal.doubleValue();
+            if (end - start > 7.5) {
+                endSlider.setValue(start + 7.5);
+            }
+            if (end <= start) {
+                endSlider.setValue(start + 0.5);
+            }
+            endLabel.setText(String.format("结束: %.2f 秒 (%.2f 秒)", end, end - start));
+        });
+        
+        startSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
+            double end = endSlider.getValue();
+            double start = newVal.doubleValue();
+            if (end - start > 7.5) {
+                startSlider.setValue(end - 7.5);
+            }
+            if (start >= end) {
+                startSlider.setValue(end - 0.5);
+            }
+            startLabel.setText(String.format("开始: %.2f 秒", start));
+        });
+        
+        // 播放/暂停按钮
+        Button playBtn = new Button("▶ 播放选中部分");
+        Button stopBtn = new Button("⏹ 停止");
+        HBox playBox = new HBox(8, playBtn, stopBtn);
+        
+        javafx.scene.media.MediaPlayer[] trimPlayerHolder = new javafx.scene.media.MediaPlayer[1];
+        
+        playBtn.setOnAction(ev -> {
+            if (trimPlayerHolder[0] != null) {
+                trimPlayerHolder[0].stop();
+                trimPlayerHolder[0].dispose();
+            }
+            double startTime = startSlider.getValue();
+            double endTime = endSlider.getValue();
+            
+            javafx.scene.media.Media trimMedia = new javafx.scene.media.Media(url);
+            javafx.scene.media.MediaPlayer trimPlayer = new javafx.scene.media.MediaPlayer(trimMedia);
+            trimPlayerHolder[0] = trimPlayer;
+            
+            trimPlayer.seek(javafx.util.Duration.seconds(startTime));
+            trimPlayer.play();
+            
+            // 到达结束时间自动停止
+            javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
+                @Override
+                public void handle(long now) {
+                    if (trimPlayer.getCurrentTime().toSeconds() >= endTime) {
+                        trimPlayer.stop();
+                        this.stop();
+                    }
+                }
+            };
+            timer.start();
+            
+            trimPlayer.setOnEndOfMedia(() -> {
+                timer.stop();
+                trimPlayer.dispose();
+                trimPlayerHolder[0] = null;
+            });
+        });
+        
+        stopBtn.setOnAction(ev -> {
+            if (trimPlayerHolder[0] != null) {
+                trimPlayerHolder[0].stop();
+                trimPlayerHolder[0].dispose();
+                trimPlayerHolder[0] = null;
+            }
+        });
+        
+        content.getChildren().addAll(
+            durationLabel,
+            new Label("截取范围:"),
+            startSlider, startLabel,
+            endSlider, endLabel,
+            playBox
+        );
+        
+        trimDialog.getDialogPane().setContent(content);
+        
+        // 对话框显示后，滑块已渲染到场景中，此时 lookup(".track") 才能找到节点
+        trimDialog.setOnShown(event -> {
+            // 初始化蓝色填充
+            updateSliderStyle(startSlider, totalDuration);
+            updateSliderStyle(endSlider, totalDuration);
+            
+            // 监听值变化，动态更新蓝色填充
+            startSlider.valueProperty().addListener((obs, oldVal, newVal) -> 
+                updateSliderStyle(startSlider, totalDuration));
+            endSlider.valueProperty().addListener((obs, oldVal, newVal) -> 
+                updateSliderStyle(endSlider, totalDuration));
+        });
+        
+        trimDialog.setResultConverter(btn -> {
+            if (btn == confirmBtn) {
+                // 保存原文件路径和截取信息
+                pathField.setText(audioFile.getAbsolutePath());
+                nameLabel.setText(audioFile.getName() + " (已截取)");
+                comboBox.setValue("自定义...");
+                
+                // 存储截取信息到 UserData，供保存时使用
+                double startTime = startSlider.getValue();
+                double endTime = endSlider.getValue();
+                pathField.setUserData(new double[]{startTime, endTime});
+                
+                player.dispose();
+                return confirmBtn;
+            } else {
+                player.dispose();
+                return null;
+            }
+        });
+        
+        trimDialog.showAndWait();
+    }
+
     // ========== UI 辅助方法 ==========
 
     private static Slider createSlider(double min, double max, double value, double step) {
@@ -363,6 +636,23 @@ public class SettingsDialog {
         box.setAlignment(Pos.CENTER_LEFT);
         HBox.setHgrow(slider, Priority.ALWAYS);
         return box;
+    }
+
+    /**
+     * 动态更新滑块的蓝色进度条样式。
+     * 通过 lookup 查找 track 节点并设置 linear-gradient 背景。
+     */
+    private static void updateSliderStyle(Slider slider, double max) {
+        javafx.scene.Node track = slider.lookup(".track");
+        if (track != null) {
+            double value = slider.getValue();
+            double percent = (value / max) * 100;
+            String style = String.format(
+                "-fx-background-color: linear-gradient(to right, #2196F3 0%%, #2196F3 %.1f%%, rgba(33,150,243,0.2) %.1f%%, rgba(33,150,243,0.2) 100%%);",
+                percent, percent
+            );
+            track.setStyle(style);
+        }
     }
 
     private static void addSectionHeader(GridPane grid, int row, String text) {

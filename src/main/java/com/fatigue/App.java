@@ -71,22 +71,66 @@ public class App extends Application {
             });
             trayManager.install();
 
-            // 窗口最小化时 → 隐藏到托盘
-            primaryStage.iconifiedProperty().addListener((obs, wasIconified, isIconified) -> {
-                if (isIconified && trayManager != null) {
-                    trayManager.hideToTray();
-                }
-            });
-
-            // 窗口关闭按钮 → 隐藏到托盘而非退出（用户可从托盘菜单退出）
+            // 窗口关闭按钮 → 根据设置决定行为
             primaryStage.setOnCloseRequest(event -> {
                 event.consume();
-                trayManager.hideToTray();
+                handleCloseRequest();
             });
         }
 
         primaryStage.show();
         System.out.println("[App] 应用已启动");
+    }
+
+    /**
+     * 处理窗口关闭请求，根据配置决定行为。
+     */
+    private void handleCloseRequest() {
+        String closeBehavior = com.fatigue.config.AppConfig.getInstance().getCloseBehavior();
+
+        switch (closeBehavior) {
+            case "minimize_to_tray":
+                // 最小化到托盘
+                trayManager.hideToTray();
+                break;
+
+            case "exit":
+                // 直接退出
+                Platform.exit();
+                break;
+
+            case "ask":
+            default:
+                // 弹出对话框询问
+                showCloseDialog();
+                break;
+        }
+    }
+
+    /**
+     * 显示关闭行为选择对话框。
+     */
+    private void showCloseDialog() {
+        javafx.scene.control.Dialog<javafx.scene.control.ButtonType> dialog = new javafx.scene.control.Dialog<>();
+        dialog.setTitle("关闭应用");
+        dialog.setHeaderText("请选择关闭行为");
+
+        javafx.scene.control.ButtonType minimizeBtn = new javafx.scene.control.ButtonType("最小化到托盘");
+        javafx.scene.control.ButtonType exitBtn = new javafx.scene.control.ButtonType("直接退出");
+        javafx.scene.control.ButtonType cancelBtn = new javafx.scene.control.ButtonType("取消", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+
+        dialog.getDialogPane().getButtonTypes().addAll(minimizeBtn, exitBtn, cancelBtn);
+
+        dialog.setResultConverter(btn -> {
+            if (btn == minimizeBtn) {
+                trayManager.hideToTray();
+            } else if (btn == exitBtn) {
+                Platform.exit();
+            }
+            return btn;
+        });
+
+        dialog.showAndWait();
     }
 
     @Override
