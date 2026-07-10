@@ -96,7 +96,8 @@ kii# 迭代计划（20 天）
 
 | 优先级 | 任务 | 负责人 | 说明 |
 |--------|------|--------|------|
-| P1 | 报警音效文件放置 | 全员 | 下载 alarm.wav 放入 `src/main/resources/audio/`，取消 MainController 中报警音效加载的注释 |
-| P2 | 用户手册与实际项目对齐 | 樊 | 手册中 jar 包名 `fatigue-monitor-1.0.jar` 改为实际 `fatigue-detection-camera-1.0-SNAPSHOT.jar`；补充 haarcascade_frontalface_default.xml 说明；FAQ 添加 face_mesh.onnx 模型下载地址 |
-| P3 | 端到端实测验证 | 沈 | 在真机上体验原型，记录交互问题和改进建议（原 D3 任务尚未执行） |
-| P3 | 录制第一阶段演示视频 | 沈 | 整理阶段成果截图，录制演示视频（原 D7 任务） |
+| ~~P1~~ | ~~报警音效文件放置~~ | ~~全员~~ | ✅ 已完成：`src/main/resources/audio/` 已有 alert.wav / beep.wav / chime.wav / ding.wav |
+| ~~P2~~ | ~~用户手册与实际项目对齐~~ | ~~樊~~ | ✅ 已完成：jar 包名已更正、haarcascade 说明已补充、config.json 格式已更新、设置面板和系统托盘使用说明已添加 |
+| P1 | 端到端实测验证 | 沈 | 在真机上体验原型，记录交互问题和改进建议（原 D3 任务尚未执行） |
+| P2 | 录制第一阶段演示视频 | 沈 | 整理阶段成果截图，录制演示视频（原 D7 任务） |
+| P2 | 离线演示模式 | 樊 | 准备预录视频文件，答辩时摄像头不可用作为备选 |
