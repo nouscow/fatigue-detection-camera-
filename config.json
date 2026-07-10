@@ -11,7 +11,7 @@
   },
   "window": {
     "size": 90,
-    "closeBehavior": "ask"
+    "closeBehavior": "exit"
   },
   "fatigue": {
     "yellow": 30.0,
