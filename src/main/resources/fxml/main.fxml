@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-    浅色/靛蓝主题 · 主界面 FXML 布局
+    暖色调/薰衣草主题 · 主界面 FXML 布局
 
     整体结构：BorderPane
-    ├── Top:    ToolBar（标题 + 副标题 + 按钮 + 帧率 + 状态）
-    ├── Center: StackPane（摄像头画面 + 关键点叠加层）
-    ├── Right:  VBox（人脸卡片列表）
+    ├── Top:    HBox 工具栏（标题 + 副标题 + 监测按钮 + 帧率 + 状态 + ⚙设置）
+    ├── Center: StackPane（摄像头画面 640x480 + 关键点叠加层）
+    ├── Right:  VBox（人脸卡片列表，340px 宽）
     └── Bottom: HBox（底部状态栏）
 
-    设计语言：简洁现代 — 浅色背景 + 靛蓝强调 + 卡片式多人脸监测
+    设计语言：温暖柔和 — 暖白底色 + 薰衣草紫强调 + 薄荷/浅琥珀/珊瑚粉三态
 -->
 
 <?import javafx.geometry.Insets?>

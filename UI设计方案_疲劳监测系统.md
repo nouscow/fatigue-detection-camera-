@@ -1,92 +1,112 @@
 # UI 设计方案 · 人物疲劳监测系统
 
-> 浅色/靛蓝现代主题
+> 暖色调/薰衣草主题
 >
-> 设计语言：简洁现代 · 轻量通透 · 专业克制
+> 设计语言：温暖柔和 · 暖白底色 · 薰衣草紫强调 · 清新通透
 >
-> 色板：浅蓝灰底色，靛蓝主色，紫色过渡，玫红预警，纯白内容区
+> 色板：暖白霜底色，薰衣草紫主色，薄荷/浅琥珀/珊瑚粉三态，纯白内容区
 >
-> 风格：清新安静、现代工具感、专注于信息呈现而非装饰
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
+> 风格：温暖安静、现代工具感、专注于数据呈现而非装饰
 
 ---
 
 ## 一、设计理念
 
-本界面采用**现代浅色设计语言**，以靛蓝（Indigo）为核心主色，搭配浅蓝灰底色营造轻盈通透的视觉感受。整体风格追求简洁克制，不添加多余装饰，让用户注意力集中在监测数据本身。状态色采用靛蓝 → 紫色 → 玫红的渐进色阶，既保证辨识度又不会引起视觉疲劳。
+本界面采用**暖色调设计语言**，以薰衣草紫（Lavender）为核心强调色，搭配暖白霜底色营造温暖、通透的视觉感受。整体风格追求柔和克制，不添加多余装饰，让用户注意力集中在监测数据本身。
+
+三态颜色选用低饱和度的 pastel 色系，视觉柔和但区分度足够。
 
 | 状态 | 色名 | 设计意图 |
 |------|------|----------|
-| 正常 | **靛蓝** `#3A7BD5` | 平静、正常运转，低干扰 |
-| 轻度疲劳 | **紫色** `#7B5CB8` | 柔和过渡，温和提醒 |
-| 重度疲劳 | **玫红** `#D44060` | 明确但不刺眼的预警 |
+| 正常 | **薄荷** `#A8E6CF` | 清新、平静，不打扰，安心感 |
+| 轻度疲劳 | **浅琥珀** `#FFD3B6` | 温暖、留意，柔和的提醒 |
+| 重度疲劳 | **珊瑚粉** `#FF8B94` | 关注但不恐慌，醒目但不刺眼 |
 
 > **字体方案**：
-> - 全局字体：`"Inter", "Segoe UI", "Microsoft YaHei", system-ui`
-> - 优先使用 Inter 提供清晰的数字与英文显示
-> - Microsoft YaHei 保障中文标签的可读性
+> - 全局字体：`"Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui`
+> - Noto Sans CJK SC 提供中日韩全覆盖
+> - Microsoft YaHei 保障 Windows 中文可读性
 > - system-ui 作为兜底确保系统级兼容
 
 ---
 
-## 二、色板总览（浅色/靛蓝现代主题）
+## 二、色板总览（暖色调/薰衣草主题）
 
 ### 2.1 种子色（CSS 变量）
 
 | 变量名 | 色值 (HEX) | 名称 | 应用 |
 |--------|-----------|------|------|
-| `--seed-bg` | `#E8EEF6` | 浅蓝灰 | 全局背景底色 |
-| `--seed-fg` | `#1E2538` | 深墨 | 主要文字、视频区背景 |
-| `--seed-primary` | `#5B6FB5` | 靛蓝主色 | 标题、按钮、面板强调 |
-| `--state-normal` | `#3A7BD5` | 靛蓝 | 正常状态色 |
-| `--state-mild` | `#7B5CB8` | 紫色 | 轻度疲劳状态色 |
-| `--state-severe` | `#D44060` | 玫红 | 重度疲劳状态色 |
+| `--seed-bg` | `#F0ECF5` | 雾薰衣草 | 全局背景底色 |
+| `--seed-fg` | `#4A4A6A` | 柔灰黑 | 主要文字 |
+| `--seed-primary` | `#C3AED6` | 薰衣草紫 | 标题装饰、按钮边框、分隔线 |
+| `--seed-accent` | `#B09EC8` | 浅薰衣草 | 辅助强调 |
+| `--seed-surface` | `#FDF6F0` | 暖白霜 | 卡片/面板表面色 |
+| `--state-normal` | `#A8E6CF` | 薄荷 | 正常状态色 |
+| `--state-mild` | `#FFD3B6` | 浅琥珀 | 轻度疲劳状态色 |
+| `--state-severe` | `#FF8B94` | 珊瑚粉 | 重度疲劳状态色 |
 
 ### 2.2 三态疲劳色（核心语义色）
 
 | 状态 | 疲劳指数 | 色名 | 色值 (HEX) | 用途 |
 |------|----------|------|-----------|------|
-| 正常 | 0-29 | **靛蓝** | `#3A7BD5` | ProgressBar、状态文字、仪表环 |
-| 轻度疲劳 | 30-59 | **紫色** | `#7B5CB8` | ProgressBar、状态文字、辉光 |
-| 重度疲劳 | 60-100 | **玫红** | `#D44060` | 闪烁背景、报警文字、脉冲光环 |
+| 正常 | 0–29 | **薄荷** | `#A8E6CF` | ProgressBar、环形指示器、状态文字、辉光 |
+| 轻度疲劳 | 30–59 | **浅琥珀** | `#FFD3B6` | ProgressBar、环形指示器、辉光 |
+| 重度疲劳 | 60–100 | **珊瑚粉** | `#FF8B94` | 闪烁、报警文字、脉冲光环 |
 
-> 设计说明：
-> - 靛蓝色沉稳专业，适合长时间工作场景
-> - 紫色作为过渡色，警示但不突兀，与靛蓝形成自然色阶
-> - 玫红色辨识度高，足以引起注意但比纯红更柔和
-
-### 2.3 浅色主题色板
+### 2.3 浅色主题完整色板
 
 ```
-                ┌─ 文字色 ──────────────────────┐
-                │  #1E2538  深墨（主文字）         │
-                │  #5B6FB5  靛蓝主色（标题/强调）   │
-                │  #C8D0E8  浅蓝灰（辅助文字/标注） │
+                        ┌────── 文字色阶 ───────┐
+                        │  #4A4A6A  柔灰黑（主文字）│
+                        │  #5A5A7A  次文字          │
+                        │  #8A8AA0  淡紫灰（辅助） │
+                        │  #B0B0C8  浅灰紫（弱化） │
+                        │  #C0C0D0  极浅（占位/标签）│
+                        └──────────────────────┘
+
+                ┌──────────── 强调点缀 ────────────┐
+                │  #C3AED6  薰衣草紫（分隔/装饰/按钮）│
+                │  #B09EC8  浅薰衣草（辅助强调）     │
                 └──────────────────────────────────┘
 
-        ┌─────── 状态色 ─────────────────┐
-        │  #3A7BD5  靛蓝（正常态）          │
-        │  #7B5CB8  紫色（轻度疲劳）        │
-        │  #D44060  玫红（重度疲劳）        │
-        └──────────────────────────────────┘
+     ┌─────────────── 底色阶 (由浅到深) ──────────────────┐
+     │  #FDF6F0  暖白霜（主背景色 / 卡片表面色）             │
+     │  #FFFFFF  纯白（右侧面板 / 工具栏）                  │
+     │  #FDF9F5  暖白微霜（人脸卡片底色）                   │
+     │  #F8F4F0  米灰（状态栏背景）                         │
+     │  #F5F0FF  浅薰衣草白（hover 底色 / 渐变终点）        │
+     │  #F0ECF5  雾薰衣草（选中底色 / 按钮默认底色）        │
+     │  #E8E0F0  深薰衣草（hover/press 反馈）               │
+     └──────────────────────────────────────────────────┘
 
-┌─────────────── 背景/面板色 ─────────────────┐
-│  #E8EEF6  浅蓝灰（最深 — 全局背景）           │
-│  #FFFFFF  纯白（状态栏背景）                   │
-│  rgba(242,245,250,0.60)  半透明白（右侧面板）  │
-│  #1E2538  深墨（视频区域背景）                │
-└──────────────────────────────────────────────┘
+     ┌─────────── 视频区域色 ───────────┐
+     │  #2A2540  深紫（视频区背景）       │
+     │  #1E1A30  极深紫（视频区暗角）     │
+     └───────────────────────────────────┘
+
+     ┌─────────── 阴影 & 边框 ───────────┐
+     │  rgba(195,174,214,0.20)  浅紫边框  │
+     │  rgba(195,174,214,0.12)  极淡分隔线│
+     │  rgba(0,0,0,0.04)  级别1 阴影      │
+     │  rgba(168,230,207,0.30)  薄荷边框  │
+     └───────────────────────────────────┘
 ```
 
 | 元素 | 色值 | 说明 |
 |------|------|------|
-| 全局背景 | `#E8EEF6` | 浅蓝灰底色，轻盈通透 |
-| 右侧面板背景 | `rgba(242,245,250,0.60)` | 半透明白，毛玻璃质感 |
-| 视频区背景 | `#1E2538` | 深色底衬，突出摄像头画面 |
-| 状态栏背景 | `#FFFFFF` | 纯白，清晰分隔 |
-| 主文字 | `#1E2538` | 深墨色，高对比度 |
-| 辅助文字 | `#C8D0E8` | 浅蓝灰，用于标注和提示 |
-| 主色 (Primary) | `#5B6FB5` | 靛蓝，按钮、标题、选中态 |
+| 全局背景渐变 | `#FDF6F0 → #F0ECF5 → #F5F0FF` | 暖白到雾薰衣草，纵向渐变 |
+| 工具栏 | `#FFFFFF` | 纯白 + 底部微阴影 |
+| 右侧面板 | `#FFFFFF` | 纯白 + 左侧微边框 |
+| 状态栏 | `#F8F4F0` | 米灰，视觉下沉 |
+| 人脸卡片 | `#FDF9F5` | 暖白微霜底 + 状态色边框 |
+| 视频区 | `#2A2540` | 深紫底，突出摄像头画面 |
+| 主文字 | `#4A4A6A` | 柔灰黑，比纯黑柔和 |
+| 辅助文字 | `#8A8AA0` | 淡紫灰，用于帧率等次要信息 |
+| 弱化文字 | `#B0B0C8` | 用于运行时长、占位文本 |
+| 强调色 | `#C3AED6` | 薰衣草紫，按钮边框、装饰线条 |
+| hover底色 | `#F5F0FF` | 浅薰衣草白，柔和反馈 |
+| 按钮默认 | `#F0ECF5` 边框 `#E0DCE8` | 雾薰衣草底 + 灰紫边框 |
+| 按钮 hover | `#F5F0FF` 边框 `#C3AED6` | 更亮薰衣草 + 薰衣草边框 |
 
 ---
 
@@ -95,8 +115,7 @@
 ```
  ╔══════════════════════════════════════════════════════════════════════╗
  ║  ┌────────────────────────────────────────────────────────────────┐  ║
- ║  │  人物疲劳监测系统                    [ 开始监测 ] | 29fps | ● 待机 │  ║  ← 顶部工具栏
- ║  │  实时视觉分析                                                  │  ║
+ ║  │  人物疲劳监测系统  | 实时视觉分析    [开始监测] │ --fps │ ● 待机  ⚙ │  ║  ← 顶部工具栏
  ║  └────────────────────────────────────────────────────────────────┘  ║
  ║  ┌──────────────────────────────┬─────────────────────────────────┐  ║
  ║  │                              │  ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐  │  ║
@@ -112,7 +131,7 @@
  ║  │      │              │       │  │ └──────────────────────────┘│  │  ║
  ║  │      └──────────────┘       │  │ ┌──────────────────────────┐│  │  ║
  ║  │                              │  │ │ #2         重度疲劳     ││  │  ║
- ║  │      ～～ 波浪动画层 ～～     │  │ │ EAR ██████░░░░ 0.198   ││  │  ║
+ ║  │                              │  │ │ EAR ██████░░░░ 0.198   ││  │  ║
  ║  │                              │  │ │ 疲劳 ██████████ 72     ││  │  ║
  ║  │                              │  │ │   ┌──────────┐        ││  │  ║
  ║  │                              │  │ │   │    72    │        ││  │  ║
@@ -125,48 +144,47 @@
  ║  │  观测已启 | 画境: --x-- | 模型在线       运行时长: 02:35 | 视觉智能实验室 │  ║  ← 底部状态栏
  ║  └────────────────────────────────────────────────────────────────┘  ║
  ╚══════════════════════════════════════════════════════════════════════╝
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
 ```
 
 ### 布局层级关系
 
 ```
 BorderPane
-  ├── top:    HBox (工具栏)  ← 非 ToolBar 组件，使用普通 HBox
+  ├── top:    HBox (toolbar, 50px高, bg: #FFFFFF)
   │            ├── toolbar-title "人物疲劳监测系统"
   │            ├── toolbar-subtitle "实时视觉分析"
-  │            ├── Region (弹性占位，HBox.setHgrow=ALWAYS)
-  │            ├── btn-monitor "开始监测" / "停止监测"
-  │            ├── separator (Vertical Separator)
-  │            ├── fps label (toolbar-fps)
-  │            ├── separator (Vertical Separator)
-  │            ├── Circle (toolbar-status-dot, 状态指示点)
-  │            └── "待机" text (toolbar-status-text)
+  │            ├── Pane (弹性占位，HBox.setHgrow=ALWAYS)
+  │            ├── btn-monitor "开始监测" / "停止监测" (pill shape, radius 20)
+  │            ├── Separator (toolbar-divider)
+  │            ├── fpsLabel (toolbar-fps)
+  │            ├── Separator (toolbar-divider)
+  │            ├── Circle (statusIndicator, toolbar-status-dot)
+  │            ├── "待机" text (toolbar-status-text)
+  │            └── settingsButton "⚙" (btn-settings, 36x36)
   │
-  ├── center: StackPane (video-pane, 640x480, bg: #1E2538)
-  │            ├── ImageView (摄像头画面，preserveRatio=true)
-  │            ├── Canvas (眼部关键点叠加层)
-  │            └── Canvas (波浪动画层，位于底层)
+  ├── center: StackPane (videoPane, 640x480 fixed, bg: #2A2540)
+  │            ├── ImageView (videoView, 640x480, preserveRatio=false)
+  │            └── Canvas (landmarkCanvas, 640x480, 眼部关键点叠加层)
   │
-  ├── right:  VBox (face-list-panel, 340px 宽, bg: rgba(242,245,250,0.60))
+  ├── right:  VBox (face-list-panel, 340px fixed, bg: #FFFFFF)
   │            ├── face-list-header (HBox):
-  │            │    ├── faceCountBadge "N" (face-list-num)
+  │            │    ├── faceCountBadge "N" (face-list-num, 薰衣草圆徽标)
   │            │    ├── "多脸监测" title (face-list-title)
-  │            │    ├── Region (弹性占位)
+  │            │    ├── Pane (弹性占位)
   │            │    └── "实时追踪" subtitle (face-list-sub)
-  │            └── ScrollPane (face-list-scroll):
-  │                 └── VBox (faceListPane / face-list-cards)
+  │            └── ScrollPane (face-list-scroll, 透明背景, 隐藏滚动条):
+  │                 └── VBox (faceListPane / face-list-cards, spacing=8)
   │                      └── [face-card * N]
   │
-  └── bottom: HBox (status-bar, bg: #FFFFFF)
+  └── bottom: HBox (status-bar, 32px高, bg: #F8F4F0)
                ├── "观测已启" (status-item)
-               ├── separator
-               ├── "画境: --x--" (status-item)
-               ├── separator
-               ├── "模型在线" (status-item)
-               ├── Region (弹性占位)
-               ├── "运行时长: mm:ss" (status-item)
-               ├── separator
+               ├── Separator (status-divider)
+               ├── "画境: --x--" (resolutionLabel, status-item)
+               ├── Separator (status-divider)
+               ├── "模型在线" (modelLabel, status-item)
+               ├── Pane (弹性占位)
+               ├── "运行时长: 00:00" (timeLabel, status-item)
+               ├── Separator (status-divider)
                └── "视觉智能实验室" (status-brand)
 ```
 
@@ -175,35 +193,37 @@ BorderPane
 ```
 VBox (face-card / face-card-normal | face-card-mild | face-card-severe)
   ├── card-header (HBox):
-  │    ├── face-id-badge "#N"
-  │    ├── Region (弹性占位)
+  │    ├── face-id-badge "#N" (薰衣草紫底, 圆角4)
+  │    ├── Pane (弹性占位)
   │    └── card-state label (文字色随状态变化)
   │
   ├── metric-row EAR (HBox):
-  │    ├── "EAR" (metric-label)
-  │    ├── ProgressBar (metric-bar / metric-bar-mild / metric-bar-severe)
+  │    ├── "EAR" (metric-label, 淡紫灰)
+  │    ├── ProgressBar (metric-bar / metric-bar-mild / metric-bar-severe, 3px高)
   │    └── "0.xxx" (metric-value-text)
   │
   ├── metric-row 疲劳 (HBox):
-  │    ├── "疲劳" (metric-label)
-  │    ├── ProgressBar (metric-bar / metric-bar-mild / metric-bar-severe)
+  │    ├── "疲劳" (metric-label, 淡紫灰)
+  │    ├── ProgressBar (metric-bar / metric-bar-mild / metric-bar-severe, 3px高)
   │    └── "NN" (metric-value-text)
   │
-  └── gauge-container (StackPane 80x80):
+  └── gauge-container (VBox 80px宽):
        ├── ProgressIndicator (gauge-ring / gauge-ring-mild / gauge-ring-severe, 80x80)
        └── VBox:
             ├── gauge-value "NN"
             └── gauge-unit "FATIGUE"
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
 ```
 
 ### 尺寸规格
 
 | 区域 | 尺寸 | 说明 |
 |------|------|------|
-| 视频区 | 640 x 480 (4:3) | 摄像头原始比例，不拉伸 |
-| 右侧面板 | 340px 宽 | 含人脸卡片列表 |
+| 视频区 | 640 x 480 (4:3) | 固定尺寸（pref/min/max），preserveRatio=false |
+| 右侧面板 | 340px 宽（固定） | 含人脸卡片列表 |
 | 仪表环 | 80 x 80 | ProgressIndicator gauge-ring |
+| 工具栏 | 50px 高 | 纯白底 + 底部微阴影 |
+| 状态栏 | 32px 高 | 米灰底 |
+| 人脸卡片 | spacing=10, padding=12 | 暖白微霜底 + 状态色边框 |
 
 ---
 
@@ -211,41 +231,45 @@ VBox (face-card / face-card-normal | face-card-mild | face-card-severe)
 
 ```
 ProgressIndicator (gauge-ring, 80x80)
-  ├── 正常 0-29   →  stroke: #3A7BD5 (靛蓝)
-  ├── 轻度 30-59  →  stroke: #7B5CB8 (紫色), styleClass: gauge-ring-mild
-  └── 重度 60-100 →  stroke: #D44060 (玫红), styleClass: gauge-ring-severe
+  ├── 正常 0-29   →  -fx-progress-color: #A8E6CF (薄荷)
+  ├── 轻度 30-59  →  -fx-progress-color: #FFD3B6 (浅琥珀), styleClass: gauge-ring-mild
+  └── 重度 60-100 →  -fx-progress-color: #FF8B94 (珊瑚粉), styleClass: gauge-ring-severe
 
-ProgressBar (metric-bar)
-  ├── 背景轨: 默认系统样式
+ProgressBar (metric-bar, 3px高)
+  ├── 背景轨: #F0ECF5 (雾薰衣草)
   └── 进度填充:
-        ├── 正常 → 默认样式 (#3A7BD5 靛蓝)
-        ├── 轻度 → styleClass: metric-bar-mild (#7B5CB8 紫色)
-        └── 重度 → styleClass: metric-bar-severe (#D44060 玫红)
+        ├── 正常 → #A8E6CF (薄荷)
+        ├── 轻度 → styleClass: metric-bar-mild (#FFD3B6 浅琥珀)
+        └── 重度 → styleClass: metric-bar-severe (#FF8B94 珊瑚粉)
 
 状态文字 (card-state)
-  ├── "正常"      →  #3A7BD5 (靛蓝)
-  ├── "轻度疲劳"   →  #7B5CB8 (紫色)
-  └── "重度疲劳"   →  #D44060 (玫红)
+  ├── "正常"      →  #A8E6CF (薄荷)
+  ├── "轻度疲劳"   →  #FFD3B6 (浅琥珀)
+  └── "重度疲劳"   →  #FF8B94 (珊瑚粉)
+
+人脸卡片边框 (face-card)
+  ├── normal → rgba(168,230,207,0.30) 薄荷边框
+  ├── mild   → rgba(255,211,182,0.40) 浅琥珀边框
+  └── severe → rgba(255,139,148,0.40) 珊瑚粉边框
 ```
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
 
 ### 眼部关键点绘制配色
 
 | 元素 | 主脸 (#1) | 其他人脸 |
 |------|-----------|----------|
-| 眼部轮廓线 | `#3A7BD5` 靛蓝 | `#7B5CB8` 紫色 |
-| 矩形框 | `#3A7BD5` 靛蓝 | `#7B5CB8` 紫色 |
-| EAR 虚线 | `#7B5CB8` 紫色 | `#7B5CB8` 紫色 |
-| 关键点圆点 | 白色外圈 + 靛蓝内圈 | 白色外圈 + 紫色内圈 |
-| 标注文字 | `#C8D0E8` 浅蓝灰 | `#C8D0E8` 浅蓝灰 |
+| 眼部轮廓线 | `#A8E6CF` 薄荷 | `#7B6E9E` 海雾紫 |
+| 矩形框 | `#A8E6CF` 薄荷 | `#7B6E9E` 海雾紫 |
+| EAR 虚线 | `#FFD3B6` 浅琥珀 | `#7B6E9E` 海雾紫 |
+| 关键点圆点 | 白色外圈 + 薄荷内圈 | 白色外圈 + 海雾紫内圈 |
+| 标注文字 | `#FFFFFF` 白色 | `#FFFFFF` 白色 |
 
 ### 波浪动画配色
 
 | 图层 | 颜色 (RGB) | 透明度 |
 |------|-----------|--------|
-| 第 1 层 | (91, 111, 181) 靛蓝 | α=0.4 |
-| 第 2 层 | (123, 92, 184) 紫色 | α=0.35 |
-| 第 3 层 | (58, 123, 213) 浅蓝 | α=0.3 |
+| 第 1 层 | (195, 174, 214) 薰衣草紫 | α=0.5 |
+| 第 2 层 | (168, 230, 207) 薄荷 | α=0.35 |
+| 第 3 层 | (176, 158, 200) 浅薰衣草 | α=0.25 |
 
 ---
 
@@ -253,9 +277,10 @@ ProgressBar (metric-bar)
 
 ### 1. 启动
 
-- 窗口显示摄像头画面区域（深色背景 `#1E2538`），等待用户操作
+- 窗口显示摄像头画面区域（深紫背景 `#2A2540`），等待用户操作
 - 顶部工具栏显示标题 "人物疲劳监测系统" 和副标题 "实时视觉分析"
-- 监测按钮显示 "开始监测"，状态指示点显示 "待机"
+- 监测按钮显示 "开始监测"（pill 形状，雾薰衣草底），齿轮按钮 ⚙ 可点击
+- 状态指示点显示薰衣草紫色 "待机"
 - 右侧面板显示空状态提示（empty-state-label）
 - 底部状态栏各项显示占位信息
 
@@ -271,23 +296,36 @@ ProgressBar (metric-bar)
 ### 3. 检测到人脸
 
 - 画面叠加眼部关键点标注（轮廓线 + 关键点圆点）
-- 主脸使用靛蓝色 `#3A7BD5`，其他人脸使用紫色 `#7B5CB8`
+- 主脸使用薄荷色 `#A8E6CF`，其他人脸使用海雾紫 `#7B6E9E`
 - 右侧面板出现对应的人脸卡片，显示 EAR、疲劳值、仪表环
 - 卡片头部显示 `#N` 编号和当前状态
 
 ### 4. 闭眼事件
 
 - EAR 值骤降 < 0.2
-- ProgressBar 和仪表环颜色切换：靛蓝 → 紫色 → 玫红
+- ProgressBar 和仪表环颜色切换：薄荷 → 浅琥珀 → 珊瑚粉
 - 卡片样式类切换：face-card-normal → face-card-mild → face-card-severe
 - 状态文字颜色同步变化
 
 ### 5. 重度疲劳 (>= 60)
 
-- 仪表环切换为玫红色 `#D44060`（gauge-ring-severe）
-- 状态文字 "重度疲劳" 玫红显示
+- 仪表环切换为珊瑚粉色 `#FF8B94`（gauge-ring-severe）
+- 状态文字 "重度疲劳" 珊瑚粉显示
 - 卡片样式切换为 face-card-severe
 - 状态指示点颜色变化
+
+### 6. 设置面板
+
+- 点击工具栏 ⚙ 齿轮按钮，弹出模态设置对话框
+- 支持运行时修改：模型路径、摄像头编号、EAR 阈值、闭眼帧数、滑窗大小、疲劳阈值、人脸丢失超时、报警音效
+- 保存后写入 config.json，AppConfig 热加载立即生效
+
+### 7. 系统托盘
+
+- 窗口最小化时缩至系统托盘图标
+- 摄像头继续采集，后台持续监测
+- 托盘右键菜单：恢复窗口 / 暂停监测 / 退出
+- 双击托盘图标恢复窗口
 
 ---
 
@@ -295,82 +333,80 @@ ProgressBar (metric-bar)
 
 | 元素 | 正常态 | 闪烁态 |
 |------|--------|--------|
-| 仪表环 | `#3A7BD5` 靛蓝 | `#D44060` 玫红 + 脉冲动画 |
-| 状态文字 | 对应状态色 | `#D44060` 玫红加粗 |
-| 状态指示点 | 绿色/靛蓝 | `#D44060` 玫红呼吸 |
-| 卡片边框 | 无 / 对应色 | `#D44060` 玫红描边 |
+| 仪表环 | 薄荷 `#A8E6CF` | 珊瑚粉 `#FF8B94` + 脉冲动画 |
+| 状态文字 | 对应状态色 | 珊瑚粉加粗 |
+| 状态指示点 | 薰衣草紫 | 珊瑚粉呼吸 |
+| 卡片边框 | 状态对应色 | 珊瑚粉脉冲 keyframe 动画 |
 
 > 闪烁通过 Timeline 实现，频率根据严重程度调整
 
 ---
 
-## 七、FXML 骨架（现代风格 CSS 类名版）
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
+## 七、FXML 骨架
 
 ```xml
-<BorderPane fx:controller="com.fatigue.controller.MainController"
-            stylesheets="@../css/style.css"
+<BorderPane xmlns:fx="http://javafx.com/fxml"
+            fx:controller="com.fatigue.controller.MainController"
             styleClass="root-pane">
 
+    <!-- 顶部工具栏 -->
     <top>
-        <HBox styleClass="toolbar">
-            <Label text="人物疲劳监测系统" styleClass="toolbar-title" />
-            <Label text="实时视觉分析" styleClass="toolbar-subtitle" />
-            <Region HBox.setHgrow="ALWAYS" />
-            <Button fx:id="btnMonitor" styleClass="btn-monitor"
-                    text="开始监测" onAction="#onToggleMonitor" />
-            <Separator orientation="VERTICAL" />
-            <Label fx:id="fpsLabel" text="--fps" styleClass="toolbar-fps" />
-            <Separator orientation="VERTICAL" />
-            <Circle fx:id="statusDot" radius="4"
-                    styleClass="toolbar-status-dot" />
-            <Label text="待机" styleClass="toolbar-status-text" />
+        <HBox styleClass="toolbar" alignment="CENTER_LEFT" spacing="12">
+            <Label text="人物疲劳监测系统" styleClass="toolbar-title"/>
+            <Label text="实时视觉分析" styleClass="toolbar-subtitle"/>
+            <Pane HBox.hgrow="ALWAYS"/>
+            <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
+                    styleClass="btn-monitor"/>
+            <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
+            <Label fx:id="fpsLabel" text="-- fps" styleClass="toolbar-fps"/>
+            <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
+            <Circle fx:id="statusIndicator" radius="4" styleClass="toolbar-status-dot"/>
+            <Label text="待机" styleClass="toolbar-status-text"/>
+            <Button fx:id="settingsButton" text="⚙" onAction="#onOpenSettings"
+                    styleClass="btn-settings" prefWidth="36" prefHeight="36"/>
         </HBox>
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
     </top>
 
+    <!-- 中央视频区域 -->
     <center>
-        <StackPane styleClass="video-pane">
-            <Canvas fx:id="waveCanvas" width="640" height="480"
-                    styleClass="wave-canvas" />
-            <ImageView fx:id="videoView" preserveRatio="true" />
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
-            <Canvas fx:id="overlayCanvas" width="640" height="480" />
+        <StackPane fx:id="videoPane" styleClass="video-pane"
+                   prefWidth="640" prefHeight="480"
+                   minWidth="640" minHeight="480"
+                   maxWidth="640" maxHeight="480">
+            <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
+                       preserveRatio="false" smooth="true"/>
+            <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
         </StackPane>
     </center>
 
+    <!-- 右侧人脸卡片列表 -->
     <right>
-        <VBox styleClass="face-list-panel">
-            <HBox styleClass="face-list-header">
-                <Label fx:id="faceCountBadge" text="0"
-                       styleClass="face-list-num" />
-                <Label text="多脸监测" styleClass="face-list-title" />
-                <Region HBox.setHgrow="ALWAYS" />
-                <Label text="实时追踪" styleClass="face-list-sub" />
+        <VBox styleClass="face-list-panel" spacing="0">
+            <HBox styleClass="face-list-header" alignment="CENTER_LEFT" spacing="8">
+                <Label fx:id="faceCountBadge" text="0" styleClass="face-list-num"/>
+                <Label text="多脸监测" styleClass="face-list-title"/>
+                <Pane HBox.hgrow="ALWAYS"/>
+                <Label text="实时追踪" styleClass="face-list-sub"/>
             </HBox>
-            <ScrollPane styleClass="face-list-scroll" fitToWidth="true">
-                <VBox fx:id="faceListPane" styleClass="face-list-cards"
-                      spacing="4" />
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" vbarPolicy="AS_NEEDED"
+                        styleClass="face-list-scroll" VBox.vgrow="ALWAYS">
+                <VBox fx:id="faceListPane" spacing="8" styleClass="face-list-cards"/>
             </ScrollPane>
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
         </VBox>
     </right>
 
+    <!-- 底部状态栏 -->
     <bottom>
-        <HBox styleClass="status-bar">
-            <Label text="观测已启" styleClass="status-item" />
-            <Separator orientation="VERTICAL" styleClass="status-divider" />
-            <Label fx:id="resolutionLabel" text="画境: --x--"
-                   styleClass="status-item" />
-            <Separator orientation="VERTICAL" styleClass="status-divider" />
-            <Label fx:id="modelLabel" text="模型在线"
-                   styleClass="status-item" />
-            <Region HBox.setHgrow="ALWAYS" />
-            <Label fx:id="timeLabel" text="运行时长: 00:00"
-                   styleClass="status-item" />
-            <Separator orientation="VERTICAL" styleClass="status-divider" />
-            <Label text="视觉智能实验室" styleClass="status-brand" />
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
+        <HBox styleClass="status-bar" alignment="CENTER_LEFT" spacing="12">
+            <Label text="观测已启" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label fx:id="resolutionLabel" text="画境: --x--" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label fx:id="modelLabel" text="模型在线" styleClass="status-item"/>
+            <Pane HBox.hgrow="ALWAYS"/>
+            <Label fx:id="timeLabel" text="运行时长: 00:00" styleClass="status-item"/>
+            <Separator orientation="VERTICAL" styleClass="status-divider"/>
+            <Label text="视觉智能实验室" styleClass="status-brand"/>
         </HBox>
     </bottom>
 
@@ -379,228 +415,89 @@ ProgressBar (metric-bar)
 
 ---
 
-## 七、CSS 样式要点
+## 八、CSS 样式要点
 
 ```css
 /* ── 全局背景 ── */
 .root-pane {
-    -fx-background-color: #E8EEF6;
-    -fx-font-family: "Inter", "Segoe UI", "Microsoft YaHei", system-ui;
+    -fx-background-color: linear-gradient(to bottom, #FDF6F0, #F0ECF5, #F5F0FF);
+    -fx-font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 /* ── 种子色变量 ── */
 .root {
-    -seed-bg: #E8EEF6;
-    -seed-fg: #1E2538;
-    -seed-primary: #5B6FB5;
-    -state-normal: #3A7BD5;
-    -state-mild: #7B5CB8;
-    -state-severe: #D44060;
+    -seed-bg: #F0ECF5;
+    -seed-fg: #4A4A6A;
+    -seed-primary: #C3AED6;
+    -seed-accent: #B09EC8;
+    -seed-surface: #FDF6F0;
+    -surface-elevated: #FFFFFF;
+    -surface-hover: #E8E0F0;
+    -surface-video: #2A2540;
+    -text-muted: #5A5A7A;
+    -text-dim: #B0B0C8;
+    -state-normal: #A8E6CF;
+    -state-mild: #FFD3B6;
+    -state-severe: #FF8B94;
 }
 
 /* ── 工具栏 ── */
 .toolbar {
-    -fx-background-color: #E8EEF6;
-    -fx-padding: 8px 16px;
-    -fx-spacing: 8px;
-    -fx-alignment: center-left;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent rgba(195,174,214,0.20) transparent;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.04), 8, 0, 0, 2);
+    -fx-min-height: 50;
 }
-.toolbar-title {
-    -fx-text-fill: #1E2538;
-    -fx-font-size: 16px;
-    -fx-font-weight: bold;
-}
-.toolbar-subtitle {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 12px;
-}
-.toolbar-fps {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 12px;
-}
-.toolbar-status-dot {
-    -fx-fill: #5B6FB5;
-}
-.toolbar-status-text {
-    -fx-text-fill: #1E2538;
-    -fx-font-size: 12px;
-}
-.toolbar-divider {
-    -fx-background-color: rgba(91, 111, 181, 0.3);
-}
+.toolbar-title   { -fx-text-fill: #4A4A6A; -fx-font-size: 15px; -fx-font-weight: 500; }
+.toolbar-subtitle{ -fx-text-fill: #8A8AA0; -fx-font-size: 11px; }
+.toolbar-fps     { -fx-text-fill: #B0B0C8; -fx-font-size: 12px; }
+.toolbar-status-dot { -fx-fill: #B0B0C8; }
+.toolbar-status-text{ -fx-text-fill: #8A8AA0; -fx-font-size: 12px; }
 
-/* ── 按钮 ── */
+/* ── 监测按钮 (pill) ── */
 .btn-monitor {
-    -fx-background-color: #5B6FB5;
-    -fx-text-fill: #FFFFFF;
-    -fx-font-size: 13px;
-    -fx-padding: 6px 16px;
-    -fx-background-radius: 6px;
-    -fx-cursor: hand;
+    -fx-background-color: #F0ECF5;
+    -fx-border-color: #E0DCE8; -fx-border-radius: 20; -fx-background-radius: 20;
+    -fx-text-fill: #5A5A7A; -fx-font-size: 12px; -fx-padding: 6 24 6 24;
 }
-.btn-monitor:hover {
-    -fx-background-color: #4A5FA5;
+.btn-monitor:hover { -fx-background-color: #F5F0FF; -fx-border-color: #C3AED6; }
+
+/* ── 齿轮设置按钮 ── */
+.btn-settings {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(195,174,214,0.30); -fx-border-radius: 6;
+    -fx-text-fill: #C3AED6; -fx-font-size: 18px;
 }
 
 /* ── 视频区域 ── */
-.video-pane {
-    -fx-background-color: #1E2538;
-}
+.video-pane { -fx-background-color: #2A2540; }
 
 /* ── 右侧面板 ── */
-.face-list-panel {
-    -fx-background-color: rgba(242, 245, 250, 0.60);
-    -fx-pref-width: 340px;
-    -fx-padding: 8px;
-}
-.face-list-header {
-    -fx-padding: 4px 8px;
-    -fx-spacing: 6px;
-    -fx-alignment: center-left;
-}
-.face-list-num {
-    -fx-background-color: #5B6FB5;
-    -fx-text-fill: #FFFFFF;
-    -fx-font-weight: bold;
-    -fx-font-size: 12px;
-    -fx-background-radius: 10px;
-    -fx-padding: 2px 8px;
-}
-.face-list-title {
-    -fx-text-fill: #1E2538;
-    -fx-font-size: 14px;
-    -fx-font-weight: bold;
-}
-.face-list-sub {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 11px;
-}
+.face-list-panel { -fx-background-color: #FFFFFF; -fx-pref-width: 340; }
 
 /* ── 人脸卡片 ── */
 .face-card {
-    -fx-background-color: #FFFFFF;
-    -fx-background-radius: 8px;
-    -fx-padding: 10px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 4, 0, 0, 1);
+    -fx-background-color: #FDF9F5;
+    -fx-border-color: rgba(168,230,207,0.30);
+    -fx-border-width: 1.5; -fx-border-radius: 6; -fx-background-radius: 6;
+    -fx-padding: 12; -fx-spacing: 10;
 }
-.face-card-normal {
-    -fx-border-color: transparent transparent transparent #3A7BD5;
-    -fx-border-width: 0 0 0 3px;
-}
-.face-card-mild {
-    -fx-border-color: transparent transparent transparent #7B5CB8;
-    -fx-border-width: 0 0 0 3px;
-}
-.face-card-severe {
-    -fx-border-color: transparent transparent transparent #D44060;
-    -fx-border-width: 0 0 0 3px;
-}
-
-/* ── 卡片头部 ── */
-.card-header {
-    -fx-alignment: center-left;
-    -fx-spacing: 4px;
-}
-.face-id-badge {
-    -fx-background-color: #E8EEF6;
-    -fx-text-fill: #5B6FB5;
-    -fx-font-weight: bold;
-    -fx-font-size: 11px;
-    -fx-background-radius: 4px;
-    -fx-padding: 2px 6px;
-}
-.card-state {
-    -fx-font-size: 12px;
-    -fx-font-weight: bold;
-}
-
-/* ── 指标行 ── */
-.metric-row {
-    -fx-spacing: 6px;
-    -fx-alignment: center-left;
-    -fx-padding: 2px 0;
-}
-.metric-label {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 11px;
-    -fx-min-width: 30px;
-}
-.metric-bar > .track {
-    -fx-background-color: rgba(91, 111, 181, 0.12);
-    -fx-background-radius: 3px;
-}
-.metric-bar > .bar {
-    -fx-background-color: #3A7BD5;
-    -fx-background-radius: 3px;
-}
-.metric-bar-mild > .bar {
-    -fx-background-color: #7B5CB8;
-}
-.metric-bar-severe > .bar {
-    -fx-background-color: #D44060;
-}
-.metric-value-text {
-    -fx-text-fill: #1E2538;
-    -fx-font-size: 11px;
-    -fx-font-weight: bold;
-    -fx-min-width: 36px;
-}
+.face-card-mild   { -fx-border-color: rgba(255,211,182,0.40); }
+.face-card-severe { -fx-border-color: rgba(255,139,148,0.40); }
 
 /* ── 仪表环 ── */
-.gauge-container {
-    -fx-alignment: center;
-}
-.gauge-ring {
-    -fx-progress-color: #3A7BD5;
-}
-.gauge-ring-mild {
-    -fx-progress-color: #7B5CB8;
-}
-.gauge-ring-severe {
-    -fx-progress-color: #D44060;
-}
-.gauge-value {
-    -fx-text-fill: #1E2538;
-    -fx-font-size: 18px;
-    -fx-font-weight: bold;
-}
-.gauge-unit {
-    -fx-text-fill: #C8D0E8;
-    -fx-font-size: 9px;
-    -fx-letter-spacing: 1px;
-}
+.gauge-ring { -fx-progress-color: #A8E6CF; }
+.gauge-ring-mild { -fx-progress-color: #FFD3B6; }
+.gauge-ring-severe { -fx-progress-color: #FF8B94; }
 
 /* ── 状态栏 ── */
-.status-bar {
-    -fx-background-color: #FFFFFF;
-    -fx-padding: 4px 16px;
-    -fx-spacing: 8px;
-    -fx-alignment: center-left;
-}
-.status-item {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 11px;
-}
-.status-brand {
-    -fx-text-fill: #5B6FB5;
-    -fx-font-size: 11px;
-    -fx-font-weight: bold;
-}
-.status-divider {
-    -fx-background-color: rgba(91, 111, 181, 0.2);
-}
+.status-bar { -fx-background-color: #F8F4F0; -fx-min-height: 32; }
+.status-item { -fx-text-fill: #B0B0C8; -fx-font-size: 11px; }
+.status-brand { -fx-text-fill: #C0C0D0; -fx-font-size: 10px; }
 
-/* ── 空状态 ── */
-.empty-state-label {
-    -fx-text-fill: #C8D0E8;
-    -fx-font-size: 13px;
-}
-
-/* ── 波浪动画 ── */
-.wave-canvas {
-    /* 绘制在视频区域底层 */
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
-}
+/* ── 设置对话框 ── */
+.settings-dialog { -fx-background-color: #FDF6F0; }
+.settings-slider .thumb { -fx-background-color: #C3AED6; }
 ```
 
 ---
@@ -609,67 +506,108 @@ ProgressBar (metric-bar)
 
 | 类名 | 元素 | 说明 |
 |------|------|------|
-| `.root-pane` | BorderPane 根节点 | 全局背景 `#E8EEF6` |
-| `.toolbar` | 顶部 HBox 工具栏 | 标题 + 按钮 + 状态 |
-| `.toolbar-title` | 主标题 Label | "人物疲劳监测系统" |
-| `.toolbar-subtitle` | 副标题 Label | "实时视觉分析" |
-| `.toolbar-fps` | 帧率 Label | 工具栏内 FPS 显示 |
+| `.root-pane` | BorderPane 根节点 | 暖白渐变背景 |
+| `.toolbar` | 顶部 HBox 工具栏 | 纯白底 + 底部微阴影，50px高 |
+| `.toolbar-title` | 主标题 Label | "人物疲劳监测系统"，柔灰黑 |
+| `.toolbar-subtitle` | 副标题 Label | "实时视觉分析"，淡紫灰 |
+| `.toolbar-fps` | 帧率 Label | 弱化色 |
 | `.toolbar-status-dot` | Circle 状态点 | 待机/运行状态指示 |
 | `.toolbar-status-text` | 状态文字 Label | "待机" 等文字 |
-| `.toolbar-divider` | Separator 分隔线 | 工具栏内竖线 |
-| `.btn-monitor` | Button 监测按钮 | "开始监测" / "停止监测" |
-| `.video-pane` | StackPane 视频区 | 640x480 深色背景 |
-| `.wave-canvas` | Canvas 波浪层 | 视频区底部动画 |
-| `.face-list-panel` | VBox 右侧面板 | 340px 宽，半透明白底 |
+| `.toolbar-divider` | Separator 分隔线 | 薰衣草淡色 |
+| `.btn-monitor` | Button 监测按钮 | Pill 形状，雾薰衣草底 |
+| `.btn-settings` | Button 齿轮按钮 | 透明底，薰衣草边框，18px |
+| `.video-pane` | StackPane 视频区 | 640x480 深紫背景 |
+| `.face-list-panel` | VBox 右侧面板 | 340px 宽，纯白底 |
 | `.face-list-header` | HBox 面板头部 | 人数徽标 + 标题 + 副标题 |
-| `.face-list-num` | Label 人数徽标 | 圆形靛蓝底，白色数字 |
+| `.face-list-num` | Label 人数徽标 | 薰衣草圆底，紫色数字 |
 | `.face-list-title` | Label 面板标题 | "多脸监测" |
 | `.face-list-sub` | Label 面板副标题 | "实时追踪" |
-| `.face-list-scroll` | ScrollPane 滚动区 | 人脸卡片列表容器 |
+| `.face-list-scroll` | ScrollPane 滚动区 | 透明背景，隐藏滚动条 |
 | `.face-list-cards` | VBox 卡片容器 | faceListPane 内容 |
-| `.face-card` | VBox 人脸卡片 | 白色圆角卡片 |
-| `.face-card-normal` | 正常态卡片修饰 | 左侧靛蓝边线 |
-| `.face-card-mild` | 轻度态卡片修饰 | 左侧紫色边线 |
-| `.face-card-severe` | 重度态卡片修饰 | 左侧玫红边线 |
+| `.face-card` | VBox 人脸卡片 | 暖白微霜底 + 状态色边框 |
+| `.face-card-normal` | 正常态卡片 | 薄荷边框 |
+| `.face-card-mild` | 轻度态卡片 | 浅琥珀边框 |
+| `.face-card-severe` | 重度态卡片 | 珊瑚粉边框 |
 | `.card-header` | HBox 卡片头 | 编号徽标 + 状态文字 |
-| `.face-id-badge` | Label 编号徽标 | "#N" 浅蓝灰底 |
+| `.face-id-badge` | Label 编号徽标 | "#N" 薰衣草底 |
 | `.card-state` | Label 状态文字 | 颜色跟随状态 |
 | `.metric-row` | HBox 指标行 | EAR / 疲劳值行 |
-| `.metric-label` | Label 指标名 | "EAR" / "疲劳" |
-| `.metric-bar` | ProgressBar 正常 | 靛蓝填充 |
-| `.metric-bar-mild` | ProgressBar 轻度 | 紫色填充 |
-| `.metric-bar-severe` | ProgressBar 重度 | 玫红填充 |
+| `.metric-label` | Label 指标名 | "EAR" / "疲劳"，淡紫灰 |
+| `.metric-bar` | ProgressBar 正常 | 薄荷填充，3px高 |
+| `.metric-bar-mild` | ProgressBar 轻度 | 浅琥珀填充 |
+| `.metric-bar-severe` | ProgressBar 重度 | 珊瑚粉填充 |
 | `.metric-value-text` | Label 指标值 | "0.xxx" / "NN" |
-| `.gauge-container` | StackPane 仪表容器 | 80x80 |
-| `.gauge-ring` | ProgressIndicator 正常 | 靛蓝环 |
-| `.gauge-ring-mild` | ProgressIndicator 轻度 | 紫色环 |
-| `.gauge-ring-severe` | ProgressIndicator 重度 | 玫红环 |
+| `.gauge-container` | VBox 仪表容器 | 80px宽 |
+| `.gauge-ring` | ProgressIndicator 正常 | 薄荷环 80x80 |
+| `.gauge-ring-mild` | ProgressIndicator 轻度 | 浅琥珀环 |
+| `.gauge-ring-severe` | ProgressIndicator 重度 | 珊瑚粉环 |
 | `.gauge-value` | Label 仪表数值 | "NN" 大号字 |
 | `.gauge-unit` | Label 仪表单位 | "FATIGUE" 小号字 |
-| `.status-bar` | HBox 底部状态栏 | 白色背景 |
-| `.status-item` | Label 状态项 | 靛蓝色小号字 |
+| `.status-bar` | HBox 底部状态栏 | 米灰背景，32px高 |
+| `.status-item` | Label 状态项 | 弱化色小号字 |
 | `.status-brand` | Label 品牌标识 | "视觉智能实验室" |
 | `.status-divider` | Separator 分隔线 | 状态栏内竖线 |
-| `.empty-state-label` | Label 空状态提示 | 浅蓝灰色文字 |
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
+| `.empty-state-label` | Label 空状态提示 | 极浅色文字 |
+| `.wave-canvas` | Canvas 波浪层 | 视频区底部动画，7%透明度 |
+| `.settings-dialog` | DialogPane 设置对话框 | 暖白霜底 |
+| `.settings-slider` | Slider 参数滑块 | 薰衣草紫 thumb |
 
 ---
 
-## 九、实现优先级
+## 十、设置对话框（SettingsDialog）
+
+设置对话框为模态 Dialog，通过工具栏齿轮按钮 ⚙ 弹出。采用 GridPane 布局，分区展示可调参数。
+
+### 对话框结构
+
+```
+Dialog (settings-dialog, bg: #FDF6F0)
+  ├── header-panel (渐变薰衣草紫底):
+  │    └── "监测参数设置" (16px, 600 weight)
+  │
+  └── content (GridPane):
+       ├── ── 模型与摄像头 ── (settings-section)
+       │    ├── 模型路径: TextField + "浏览..." Button (FileChooser)
+       │    └── 摄像头编号: Spinner (0-10)
+       │
+       ├── ── EAR 检测参数 ── (settings-section)
+       │    ├── EAR 闭眼阈值: Slider (0.05-0.40) + 实时数值 Label
+       │    ├── 闭眼确认帧数: Spinner (1-30)
+       │    └── 滑窗大小(帧): Spinner (30-300)
+       │
+       ├── ── 疲劳阈值 ── (settings-section)
+       │    ├── 轻度阈值: Slider (10-80) + 实时数值 Label
+       │    └── 重度阈值: Slider (30-100) + 实时数值 Label
+       │
+       ├── ── 高级参数 ── (settings-section)
+       │    ├── 人脸丢失超时: Spinner (30-600) + "帧" 单位
+       │    └── 报警音效: ComboBox (内置音效) + "自定义..." Button + "试听" Button
+       │
+       └── 按钮: "保存" (OK_DONE) + "取消" (CANCEL_CLOSE)
+```
+
+### 保存行为
+
+- 写入 `config.json`（Gson 序列化）
+- AppConfig 热加载 → 立即生效（无需重启）
+- 支持模型热切换（FaceDetector 运行时重新加载 ONNX）
+
+---
+
+## 十一、实现优先级
 
 | 优先级 | 内容 | 说明 |
 |--------|------|------|
-| P0 | 浅色背景 + 靛蓝主色 + 工具栏布局 | 核心视觉基础 |
-| P0 | 三态颜色切换（靛蓝/紫色/玫红） | 核心状态语义 |
+| P0 | 暖白渐变背景 + 薰衣草紫主色 + 工具栏布局 | 核心视觉基础 |
+| P0 | 三态颜色切换（薄荷/浅琥珀/珊瑚粉） | 核心状态语义 |
 | P0 | 右侧人脸面板 + 人脸卡片结构 | 多脸监测核心功能 |
 | P0 | 底部状态栏（观测已启/画境/模型在线/运行时长） | 信息展示 |
-| P0 | 眼部关键点叠加层（靛蓝/紫色轮廓 + 白色圆点） | 视觉反馈 |
-| P0 | 波浪动画层（三层靛蓝/紫色/浅蓝） | 空闲状态装饰 |
+| P0 | 眼部关键点叠加层（薄荷/海雾紫轮廓 + 白色圆点） | 视觉反馈 |
 | P0 | 多人脸编号标注 + 卡片列表 | 多脸监测功能 |
+| P0 | 齿轮设置面板（SettingsDialog） | 运行时调参 |
+| P0 | 系统托盘后台运行（SystemTrayManager） | 后台监测 |
 | P1 | 仪表环 ProgressIndicator + 状态色切换 | 卡片内仪表 |
 | P1 | 卡片样式类切换 (normal/mild/severe) | 状态视觉反馈 |
 | P1 | 状态指示点颜色动画 | 工具栏状态反馈 |
-| P2 | 半透明面板毛玻璃效果 | 视觉细节 |
 | P2 | 状态切换过渡动画 | 交互细节 |
-| P3 | 设置面板（未实现，后续迭代） | 功能待定 |
->>>>>>> ea7bee527e47f29b7f72a7db097c1db77192f30a
+| P2 | 预警闪烁动画（珊瑚粉脉冲） | 预警视觉反馈 |
