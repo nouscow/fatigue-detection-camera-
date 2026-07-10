@@ -20,6 +20,11 @@
     "lostTimeout": 180
   },
   "alarm": {
-    "sound": "audio/alert.wav"
+    "sound": "audio/alert.wav",
+    "trimStart": -1.0,
+    "trimEnd": -1.0
+  },
+  "notification": {
+    "enabled": true
   }
 }
