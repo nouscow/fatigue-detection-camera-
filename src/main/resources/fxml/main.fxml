@@ -33,9 +33,6 @@
 
             <Pane HBox.hgrow="ALWAYS"/>
 
-            <Button fx:id="settingsButton" text="⚙" onAction="#onOpenSettings"
-                    styleClass="btn-settings" prefWidth="36" prefHeight="36"/>
-
             <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
                     styleClass="btn-monitor"/>
 
@@ -47,6 +44,9 @@
 
             <Circle fx:id="statusIndicator" radius="4" styleClass="toolbar-status-dot"/>
             <Label text="待机" styleClass="toolbar-status-text"/>
+
+            <Button fx:id="settingsButton" text="⚙" onAction="#onOpenSettings"
+                    styleClass="btn-settings" prefWidth="36" prefHeight="36"/>
         </HBox>
     </top>
 

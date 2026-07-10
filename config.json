@@ -18,5 +18,8 @@
   },
   "face": {
     "lostTimeout": 180
+  },
+  "alarm": {
+    "sound": "audio/alert.wav"
   }
 }

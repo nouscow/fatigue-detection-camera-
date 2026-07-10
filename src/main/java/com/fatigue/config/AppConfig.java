@@ -47,6 +47,7 @@ public class AppConfig {
     private static final double DEFAULT_FATIGUE_YELLOW = 30.0;
     private static final double DEFAULT_FATIGUE_RED = 60.0;
     private static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
+    private static final String DEFAULT_ALARM_SOUND = "audio/alarm.mp3";
 
     private AppConfig() {}
 
@@ -131,6 +132,24 @@ public class AppConfig {
         return getInt("face", "lostTimeout", DEFAULT_FACE_LOST_TIMEOUT);
     }
 
+    /** 报警音效文件路径 */
+    public String getAlarmSoundPath() {
+        return getString("alarm", "sound", DEFAULT_ALARM_SOUND);
+    }
+
+    /**
+     * 获取内置报警音效列表。
+     * 返回 Map，key 为显示名称，value 为 classpath 资源路径。
+     */
+    public static java.util.Map<String, String> getBuiltInAlarmSounds() {
+        java.util.LinkedHashMap<String, String> sounds = new java.util.LinkedHashMap<>();
+        sounds.put("短促蜂鸣（默认）", "audio/beep.wav");
+        sounds.put("清脆铃声", "audio/chime.wav");
+        sounds.put("紧急警报", "audio/alert.wav");
+        sounds.put("温和叮声", "audio/ding.wav");
+        return sounds;
+    }
+
     // ========== 配置项 setter（供设置对话框使用） ==========
 
     /** 设置摄像头编号 */
@@ -171,6 +190,11 @@ public class AppConfig {
     /** 设置人脸丢失超时帧数 */
     public void setFaceLostTimeout(int val) {
         ensureGroup("face").addProperty("lostTimeout", val);
+    }
+
+    /** 设置报警音效文件路径 */
+    public void setAlarmSoundPath(String val) {
+        ensureGroup("alarm").addProperty("sound", val);
     }
 
     /**
@@ -279,6 +303,10 @@ public class AppConfig {
         JsonObject face = new JsonObject();
         face.addProperty("lostTimeout", DEFAULT_FACE_LOST_TIMEOUT);
         root.add("face", face);
+
+        JsonObject alarm = new JsonObject();
+        alarm.addProperty("sound", DEFAULT_ALARM_SOUND);
+        root.add("alarm", alarm);
 
         config = root;
 
