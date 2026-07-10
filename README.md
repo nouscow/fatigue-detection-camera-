@@ -186,13 +186,134 @@ opencv_project/
 └── README.md
 ```
 
+## 安装步骤
+
+本节汇总从零搭建运行环境所需的全部依赖、环境要求与安装命令。项目使用 **Maven** 构建（已内置 Maven Wrapper，无需单独安装 Maven）；因是纯 Java 桌面项目，**npm / yarn 不适用**。
+
+### 1. 环境要求
+
+| 依赖 / 环境 | 版本要求 | 说明 |
+|-------------|----------|------|
+| JDK | 17（LTS） | 推荐 Adoptium Temurin 17 或 Microsoft OpenJDK 17 |
+| Maven | 3.8+（可选） | 项目已内置 `mvnw` / `mvnw.cmd` Wrapper，可免装 |
+| 操作系统 | Windows 10/11（主要测试环境） | 理论上支持 Linux / macOS（需自行验证摄像头权限） |
+| 摄像头 | USB 摄像头 / 笔记本内置摄像头 | 画面需清晰、光线充足 |
+| 内存 | ≥ 4 GB | ONNX Runtime 推理较占 CPU |
+| ONNX 模型文件 | `face_mesh.onnx` + `haarcascade_frontalface_default.xml` | 需手动下载（见步骤 3） |
+| Git | 较新版本 | 协作与版本管理（Gitee） |
+
+> ⚠️ 项目**不包含** npm / yarn / Node.js 依赖。模型文件因体积较大不纳入 Git（见 `.gitignore`），必须按步骤 3 手动下载；缺模型时应用仍可启动，但 `FaceDetector` 会跳过检测并在日志中提示「模型文件未找到」。
+
+### 2. 依赖清单（Maven）
+
+`pom.xml` 已声明全部依赖，执行 `mvnw package` 时自动解析：
+
+| 依赖 | 坐标 / 版本 | 用途 |
+|------|-------------|------|
+| JavaFX Controls / FXML / Media | `org.openjfx:javafx-*:17.0.6` | 桌面 GUI、布局、CSS、音效 |
+| JavaCV (OpenCV) | `org.bytedeco:javacv-platform:1.5.10` | 摄像头采集、图像处理 |
+| ONNX Runtime | `com.microsoft.onnxruntime:onnxruntime:1.17.0` | MediaPipe Face Mesh 推理（NHWC 输入） |
+| Gson | `com.google.code.gson:gson:2.11.0` | `config.json` 序列化 / 反序列化 |
+| JUnit 5 | `org.junit.jupiter:junit-jupiter:5.10.2`（test 作用域） | 单元测试 |
+
+### 3. 安装模型文件（必需）
+
+从 `models/README.md` 获取下载地址，将以下两个文件放入 `models/` 目录：
+
+- `face_mesh.onnx` — MediaPipe Face Mesh ONNX 模型（478 个关键点）
+- `haarcascade_frontalface_default.xml` — OpenCV Haar 级联人脸检测（多人脸检测必需）
+
+```bash
+# 目录结构应如下（模型文件必须存在，否则启动会跳过检测）
+ls models/
+# haarcascade_frontalface_default.xml   face_mesh.onnx   README.md
+```
+
+### 4. 安装方式
+
+#### 方式一：Maven Wrapper（推荐，零额外安装）
+
+项目根目录已包含 `mvnw`（Linux/macOS）与 `mvnw.cmd`（Windows），会自动下载匹配版本的 Maven：
+
+```bash
+# Linux / macOS
+./mvnw clean package
+
+# Windows
+mvnw.cmd clean package
+```
+
+#### 方式二：系统 Maven
+
+若已自行安装 Maven 3.8+，可直接使用 `mvn` 命令；未安装时参考以下安装方式：
+
+```bash
+# Ubuntu / Debian
+sudo apt update && sudo apt install -y maven
+
+# macOS（Homebrew）
+brew install maven
+
+# Windows（Chocolatey）
+choco install maven
+
+# 验证版本
+mvn -version
+
+# 编译打包
+mvn clean package
+```
+
+> Windows 也可从 https://maven.apache.org/download.cgi 下载二进制包，解压后将 `bin` 目录加入 `PATH`。
+
+#### 方式三（可选）：Docker 容器化运行
+
+> 当前仓库**尚未提供** Dockerfile。下方给出一份适用于 **无界面（headless）+ 预录视频/网络摄像头** 场景的参考 Dockerfile，开发者可将其保存为项目根目录的 `Dockerfile` 后使用。桌面 GUI 需要额外配置 X11 转发，超出本指南范围。
+
+```dockerfile
+# 基于 Eclipse Temurin JDK 17
+FROM eclipse-temurin:17-jdk
+
+WORKDIR /app
+
+# 复制 Maven Wrapper 与源码（模型文件需另行挂载或复制）
+COPY .mvn mvnw pom.xml ./
+COPY src ./src
+COPY models ./models
+COPY config.json ./
+
+# 构建（跳过测试以加速镜像层；本地如需校验可去掉 -DskipTests）
+RUN chmod +x mvnw && ./mvnw -q clean package -DskipTests
+
+# 运行时需挂载摄像头设备，并传入视频源参数
+ENTRYPOINT ["java", "-jar", "target/fatigue-detection-camera-1.0-SNAPSHOT.jar"]
+```
+
+构建与运行（摄像头设备映射需按宿主机调整）：
+
+```bash
+docker build -t fatigue-camera .
+docker run --rm -v /dev/video0:/dev/video0 fatigue-camera
+```
+
+### 5. 安装后验证
+
+```bash
+# 编译是否通过（0 错误）
+./mvnw compile
+
+# 运行单元测试（EAR 计算 + 疲劳状态判定，共 4 个用例）
+./mvnw test
+
+# 启动应用（需先连接摄像头）
+./mvnw javafx:run
+```
+
+预期：控制台打印 `[FaceDetector] 模型初始化完成 ✓` 与 `[App] 应用已启动`，主窗口出现摄像头画面与关键点叠加。
+
 ## 快速开始
 
-### 环境要求
-
-- JDK 17（推荐 Adoptium Temurin 或 Microsoft OpenJDK）
-- USB 摄像头（或笔记本内置摄像头）
-- Face Mesh ONNX 模型（下载到 `models/` 目录，详见 `models/README.md`）
+> 完整的环境要求、依赖清单与多种安装方式（Maven Wrapper / 系统 Maven / 可选 Docker）见上文 [安装步骤](#安装步骤)。
 
 ### 运行
 
@@ -240,6 +361,163 @@ mvnw.cmd javafx:run         # Windows
 ```
 
 > 也可通过界面右上角 ⚙ 齿轮按钮打开设置面板，运行时修改参数并即时生效（无需重启）。
+
+## 使用示例
+
+以下示例演示核心 API 的典型用法，均基于包 `com.fatigue`。示例 1/2/4 可直接在 `src/test` 或独立 `main` 方法中运行；示例 3 需要在真实摄像头或预录视频环境下运行。
+
+### 示例 1：计算 EAR（眼纵横比）
+
+`EarCalculator` 根据单眼 6 个关键点计算 EAR。输入为 `FaceLandmarks.Point[]`，顺序为：P1 左眼角、P2 上眼睑1、P3 上眼睑2、P4 右眼角、P5 下眼睑1、P6 下眼睑2。
+
+- **输入**：6 个像素坐标点（睁眼时上下眼睑距离较大）
+- **输出**：`double` 类型 EAR 值，睁眼约 0.25–0.35，闭眼 < 0.2
+
+```java
+import com.fatigue.model.FaceLandmarks;
+import com.fatigue.service.EarCalculator;
+
+EarCalculator calculator = new EarCalculator();
+
+// 模拟睁眼：6 个关键点
+FaceLandmarks.Point[] openEye = {
+    new FaceLandmarks.Point(10, 50),  // P1 左眼角
+    new FaceLandmarks.Point(30, 35),  // P2 上眼睑1
+    new FaceLandmarks.Point(50, 35),  // P3 上眼睑2
+    new FaceLandmarks.Point(70, 50),  // P4 右眼角
+    new FaceLandmarks.Point(50, 65),  // P5 下眼睑1
+    new FaceLandmarks.Point(30, 65),  // P6 下眼睑2
+};
+
+double ear = calculator.calculateEar(openEye);
+System.out.println("EAR = " + ear);   // 输出: EAR = 0.30（示例值，睁眼）
+```
+
+- `calculateAverageEar(landmarks)`：传入 `FaceLandmarks`，自动取左右眼中有效眼的均值；双眼都无效时返回 `-1`。
+- `smoothEar(double[] earValues)`：对最近 N 帧 EAR 做滑动平均，抑制关键点抖动噪声。
+
+### 示例 2：疲劳指数与状态判定
+
+`FatigueJudge` 接收每帧 EAR，维护滑动窗口并输出 0–100 的疲劳指数与 `FatigueState` 状态。
+
+- **输入**：每帧平滑后的 EAR 值（`double`）
+- **输出**：`getFatigueIndex()` 返回 0–100 的疲劳指数；`getCurrentState()` 返回 `NORMAL` / `YELLOW` / `RED`
+
+```java
+import com.fatigue.service.FatigueJudge;
+import com.fatigue.model.FatigueState;
+
+FatigueJudge judge = new FatigueJudge();
+
+// 模拟一帧序列：前 80 帧睁眼，后 20 帧闭眼（窗口 90）
+for (int i = 0; i < 80; i++) {
+    judge.update(0.30);   // 睁眼
+}
+for (int i = 0; i < 20; i++) {
+    judge.update(0.15);   // 闭眼
+}
+
+double index = judge.getFatigueIndex();       // 输出: ~22.2（约 20/90 × 100）
+FatigueState state = judge.getCurrentState(); // 输出: NORMAL（< 30）
+
+System.out.println("疲劳指数=" + index + "，状态=" + state.getLabel());
+
+// 无人脸时调用，使历史闭眼帧自然稀释，指数逐步归零
+judge.onNoFaceDetected();
+
+// 切换摄像头或重新校准时重置
+judge.reset("camera switched");
+```
+
+> 阈值由 `config.json` 的 `fatigue.yellow` / `fatigue.red` 决定（默认 30 / 60），可在设置面板（⚙）或代码中通过 `AppConfig` 调整。
+
+### 示例 3：人脸检测与关键点提取
+
+`FaceDetector` 基于 ONNX Runtime 加载 Face Mesh 模型，从摄像头帧提取 478 个关键点。
+
+- **输入**：JavaCV `Frame`（来自 `CameraService` 或 `OpenCVFrameGrabber`）
+- **输出**：`FaceLandmarks`，含 478 个归一化关键点；无人脸或模型未加载时返回 `null`
+
+```java
+import com.fatigue.service.FaceDetector;
+import com.fatigue.model.FaceLandmarks;
+import org.bytedeco.javacv.Frame;
+import org.bytedeco.javacv.OpenCVFrameGrabber;
+
+// 1. 初始化（自动从 config.json 读取模型路径，并预热）
+FaceDetector detector = new FaceDetector();
+detector.init();   // 必须在 detect 之前调用
+
+// 2. 从摄像头抓取一帧并检测
+OpenCVFrameGrabber grabber = new OpenCVFrameGrabber(0);
+grabber.setImageWidth(640);
+grabber.setImageHeight(480);
+grabber.start();
+
+Frame frame = grabber.grab();
+FaceLandmarks landmarks = detector.detect(frame);   // 单脸检测
+
+if (landmarks != null) {
+    // 遍历全部 478 个关键点（归一化坐标 0–1，乘以画面宽高得像素坐标）
+    for (FaceLandmarks.Point p : landmarks.getAllPoints()) {
+        int px = (int) (p.x() * landmarks.getImageWidth());
+        int py = (int) (p.y() * landmarks.getImageHeight());
+        // ... 在 Canvas 上绘制
+    }
+
+    // 直接获取左/右眼 EAR 所需的 6 个像素坐标
+    FaceLandmarks.Point[] leftEye = landmarks.getLeftEyePoints();
+    double ear = new EarCalculator().calculateAverageEar(landmarks);
+    System.out.println("平均 EAR=" + ear);
+}
+
+// 多人脸检测（需 haarcascade_frontalface_default.xml）
+java.util.List<FaceLandmarks> all = detector.detectAll(frame);
+
+// 3. 释放原生资源（务必调用，避免内存泄漏）
+detector.release();
+grabber.stop();
+grabber.release();
+```
+
+> 注意：`detect()` / `detectAll()` 涉及的 `Frame`、`Mat` 均为 JavaCV 原生对象，使用后需 `close()` / `release()`（详见 `CHANGELOG.md` 中原生内存修复记录）。
+
+### 示例 4：读取运行时配置
+
+`AppConfig` 为单例，从 `config.json` 读取参数，支持运行时热加载。
+
+- **输入**：`config.json` 文件（不存在时自动生成默认配置）
+- **输出**：各配置项的取值（`int` / `double` / `String`）
+
+```java
+import com.fatigue.config.AppConfig;
+
+AppConfig config = AppConfig.getInstance();
+config.load();   // 应用启动时调用一次
+
+int cameraIndex  = config.getCameraIndex();      // 0
+double earTh     = config.getEarThreshold();     // 0.2
+int closedFrames = config.getEarClosedFrames();  // 8
+int windowSize   = config.getWindowSize();       // 90
+double yellow    = config.getFatigueYellow();    // 30.0
+double red       = config.getFatigueRed();       // 60.0
+
+// 运行时修改后写回磁盘并热加载
+config.setEarThreshold(0.18);
+config.save();
+config.reload();
+```
+
+### 运行测试与示例
+
+```bash
+# 运行全部单元测试
+./mvnw test
+
+# 在 IDE 中：右键 EarCalculatorTest.java → Run
+```
+
+更多可运行示例见 `src/test/java/com/fatigue/EarCalculatorTest.java`。
 
 ## 风险与对策
 
@@ -298,6 +576,85 @@ mvnw.cmd javafx:run         # Windows
 - [x] FaceDetector 原生内存管理修复（RectVector 指针安全释放）
 - [x] 运行时长移至底部状态栏
 - [x] 齿轮设置面板（SettingsDialog）+ 系统托盘后台运行（SystemTrayManager）
+
+## 贡献指南
+
+欢迎团队成员与协作者参与改进。请遵循以下工作流与规范，确保三人协作（designer 樊 / coder 李 / ppter 沈）有序进行。
+
+### 开发工作流
+
+1. 从 `develop` 分支切出特性 / 修复分支（见分支策略）。
+2. 编码并补充必要的 Javadoc 与单元测试。
+3. 本地验证：`mvn clean compile` 与 `mvn test` 均通过。
+4. 若修改了接口、配置项或 UI，同步更新相关文档（`README.md` / `用户手册_疲劳监测系统.md` / `UI设计方案_疲劳监测系统.md` 等）。
+5. 在 `CHANGELOG.md` 顶部追加一条变更记录（格式见下文）。
+6. 提交（遵循提交信息规范）并发起 Pull Request 到 `develop`。
+7. 至少一名其他成员 Code Review 通过后合并；`develop` 稳定后由负责人合并至 `main`。
+
+### 编码规范
+
+- **语言与版本**：Java 17，避免使用高于 17 的语法特性；源文件统一 UTF-8 编码。
+- **包结构**：严格使用 `com.fatigue.{controller, service, model, config, util}`，新增类放入对应包。
+- **注释与文档**：公开类 / 方法写 Javadoc；关键算法注明负责人【樊】/【李】；日志统一以 `[类名]` 前缀输出（如 `[FaceDetector]`）。
+- **命名**：类名 `PascalCase`，方法 / 变量 `camelCase`，常量 `UPPER_SNAKE_CASE`。
+- **资源管理**：JavaCV / ONNX 原生对象（`Frame`、`Mat`、`OrtSession` 等）必须 `close()` / `release()`，禁止持有悬挂指针（参考 `CHANGELOG.md` 内存修复记录）。
+- **线程模型**：摄像头采集在独立线程，UI 更新统一通过 `Platform.runLater()`。
+- **格式化**：缩进 4 空格，不使用 Tab；保持与现有代码风格一致。
+
+### 分支策略
+
+| 分支 | 用途 | 说明 |
+|------|------|------|
+| `main` | 稳定可发布版本 | 仅通过 PR 从 `develop` 合并，禁止直接推送 |
+| `develop` | 集成开发分支 | 日常集成分支，所有特性最终汇入此处 |
+| `feature/xxx` | 新功能 | 从 `develop` 切出，如 `feature/settings-dialog` |
+| `fix/xxx` | Bug 修复 | 从 `develop` 切出，如 `fix/memory-leak` |
+| `docs/xxx` | 文档更新 | 纯文档变更，如 `docs/readme-install` |
+
+> 当前项目托管于 Gitee，使用 Gitee 的 Pull Request / Merge Request 机制；如迁移至 GitHub，流程一致。
+
+### 提交信息规范
+
+提交信息采用 **`类型(范围): 简述`** 格式，便于追溯变更：
+
+```
+<type>(<scope>): <subject>
+
+[可选正文]
+```
+
+| type | 含义 |
+|------|------|
+| `feat` | 新功能 |
+| `fix` | Bug 修复 |
+| `docs` | 文档变更 |
+| `refactor` | 重构（不改变外部行为） |
+| `test` | 新增 / 修改测试 |
+| `style` | 代码格式（不影响逻辑） |
+| `chore` | 构建 / 依赖 / 杂项 |
+
+示例：
+
+```
+feat(service): 新增多人脸 detectAll 推理
+fix(detector): 修复 RectVector 原生指针悬挂导致的 JVM 崩溃
+docs(readme): 补充安装步骤与使用示例
+```
+
+### Pull Request 流程
+
+1. PR 标题清晰概括变更，描述中说明「做了什么 / 为什么 / 如何验证」。
+2. 关联 `CHANGELOG.md` 对应记录（格式：`## 日期 · 标题`）。
+3. 勾选自查清单：
+   - [ ] `mvn clean compile` 通过
+   - [ ] `mvn test` 全部通过
+   - [ ] 新增公开 API 已写 Javadoc
+   - [ ] 配置 / 接口变更已同步文档
+   - [ ] 已在真机或预录视频下验证核心流程
+4. 至少一名成员 Review 通过；`ppter 沈` 不参与代码评审，仅负责文档 / 演示。
+5. 合并后删除特性分支（可选）。
+
+> 评审重点：原生资源释放、JavaFX 线程安全、多人脸坐标映射正确性、阈值 / 参数改动对疲劳判定的影响。
 
 ## 许可证
 
