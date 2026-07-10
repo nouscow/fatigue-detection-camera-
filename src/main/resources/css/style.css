@@ -465,3 +465,25 @@
     -fx-min-width: 36;
     -fx-alignment: center-right;
 }
+
+/* ===== 音频截取滑块 ===== */
+.trim-slider {
+    -fx-pref-width: 280;
+}
+
+.trim-slider .track {
+    -fx-background-color: linear-gradient(to right, #2196F3 0%, #2196F3 50%, rgba(33, 150, 243, 0.20) 50%, rgba(33, 150, 243, 0.20) 100%);
+    -fx-background-radius: 2;
+    -fx-pref-height: 4;
+}
+
+.trim-slider .thumb {
+    -fx-background-color: #2196F3;
+    -fx-background-radius: 8;
+    -fx-pref-width: 16;
+    -fx-pref-height: 16;
+    -fx-border-color: white;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.2), 4, 0, 0, 1);
+}
