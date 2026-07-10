@@ -137,6 +137,16 @@ public class AppConfig {
         return getString("alarm", "sound", DEFAULT_ALARM_SOUND);
     }
 
+    /** 报警音效截取开始时间（秒），-1 表示不截取 */
+    public double getAlarmTrimStart() {
+        return getDouble("alarm", "trimStart", -1.0);
+    }
+
+    /** 报警音效截取结束时间（秒），-1 表示不截取 */
+    public double getAlarmTrimEnd() {
+        return getDouble("alarm", "trimEnd", -1.0);
+    }
+
     /**
      * 获取内置报警音效列表。
      * 返回 Map，key 为显示名称，value 为 classpath 资源路径。
@@ -197,6 +207,39 @@ public class AppConfig {
         ensureGroup("alarm").addProperty("sound", val);
     }
 
+    /** 设置报警音效截取开始时间（秒） */
+    public void setAlarmTrimStart(double val) {
+        ensureGroup("alarm").addProperty("trimStart", val);
+    }
+
+    /** 设置报警音效截取结束时间（秒） */
+    public void setAlarmTrimEnd(double val) {
+        ensureGroup("alarm").addProperty("trimEnd", val);
+    }
+
+    /** 是否启用右下角弹窗通知 */
+    public boolean isNotificationEnabled() {
+        return getBoolean("notification", "enabled", true);
+    }
+
+    /** 设置是否启用右下角弹窗通知 */
+    public void setNotificationEnabled(boolean val) {
+        ensureGroup("notification").addProperty("enabled", val);
+    }
+
+    /**
+     * 获取点击关闭按钮(×)时的行为。
+     * @return "minimize_to_tray"=最小化到托盘, "exit"=直接退出, "ask"=每次询问
+     */
+    public String getCloseBehavior() {
+        return getString("window", "closeBehavior", "ask");
+    }
+
+    /** 设置点击关闭按钮(×)时的行为 */
+    public void setCloseBehavior(String val) {
+        ensureGroup("window").addProperty("closeBehavior", val);
+    }
+
     /**
      * 将当前内存中的配置写入 config.json 文件。
      * setter 只修改内存，调用 save() 后才持久化到磁盘。
@@ -251,6 +294,20 @@ public class AppConfig {
                 JsonObject groupObj = config.getAsJsonObject(group);
                 if (groupObj.has(key)) {
                     return groupObj.get(key).getAsString();
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+        }
+        return defaultValue;
+    }
+
+    private boolean getBoolean(String group, String key, boolean defaultValue) {
+        try {
+            if (config != null && config.has(group)) {
+                JsonObject groupObj = config.getAsJsonObject(group);
+                if (groupObj.has(key)) {
+                    return groupObj.get(key).getAsBoolean();
                 }
             }
         } catch (Exception e) {

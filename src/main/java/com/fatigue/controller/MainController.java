@@ -405,7 +405,33 @@ public class MainController implements Initializable {
                         alarmPlayer.dispose();
                     }
                     alarmPlayer = new MediaPlayer(alarmMedia);
+                    
+                    // 应用截取时间
+                    double trimStart = AppConfig.getInstance().getAlarmTrimStart();
+                    double trimEnd = AppConfig.getInstance().getAlarmTrimEnd();
+                    if (trimStart >= 0 && trimEnd > trimStart) {
+                        alarmPlayer.seek(javafx.util.Duration.seconds(trimStart));
+                        // 使用 AnimationTimer 在到达结束时间时停止
+                        final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
+                            @Override
+                            public void handle(long now) {
+                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
+                                    alarmPlayer.stop();
+                                    this.stop();
+                                }
+                            }
+                        };
+                        trimTimer.start();
+                    }
+                    
                     alarmPlayer.play();
+                }
+                
+                // 显示右下角通知弹窗
+                if (AppConfig.getInstance().isNotificationEnabled()) {
+                    javafx.application.Platform.runLater(() -> {
+                        NotificationPopup.show("检测到严重疲劳状态，请注意休息！");
+                    });
                 }
             }
             lastAlertState = state;
