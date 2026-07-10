@@ -66,7 +66,7 @@ public class CameraService {
      *
      * <p>内部会：
      * <ol>
-     *   <li>根据 config.properties 的 camera.index 打开摄像头</li>
+     *   <li>根据 config.json 的 camera.index 打开摄像头</li>
      *   <li>启动独立采集线程，以 ~15fps 循环 grab</li>
      * </ol>
      *

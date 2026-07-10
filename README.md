@@ -21,7 +21,7 @@
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
-6. **多人脸检测与监测列表** — FaceDetector.detectAll() 使用 Haar 级联检测人脸区域，逐脸执行 ONNX 推理并映射坐标；主脸使用靛蓝色标注，其他人脸使用紫色标注；眼部矩形框显示 `#N EAR: x.xxx` 编号标签（按面积排序，#1 = 最大脸）；右侧面板卡片式多脸监测区域实时展示每张脸的编号、EAR 进度条、疲劳进度条、仪表环和疲劳状态。
+6. **多人脸检测与监测列表** — FaceDetector.detectAll() 使用 Haar 级联检测人脸区域，逐脸执行 ONNX 推理并映射坐标；主脸使用薄荷色标注，其他人脸使用海雾紫标注；眼部矩形框显示 `#N EAR: x.xxx` 编号标签（按面积排序，#1 = 最大脸）；右侧面板卡片式多脸监测区域实时展示每张脸的编号、EAR 进度条、疲劳进度条、仪表环和疲劳状态。
 
 ## 团队成员
 
@@ -96,6 +96,12 @@
         <artifactId>onnxruntime</artifactId>
         <version>1.17.0</version>
     </dependency>
+    <!-- Gson — config.json 序列化/反序列化 -->
+    <dependency>
+        <groupId>com.google.code.gson</groupId>
+        <artifactId>gson</artifactId>
+        <version>2.11.0</version>
+    </dependency>
 </dependencies>
 ```
 
@@ -127,9 +133,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 | 疲劳指数 | 状态 | 表现 |
 |----------|------|------|
-| 0 – 29 | 正常 | 靛蓝色，无操作 |
-| 30 – 59 | 轻度疲劳 | 紫色，界面提示 |
-| ≥ 60 | 重度疲劳 | 玫红色闪烁 + 报警音 |
+| 0 – 29 | 正常 | 薄荷色（#A8E6CF），无操作 |
+| 30 – 59 | 轻度疲劳 | 浅琥珀色（#FFD3B6），界面提示 |
+| ≥ 60 | 重度疲劳 | 珊瑚粉色（#FF8B94）闪烁 + 报警音 |
 
 ## 迭代计划
 
@@ -142,10 +148,12 @@ opencv_project/
 ├── src/
 │   ├── main/
 │   │   └── java/com/fatigue/
-│   │       ├── App.java                  # 应用入口（JavaFX Application）
+│   │       ├── App.java                  # 应用入口（JavaFX Application + 系统托盘）
 │   │       ├── Launcher.java             # 启动器（解决 JavaFX 11+ 模块检查）
 │   │       ├── controller/
-│   │       │   └── MainController.java   # 视频帧处理、事件分发
+│   │       │   ├── MainController.java   # 视频帧处理、事件分发、多脸监测列表
+│   │       │   ├── SettingsDialog.java   # 齿轮设置面板（运行时调参，读写 config.json）
+│   │       │   └── SystemTrayManager.java # 系统托盘后台运行（AWT SystemTray + Swing JPopupMenu）
 │   │       ├── service/
 │   │       │   ├── CameraService.java    # 摄像头采集线程
 │   │       │   ├── FaceDetector.java     # ONNX Runtime + Face Mesh ONNX
@@ -153,25 +161,25 @@ opencv_project/
 │   │       │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
 │   │       ├── model/
 │   │       │   ├── FaceLandmarks.java    # 关键点数据类（支持多人脸）
-│   │       │   └── FatigueState.java     # 疲劳状态枚举
+│   │       │   └── FatigueState.java     # 疲劳状态枚举（薄荷/浅琥珀/珊瑚粉）
 │   │       ├── config/
-│   │       │   └── AppConfig.java        # 配置读取
+│   │       │   └── AppConfig.java        # JSON 配置读取与热加载
 │   │       └── util/
-│   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image
+│   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image（双缓冲）
 │   │   └── resources/
-│   │       ├── fxml/main.fxml            # FXML 布局
-│   │       ├── css/style.css             # 浅色/靛蓝主题样式
+│   │       ├── fxml/main.fxml            # FXML 布局（暖色调/薰衣草主题）
+│   │       ├── css/style.css             # 暖色调/薰衣草主题样式
 │   │       ├── images/icon.png           # 应用图标
-│   │       └── audio/                    # 报警音效（需自行添加 alarm.wav）
+│   │       └── audio/                    # 报警音效（alert.wav / beep.wav / chime.wav / ding.wav）
 │   └── test/java/com/fatigue/
 │       └── EarCalculatorTest.java        # EAR + FatigueState 单元测试
 ├── models/                               # ONNX 模型文件（需手动下载）
-│   ├── haarcascade_frontalface_default.xml  # Haar 级联人脸检测模型（多人脸检测用）
+│   ├── haarcascade_frontalface_default.xml  # Haar 级联人脸检测模型（多人脸检测必需）
 │   └── README.md                         # 模型下载说明
 ├── .mvn/wrapper/                         # Maven Wrapper
 ├── mvnw / mvnw.cmd                       # Maven Wrapper 脚本
-├── config.properties                     # 运行时配置
-├── pom.xml                               # Maven 依赖
+├── config.json                           # 运行时配置（JSON 格式）
+├── pom.xml                               # Maven 依赖（含 Gson）
 ├── CHANGELOG.md                          # 团队协作日志
 ├── PLAN.md                               # 20天迭代计划与进度追踪
 ├── .gitignore
@@ -201,30 +209,37 @@ mvnw.cmd javafx:run         # Windows
 ./mvnw test
 ```
 
-### 配置参数（config.properties）
+### 配置参数（config.json）
 
-```properties
-# 摄像头编号（默认 0，即默认摄像头）
-camera.index=0
-
-# EAR 闭眼阈值（低于此值视为闭眼）
-ear.threshold=0.2
-
-# 闭眼持续帧数（连续多少帧判定为闭眼事件）
-ear.closed.frames=8
-
-# 滑窗大小（帧数）
-window.size=90
-
-# 轻度疲劳阈值
-fatigue.yellow=30
-
-# 重度疲劳阈值
-fatigue.red=60
-
-# 人脸丢失超时帧数（超过此帧数未检测到人脸则重置疲劳状态）
-face.lost.timeout=180
+```json
+{
+  "camera": {
+    "index": 0
+  },
+  "model": {
+    "path": "models/face_mesh.onnx"
+  },
+  "ear": {
+    "threshold": 0.2,
+    "closedFrames": 8
+  },
+  "window": {
+    "size": 90
+  },
+  "fatigue": {
+    "yellow": 30.0,
+    "red": 60.0
+  },
+  "face": {
+    "lostTimeout": 180
+  },
+  "alarm": {
+    "sound": "audio/alert.wav"
+  }
+}
 ```
+
+> 也可通过界面右上角 ⚙ 齿轮按钮打开设置面板，运行时修改参数并即时生效（无需重启）。
 
 ## 风险与对策
 
@@ -253,14 +268,14 @@ face.lost.timeout=180
 
 ### P2 — 打磨与答辩准备
 
-- [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，浅色/靛蓝主题已全面实现（#E8EEF6 浅色背景、#5B6FB5 靛蓝主色、靛蓝/紫/玫红三态、卡片式多脸监测含 ProgressIndicator 仪表环、EAR/疲劳进度条、水下波纹动画、靛蓝眼部矩形框+EAR标签+人脸编号）
+- [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，暖色调/薰衣草主题已全面实现（#FDF6F0 暖白霜背景、#C3AED6 薰衣草紫主色、薄荷/浅琥珀/珊瑚粉三态、卡片式多脸监测含 ProgressIndicator 仪表环、EAR/疲劳进度条、齿轮设置面板、系统托盘后台运行）
 - [x] **答辩 PPT 大纲**（ppter 沈）— 13 页结构 + 演讲话术 + Q&A 预案，见 `答辩PPT大纲_疲劳监测系统.md`
 - [x] **fat jar 打包验证**（designer 樊 + coder 李）— `mvn package` BUILD SUCCESS，shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动验证通过（~766 MB，含全平台原生库）
 - [x] **眼部轮廓不可见 bug 修复**（coder 李）— isValidEye() 接收像素坐标但期望归一化坐标，增加 normalizePoints() 辅助方法解决
 - [x] **FaceDetector 原生内存泄漏修复**（coder 李）— RectVector.get() 在 GC 后返回悬挂指针，改为立即提取原始值并 close() 释放
 - [x] **多人脸编号与监测列表**（coder 李）— 眼部矩形框显示 `#N EAR: x.xxx` 编号标签，右侧面板卡片式多脸监测列表（EAR 进度条 + 疲劳进度条 + 仪表环）
-- [ ] **齿轮设置面板**（coder 李）— 工具栏添加齿轮按钮，点击打开设置面板，支持运行时修改 EAR 阈值、滑窗大小、疲劳阈值等 config.properties 参数
-- [ ] **后台运行（系统托盘）**（coder 李）— 窗口最小化时缩至系统托盘继续监测，托盘菜单支持恢复窗口/退出
+- [x] **齿轮设置面板**（coder 李）— SettingsDialog.java，运行时调参（模型路径、摄像头编号、EAR 阈值、滑窗大小、疲劳阈值等），读写 config.json，支持模型热切换
+- [x] **后台运行（系统托盘）**（coder 李）— SystemTrayManager.java，AWT SystemTray + Swing JPopupMenu，窗口最小化时缩至托盘继续监测，中文正常显示
 - [ ] **离线演示模式**（designer 樊）— 准备预录视频文件，答辩时摄像头不可用作为备选
 - [ ] **端到端测试**（全员）— 不同光照、不同人脸、不同角度下的稳定性测试
 
@@ -268,20 +283,21 @@ face.lost.timeout=180
 
 - [x] MediaPipe → ONNX Runtime 方案切换
 - [x] 项目骨架搭建（Maven + 包结构 + .gitignore + Maven Wrapper）
-- [x] 全部 11 个 Java 源文件编写（App / Launcher / MainController / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
-- [x] FXML 布局 + CSS 浅色/靛蓝主题
+- [x] 全部 13 个 Java 源文件编写（App / Launcher / MainController / SettingsDialog / SystemTrayManager / AppConfig / CameraService / FaceDetector / EarCalculator / FatigueJudge / FaceLandmarks / FatigueState / FrameConverter）
+- [x] FXML 布局 + CSS 暖色调/薰衣草主题
 - [x] Launcher.java 修复 JavaFX 模块检查错误
 - [x] EarCalculator 算法 + 4 个单元测试通过
 - [x] FatigueJudge 滑窗算法实现
 - [x] CameraService 采集循环（captureLoop）
-- [x] AppConfig 配置加载 + 热加载 + 自动生成默认配置
-- [x] FrameConverter 缓存复用 + PixelWriter 性能优化
-- [x] config.properties 7 个运行时参数
+- [x] AppConfig JSON 配置加载 + 热加载 + 自动生成默认配置
+- [x] FrameConverter 双缓冲 + PixelWriter 性能优化
+- [x] config.json 运行时参数（Gson 序列化）
 - [x] 多人脸检测与编号标注（Haar + ONNX 逐脸推理）
 - [x] 多脸监测列表（右侧面板实时显示编号/EAR/状态）
 - [x] 眼部轮廓不可见 bug 修复（归一化坐标验证）
 - [x] FaceDetector 原生内存管理修复（RectVector 指针安全释放）
 - [x] 运行时长移至底部状态栏
+- [x] 齿轮设置面板（SettingsDialog）+ 系统托盘后台运行（SystemTrayManager）
 
 ## 许可证
 

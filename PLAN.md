@@ -12,9 +12,9 @@ kii# 迭代计划（20 天）
 
 - Maven 项目骨架、pom.xml、包结构、.gitignore、Maven Wrapper
 - JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘）
-- FXML + CSS 浅色/靛蓝主题（#E8EEF6 浅色背景、#5B6FB5 靛蓝主色、靛蓝/紫/玫红三态）
+- FXML + CSS 暖色调/薰衣草主题（#FDF6F0 暖白霜背景、#C3AED6 薰衣草紫主色、薄荷/浅琥珀/珊瑚粉三态）
 - 摄像头线程管理框架（CameraService captureLoop）
-- 眼部关键点绘制叠加层（Canvas 640×480，靛蓝矩形框+EAR标签+双层描边+紫色虚线，多人脸颜色区分）
+- 眼部关键点绘制叠加层（Canvas 640×480，薄荷矩形框+EAR标签+双层描边+浅琥珀虚线，多人脸海雾紫区分）
 - Canvas/ImageView 坐标对齐（640×480，preserveRatio=false 防 letterbox 错位）
 - 运行时长移至底部状态栏
 - 多人脸编号标注(#N EAR)
@@ -24,7 +24,7 @@ kii# 迭代计划（20 天）
 - MainController.onToggleMonitor 摄像头启停逻辑恢复
 - processFrame 完整帧处理管线
 - 预警系统骨架（FatigueState 驱动 UI 闪烁/报警）
-- 仪表盘集成：ProgressBar 实时 EAR 值，颜色随 FatigueState 变化（靛蓝→紫→玫红）
+- 仪表盘集成：ProgressBar 实时 EAR 值，颜色随 FatigueState 变化（薄荷→浅琥珀→珊瑚粉）
 - 异常状态提示（无人脸时右侧面板显示"暂无检测到人脸"）
 - 打包 fat jar（mvn package shade:shade，签名排除 + ServicesResourceTransformer）
 - README.md
@@ -51,7 +51,7 @@ kii# 迭代计划（20 天）
 
 ### 沈
 
-- UI 布局方案 + 配色方案（合并至 `UI设计方案_疲劳监测系统.md`：浅色/靛蓝主题色板 + FXML 骨架 + CSS 类名 + 交互流程）
+- UI 布局方案 + 配色方案（合并至 `UI设计方案_疲劳监测系统.md`：暖色调/薰衣草主题色板 + FXML 骨架 + CSS 类名 + 交互流程）
 - 答辩 PPT 大纲（`答辩PPT大纲_疲劳监测系统.md`：13 页结构 + 演讲话术 + Q&A 预案 + 时间分配）
 - 竞品参考（`竞品参考_疲劳检测系统对比.md`：3 类方案对比 + 差异化优势 + 演讲话术）
 - 用户手册（`用户手册_疲劳监测系统.md`：安装步骤 + 界面说明 + 配置参数 + FAQ）

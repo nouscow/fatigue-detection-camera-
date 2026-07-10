@@ -5,6 +5,43 @@
 
 ---
 
+## 2026-07-10 · 全量文档同步：暖色调/薰衣草主题 + 设置面板 + 系统托盘
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 背景
+
+coder 李 在此前会话中独立完成了以下重大改动：
+- CSS 主题从 浅色/靛蓝 → 暖色调/薰衣草（#FDF6F0 暖白霜 + #C3AED6 薰衣草紫 + 薄荷/浅琥珀/珊瑚粉三态）
+- 新增 SettingsDialog.java（齿轮设置面板，运行时调参，读写 config.json）
+- 新增 SystemTrayManager.java（系统托盘后台运行，AWT + Swing JPopupMenu）
+- 配置格式从 config.properties → config.json（Gson 序列化）
+- 新增 4 个 WAV 音效文件（alert.wav / beep.wav / chime.wav / ding.wav）
+- App.java 集成 SystemTrayManager
+
+但 MD 文档仍停留在旧版（浅色/靛蓝主题 + config.properties），导致文档与代码严重脱节。
+
+### 文档更新清单
+
+| 文档 | 主要更新 |
+|------|----------|
+| UI设计方案 | 全量重写：暖色调/薰衣草主题色板、实际 FXML 骨架、实际 CSS 类名、设置面板文档、系统托盘交互 |
+| 用户手册 | 配色改为薄荷/浅琥珀/珊瑚粉、config.json 格式、设置面板使用说明、系统托盘使用说明、FAQ 更新 |
+| 答辩PPT大纲 | 视觉风格改为暖色调/薰衣草、新增设置面板和系统托盘为已完成功能、多脸独立追踪标记为已完成 |
+| README.md | 目录结构新增 SettingsDialog/SystemTrayManager/config.json/audio、Maven 依赖新增 Gson、疲劳指数表配色更新、TODO 标记齿轮设置和后台运行为已完成 |
+| PLAN.md | 已完成工作配色描述更新、TODO 标记齿轮设置和后台运行为已完成 |
+| 配色方案 | 验证与 CSS 一致（薄荷/浅琥珀/珊瑚粉色值准确） |
+| 竞品参考 | 配色方案列更新 |
+
+### 代码修复
+
+| 文件 | 变更 |
+|------|------|
+| FatigueState.java | 枚举颜色从 #3A7BD5/#7B5CB8/#D44060 → #A8E6CF/#FFD3B6/#FF8B94，Javadoc config.properties → config.json |
+| main.fxml | 注释从"浅色/靛蓝主题"改为"暖色调/薰衣草主题" |
+
+---
+
 ## 2026-07-09 · 任务分配：齿轮设置面板 + 后台运行 → coder 李
 
 **参与人**：designer 樊（QoderWork 辅助）
@@ -13,7 +50,7 @@
 
 - 工具栏添加齿轮图标按钮，点击弹出设置面板
 - 设置面板支持运行时修改参数：EAR 阈值、滑窗大小、疲劳黄色/红色阈值、人脸丢失超时等
-- 修改后实时写入 config.properties，AppConfig 热加载生效
+- 修改后实时写入 config.json，AppConfig 热加载生效
 - 负责人：coder 李
 
 ### 2. 后台运行（P2）

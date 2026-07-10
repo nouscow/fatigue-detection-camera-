@@ -6,7 +6,7 @@ package com.fatigue.model;
  * <p>根据疲劳指数（fatigueIndex）划分为三个等级，
  * 对应不同的 UI 表现（颜色、预警行为）。</p>
  *
- * <p>阈值可在 config.properties 中调整：
+ * <p>阈值可在 config.json 中调整：
  * <ul>
  *   <li>fatigue.yellow — NORMAL → YELLOW 的分界值（默认 30）</li>
  *   <li>fatigue.red    — YELLOW → RED 的分界值（默认 60）</li>
@@ -17,14 +17,14 @@ package com.fatigue.model;
  */
 public enum FatigueState {
 
-    /** 正常状态 — 靛蓝 */
-    NORMAL("正常", "#3A7BD5"),
+    /** 正常状态 — 薄荷 (#A8E6CF) */
+    NORMAL("正常", "#A8E6CF"),
 
-    /** 轻度疲劳 — 紫色 */
-    YELLOW("轻度疲劳", "#7B5CB8"),
+    /** 轻度疲劳 — 浅琥珀 (#FFD3B6) */
+    YELLOW("轻度疲劳", "#FFD3B6"),
 
-    /** 重度疲劳 — 玫红 */
-    RED("重度疲劳", "#D44060");
+    /** 重度疲劳 — 珊瑚粉 (#FF8B94) */
+    RED("重度疲劳", "#FF8B94");
 
     private final String label;
     private final String color;
