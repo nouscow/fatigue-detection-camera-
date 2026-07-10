@@ -22,7 +22,8 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.media.AudioClip;
+import javafx.scene.media.Media;
+import javafx.scene.media.MediaPlayer;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.animation.Animation;
@@ -132,7 +133,8 @@ public class MainController implements Initializable {
     private int frameCount = 0;
 
     /** 报警音效（只在 RED 状态播放，避免重复触发） */
-    private AudioClip alarmClip;
+    private Media alarmMedia;
+    private MediaPlayer alarmPlayer;
     private FatigueState lastAlertState = FatigueState.NORMAL;
 
     /** 监测开始时间（用于计算运行时长） */
@@ -167,17 +169,12 @@ public class MainController implements Initializable {
         // 2. 初始化人脸检测器
         faceDetector.init();
 
-        // 3. 加载报警音效（放在 resources/audio/alarm.wav）
-        //    注意：如果音效文件不存在会报错，先注释掉
-        // try {
-        //     alarmClip = new AudioClip(getClass().getResource("/audio/alarm.wav").toExternalForm());
-        // } catch (Exception e) {
-        //     System.err.println("报警音效加载失败: " + e.getMessage());
-        // }
+        // 3. 加载报警音效（从配置路径加载，支持 MP3/MP4/WAV）
+        loadAlarmSound();
 
         // 4. 初始化 UI 状态
         timeLabel.setText("运行时长: 00:00");
-        statusIndicator.setFill(Color.web("#8892A8"));
+        statusIndicator.setFill(Color.web("#B0B0C8"));
         if (faceCountBadge != null) {
             faceCountBadge.setText("0");
         }
@@ -211,7 +208,7 @@ public class MainController implements Initializable {
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
-                statusIndicator.setFill(Color.web("#3A7BD5"));
+                statusIndicator.setFill(Color.web("#A8E6CF"));
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
             }
@@ -231,7 +228,7 @@ public class MainController implements Initializable {
             cameraService.stop();
             timerTimeline.stop();
             toggleButton.setText("开始监测");
-            statusIndicator.setFill(Color.web("#8892A8"));
+            statusIndicator.setFill(Color.web("#B0B0C8"));
             fatigueJudge.reset();
             earHistory.clear();
             faceEarHistories.clear();
@@ -250,7 +247,7 @@ public class MainController implements Initializable {
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
-                statusIndicator.setFill(Color.web("#3A7BD5"));
+                statusIndicator.setFill(Color.web("#A8E6CF"));
             } catch (Exception e) {
                 new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
             }
@@ -264,11 +261,46 @@ public class MainController implements Initializable {
      */
     @FXML
     private void onOpenSettings() {
-        boolean saved = SettingsDialog.show(faceDetector);
+        // 获取当前窗口的 Stage 作为 Dialog 的 owner
+        javafx.stage.Stage owner = null;
+        if (statusIndicator != null && statusIndicator.getScene() != null) {
+            owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
+        }
+        boolean saved = SettingsDialog.show(owner, faceDetector);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
-            // 配置已通过 AppConfig.save() 持久化并热加载
-            // 此处可添加额外的 UI 刷新逻辑（如重置滑窗等）
+            // 重新加载报警音效
+            loadAlarmSound();
+        }
+    }
+
+    /**
+     * 从配置路径加载报警音效文件。
+     * 支持从 classpath 资源或文件系统路径加载。
+     */
+    private void loadAlarmSound() {
+        try {
+            String alarmPath = AppConfig.getInstance().getAlarmSoundPath();
+            java.io.File alarmFile = new java.io.File(alarmPath);
+            String soundUrl;
+            if (alarmFile.exists()) {
+                soundUrl = alarmFile.toURI().toString();
+            } else {
+                // 尝试从 classpath 加载
+                java.net.URL resource = getClass().getResource("/" + alarmPath);
+                if (resource != null) {
+                    soundUrl = resource.toExternalForm();
+                } else {
+                    System.err.println("[MainController] 报警音效文件未找到: " + alarmPath);
+                    alarmMedia = null;
+                    return;
+                }
+            }
+            alarmMedia = new Media(soundUrl);
+            System.out.println("[MainController] 报警音效已加载: " + alarmPath);
+        } catch (Exception e) {
+            System.err.println("[MainController] 报警音效加载失败: " + e.getMessage());
+            alarmMedia = null;
         }
     }
 
@@ -367,7 +399,14 @@ public class MainController implements Initializable {
 
             // 报警逻辑
             if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
-                if (alarmClip != null) alarmClip.play();
+                if (alarmMedia != null) {
+                    if (alarmPlayer != null) {
+                        alarmPlayer.stop();
+                        alarmPlayer.dispose();
+                    }
+                    alarmPlayer = new MediaPlayer(alarmMedia);
+                    alarmPlayer.play();
+                }
             }
             lastAlertState = state;
         });
@@ -384,6 +423,10 @@ public class MainController implements Initializable {
         }
         if (waveTimeline != null) {
             waveTimeline.stop();
+        }
+        if (alarmPlayer != null) {
+            alarmPlayer.stop();
+            alarmPlayer.dispose();
         }
         cameraService.stop();
         faceDetector.release();
@@ -425,12 +468,12 @@ public class MainController implements Initializable {
 
         gc.clearRect(0, 0, w, h);
 
-        // 三层波纹：靛蓝 → 紫色 → 浅蓝
+        // 三层波纹：绿色 → 薰衣草紫 → 暖桃
         double[][] waveConfigs = {
             // {频率, 振幅, Y偏移比例, R, G, B, 透明度}
-            {0.015, 25, 0.3, 91, 111, 181, 0.4},    // 靛蓝光纹
-            {0.012, 18, 0.55, 123, 92, 184, 0.35},   // 紫色光纹
-            {0.018, 20, 0.75, 58, 123, 213, 0.3},    // 浅蓝光纹
+            {0.015, 25, 0.3, 168, 230, 207, 0.4},   // 绿色光纹
+            {0.012, 18, 0.55, 195, 174, 214, 0.35},  // 薰衣草紫光纹
+            {0.018, 20, 0.75, 255, 211, 182, 0.3},   // 暖桃光纹
         };
 
         for (double[] cfg : waveConfigs) {
@@ -471,7 +514,7 @@ public class MainController implements Initializable {
         if (faces == null || faces.isEmpty()) {
             Label emptyLabel = new Label("暂无检测到人脸");
             emptyLabel.getStyleClass().add("empty-state-label");
-            emptyLabel.setTextFill(Color.web("#8892A8"));
+            emptyLabel.setTextFill(Color.web("#C0C0D0"));
             emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
             faceListPane.getChildren().add(emptyLabel);
             faceEarHistories.clear();
@@ -549,7 +592,7 @@ public class MainController implements Initializable {
 
             Label earLabel = new Label("EAR");
             earLabel.getStyleClass().add("metric-label");
-            earLabel.setTextFill(Color.web("#5A6480"));
+            earLabel.setTextFill(Color.web("#8A8AA0"));
             earLabel.setMinWidth(26);
 
             ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, avgEar / 0.4)));
@@ -559,7 +602,7 @@ public class MainController implements Initializable {
 
             Label earValue = new Label(String.format("%.3f", avgEar));
             earValue.getStyleClass().add("metric-value-text");
-            earValue.setTextFill(Color.web("#1E2538"));
+            earValue.setTextFill(Color.web("#4A4A6A"));
             earValue.setMinWidth(38);
             earValue.setAlignment(Pos.CENTER_RIGHT);
 
@@ -572,7 +615,7 @@ public class MainController implements Initializable {
 
             Label fatigueLabel = new Label("疲劳");
             fatigueLabel.getStyleClass().add("metric-label");
-            fatigueLabel.setTextFill(Color.web("#5A6480"));
+            fatigueLabel.setTextFill(Color.web("#8A8AA0"));
             fatigueLabel.setMinWidth(26);
 
             ProgressBar fatigueBar = new ProgressBar(faceFatigueIndex / 100.0);
@@ -584,7 +627,7 @@ public class MainController implements Initializable {
 
             Label fatigueValue = new Label(String.format("%.0f", faceFatigueIndex));
             fatigueValue.getStyleClass().add("metric-value-text");
-            fatigueValue.setTextFill(Color.web("#1E2538"));
+            fatigueValue.setTextFill(Color.web("#4A4A6A"));
             fatigueValue.setMinWidth(38);
             fatigueValue.setAlignment(Pos.CENTER_RIGHT);
 
@@ -608,11 +651,11 @@ public class MainController implements Initializable {
 
             Label gaugeValue = new Label(String.format("%.0f", faceFatigueIndex));
             gaugeValue.getStyleClass().add("gauge-value");
-            gaugeValue.setTextFill(Color.web("#1E2538"));
+            gaugeValue.setTextFill(Color.web("#4A4A6A"));
 
             Label gaugeUnit = new Label("FATIGUE");
             gaugeUnit.getStyleClass().add("gauge-unit");
-            gaugeUnit.setTextFill(Color.web("#5A6480"));
+            gaugeUnit.setTextFill(Color.web("#8A8AA0"));
 
             gaugeLabels.getChildren().addAll(gaugeValue, gaugeUnit);
             gaugeContainer.getChildren().addAll(gaugeRing, gaugeLabels);
@@ -658,8 +701,8 @@ public class MainController implements Initializable {
             double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
             double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
 
-            // 主脸（最大）用靛蓝色，其他脸用紫色
-            String contourColor = (fi == 0) ? "#3A7BD5" : "#7B5CB8";
+            // 主脸（最大）用绿色，其他脸用橙色
+            String contourColor = (fi == 0) ? "#A8E6CF" : "#FFD3B6";
 
             // 检查每只眼睛是否可见
             FaceLandmarks.Point[] leftContour = landmarks.getLeftEyeContourPoints();
@@ -730,8 +773,8 @@ public class MainController implements Initializable {
         double rectW = (maxX - minX) + padding * 2;
         double rectH = (maxY - minY) + padding * 2;
 
-        // 矩形框：靛蓝色描边
-        gc.setStroke(Color.web("#3A7BD5", 0.85));
+        // 矩形框：绿色描边
+        gc.setStroke(Color.web("#A8E6CF", 0.85));
         gc.setLineWidth(1.5);
         gc.setLineDashes(null);
         gc.strokeRect(rectX, rectY, rectW, rectH);
@@ -744,7 +787,7 @@ public class MainController implements Initializable {
         gc.setFill(Color.rgb(0, 0, 0, 0.6));
         gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
 
-        gc.setFill(Color.web("#C8D0E8"));
+        gc.setFill(Color.web("#E8E0F0"));
         gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
         gc.fillText(earText, textX + 3, textY - 2);
     }
@@ -760,8 +803,8 @@ public class MainController implements Initializable {
 
         double radius = 3.0;
 
-        // 紫色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
-        gc.setStroke(Color.web("#7B5CB8", 0.8));
+        // 橙色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
+        gc.setStroke(Color.web("#FFD3B6", 0.8));
         gc.setLineWidth(1.5);
         gc.setLineDashes(4, 4);
         // P2→P5
@@ -779,7 +822,7 @@ public class MainController implements Initializable {
             // 外环：白色底
             gc.setFill(Color.rgb(255, 255, 255, 0.9));
             gc.fillOval(px - radius - 1, py - radius - 1, (radius + 1) * 2, (radius + 1) * 2);
-            // 内环：靛蓝/紫色
+            // 内环：绿色/橙色
             gc.setFill(Color.web(color));
             gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
         }

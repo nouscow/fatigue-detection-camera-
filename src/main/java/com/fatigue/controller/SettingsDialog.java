@@ -26,15 +26,19 @@ public class SettingsDialog {
     /**
      * 显示设置对话框。
      *
+     * @param owner        父窗口（用于 FileChooser 正确弹出）
      * @param faceDetector 人脸检测器（用于运行时切换模型）
      * @return true 如果用户点击了"保存"，false 如果"取消"
      */
-    public static boolean show(FaceDetector faceDetector) {
+    public static boolean show(javafx.stage.Stage owner, FaceDetector faceDetector) {
         AppConfig cfg = AppConfig.getInstance();
 
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("监测参数设置");
         dialog.setHeaderText("调整疲劳检测参数");
+        if (owner != null) {
+            dialog.initOwner(owner);
+        }
         dialog.getDialogPane().getStyleClass().add("settings-dialog");
         dialog.getDialogPane().getStylesheets().add(
                 SettingsDialog.class.getResource("/css/style.css").toExternalForm());
@@ -145,6 +149,145 @@ public class SettingsDialog {
         faceLostTimeout.getStyleClass().add("settings-spinner");
         addRow(grid, row++, "人脸丢失超时", faceLostTimeout, "超过此帧数未检测到人脸则重置状态");
 
+        // --- 报警音效 ---
+        addSectionHeader(grid, row++, "报警音效");
+
+        String currentAlarmPath = cfg.getAlarmSoundPath();
+        java.util.Map<String, String> builtInSounds = AppConfig.getBuiltInAlarmSounds();
+
+        // 判断当前路径是否为内置音效
+        String currentDisplayName = "自定义...";
+        boolean isCustom = true;
+        for (java.util.Map.Entry<String, String> entry : builtInSounds.entrySet()) {
+            if (currentAlarmPath.equals(entry.getValue()) || currentAlarmPath.endsWith(entry.getValue())) {
+                currentDisplayName = entry.getKey();
+                isCustom = false;
+                break;
+            }
+        }
+
+        // 内置音效下拉列表
+        javafx.collections.ObservableList<String> soundOptions = javafx.collections.FXCollections.observableArrayList();
+        soundOptions.addAll(builtInSounds.keySet());
+        soundOptions.add("自定义...");
+
+        ComboBox<String> soundComboBox = new ComboBox<>(soundOptions);
+        soundComboBox.setValue(currentDisplayName);
+        soundComboBox.setPrefWidth(220);
+        soundComboBox.getStyleClass().add("settings-spinner");
+
+        // 自定义文件路径区域（始终显示，方便用户随时更换）
+        TextField customAlarmField = new TextField(isCustom ? currentAlarmPath : "");
+        customAlarmField.setPrefWidth(180);
+        customAlarmField.setEditable(false);
+        customAlarmField.getStyleClass().add("settings-hint");
+
+        Label customAlarmName = new Label(isCustom && !currentAlarmPath.isEmpty() ? new File(currentAlarmPath).getName() : "未选择");
+        customAlarmName.getStyleClass().add("settings-label");
+
+        Button customBrowseBtn = new Button("浏览…");
+        customBrowseBtn.getStyleClass().add("btn-settings");
+        customBrowseBtn.setOnAction(e -> {
+            FileChooser fc = new FileChooser();
+            fc.setTitle("选择报警音效文件");
+            fc.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("音频文件", "*.mp3", "*.mp4", "*.wav", "*.m4a", "*.aac"),
+                    new FileChooser.ExtensionFilter("MP3 音频", "*.mp3"),
+                    new FileChooser.ExtensionFilter("MP4 音频", "*.mp4"),
+                    new FileChooser.ExtensionFilter("WAV 音频", "*.wav"),
+                    new FileChooser.ExtensionFilter("所有文件", "*.*")
+            );
+            String currentText = customAlarmField.getText().trim();
+            if (!currentText.isEmpty()) {
+                File currentFile = new File(currentText);
+                if (currentFile.getParentFile() != null && currentFile.getParentFile().exists()) {
+                    fc.setInitialDirectory(currentFile.getParentFile());
+                }
+            }
+            File selected = fc.showOpenDialog(dialog.getOwner());
+            if (selected != null) {
+                customAlarmField.setText(selected.getAbsolutePath());
+                customAlarmName.setText(selected.getName());
+                // 自动切换到"自定义..."
+                soundComboBox.setValue("自定义...");
+            }
+        });
+
+        HBox customAlarmBox = new HBox(8, customAlarmField, customBrowseBtn);
+        customAlarmBox.setAlignment(Pos.CENTER_LEFT);
+
+        // ComboBox 切换事件：选择内置音效时清空自定义路径
+        soundComboBox.setOnAction(e -> {
+            String selected = soundComboBox.getValue();
+            if (!"自定义...".equals(selected)) {
+                // 选择了内置音效，清空自定义路径显示
+                customAlarmField.setText("");
+                customAlarmName.setText("使用内置: " + selected);
+            } else {
+                // 切回自定义，恢复之前的路径或保持空
+                if (customAlarmField.getText().isEmpty()) {
+                    customAlarmName.setText("未选择");
+                }
+            }
+        });
+
+        // 预览按钮（播放当前选中的音效）
+        Button previewBtn = new Button("▶ 试听");
+        previewBtn.getStyleClass().add("btn-settings");
+        javafx.scene.media.MediaPlayer[] previewPlayerHolder = new javafx.scene.media.MediaPlayer[1];
+
+        previewBtn.setOnAction(e -> {
+            String selected = soundComboBox.getValue();
+            String soundPath;
+            if ("自定义...".equals(selected)) {
+                soundPath = customAlarmField.getText().trim();
+            } else {
+                soundPath = builtInSounds.getOrDefault(selected, "audio/beep.wav");
+            }
+
+            if (soundPath.isEmpty()) return;
+
+            // 停止之前的预览
+            if (previewPlayerHolder[0] != null) {
+                previewPlayerHolder[0].stop();
+                previewPlayerHolder[0].dispose();
+                previewPlayerHolder[0] = null;
+            }
+
+            try {
+                java.io.File soundFile = new java.io.File(soundPath);
+                String soundUrl;
+                if (soundFile.exists()) {
+                    soundUrl = soundFile.toURI().toString();
+                } else {
+                    java.net.URL resource = SettingsDialog.class.getResource("/" + soundPath);
+                    if (resource != null) {
+                        soundUrl = resource.toExternalForm();
+                    } else {
+                        System.err.println("[SettingsDialog] 音效文件未找到: " + soundPath);
+                        return;
+                    }
+                }
+                javafx.scene.media.Media media = new javafx.scene.media.Media(soundUrl);
+                javafx.scene.media.MediaPlayer player = new javafx.scene.media.MediaPlayer(media);
+                previewPlayerHolder[0] = player;
+                player.setOnEndOfMedia(() -> {
+                    player.dispose();
+                    previewPlayerHolder[0] = null;
+                });
+                player.play();
+            } catch (Exception ex) {
+                System.err.println("[SettingsDialog] 音效播放失败: " + ex.getMessage());
+            }
+        });
+
+        HBox soundSelectorBox = new HBox(8, soundComboBox, previewBtn);
+        soundSelectorBox.setAlignment(Pos.CENTER_LEFT);
+
+        VBox alarmVBox = new VBox(6, soundSelectorBox, customAlarmBox);
+        alarmVBox.setAlignment(Pos.CENTER_LEFT);
+        addRow(grid, row++, "音效选择", alarmVBox, "选择内置音效或自定义音频文件");
+
         // 设置列宽
         grid.getColumnConstraints().addAll(
                 col(100),   // 标签列
@@ -169,6 +312,17 @@ public class SettingsDialog {
                 cfg.setFatigueYellow(fatigueYellow.getValue());
                 cfg.setFatigueRed(fatigueRed.getValue());
                 cfg.setFaceLostTimeout(faceLostTimeout.getValue());
+
+                // 解析音效路径：内置音效或自定义文件
+                String selectedSound = soundComboBox.getValue();
+                String alarmPath;
+                if ("自定义...".equals(selectedSound)) {
+                    alarmPath = customAlarmField.getText().trim();
+                } else {
+                    alarmPath = builtInSounds.getOrDefault(selectedSound, "audio/beep.wav");
+                }
+                cfg.setAlarmSoundPath(alarmPath);
+
                 // 持久化到 config.json
                 cfg.save();
 
