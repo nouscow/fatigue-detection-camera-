@@ -77,3 +77,6 @@ models/*.tflite
 
 # Sensitive files (API keys etc.)
 secrets.properties
+
+# WorkBuddy
+.workbuddy/
