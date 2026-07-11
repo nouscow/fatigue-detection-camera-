@@ -110,9 +110,21 @@ public class MainController implements Initializable {
     @FXML
     private Label modelLabel;
 
+    /** 网络状态指示灯 */
+    @FXML
+    private Circle networkDot;
+
+    /** 网络状态标签 */
+    @FXML
+    private Label networkLabel;
+
     /** 多脸监测列表容器（ScrollPane 内的 VBox） */
     @FXML
     private VBox faceListPane;
+
+    /** 智能体建议栏容器 */
+    @FXML
+    private HBox agentAdviceBar;
 
     // ========== 服务实例 ==========
 
@@ -149,6 +161,9 @@ public class MainController implements Initializable {
     /** 每张脸的疲劳指数缓存（供 UI 列表显示），key = 人脸编号(1-based) */
     private final Map<Integer, Double> faceFatigueIndices = new HashMap<>();
 
+    /** 最后有效的 EAR 值（用于眼睛短暂不可见时的回退，避免疲劳值突变） */
+    private double lastValidEar = -1;
+
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
@@ -156,6 +171,13 @@ public class MainController implements Initializable {
     private Timeline waveTimeline;
     private Canvas waveCanvas;
     private double wavePhase = 0;
+
+    /** 云端智能体客户端 */
+    private AgentClient agentClient;
+
+    /** 智能体建议显示标签 */
+    @FXML
+    private Label agentAdviceLabel;
 
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
@@ -201,7 +223,17 @@ public class MainController implements Initializable {
         // 8. 水下波纹动画
         initWaveAnimation();
 
-        // 9. 默认自动开启摄像头
+        // 9. 初始化云端智能体客户端
+        agentClient = AgentClient.getInstance();
+        agentClient.initialize();
+        agentClient.setOnAdviceReceived(advice -> {
+            Platform.runLater(() -> showAgentAdvice(advice));
+        });
+        agentClient.setOnError(error -> {
+            Platform.runLater(() -> showAgentError(error));
+        });
+
+        // 10. 默认自动开启摄像头
         Platform.runLater(() -> {
             try {
                 cameraService.start();
@@ -213,6 +245,9 @@ public class MainController implements Initializable {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
             }
         });
+
+        // 11. 启动网络状态监测（每 10 秒检测一次）
+        startNetworkMonitor();
 
         System.out.println("[MainController] 初始化完成");
     }
@@ -230,9 +265,11 @@ public class MainController implements Initializable {
             toggleButton.setText("开始监测");
             statusIndicator.setFill(Color.web("#B0B0C8"));
             fatigueJudge.reset();
+            earCalculator.resetBaseline();
             earHistory.clear();
             faceEarHistories.clear();
             faceFatigueIndices.clear();
+            lastValidEar = -1;
             noFaceFrameCount = 0;
             frameCount = 0;
             lastFpsTime = System.currentTimeMillis();
@@ -326,15 +363,31 @@ public class MainController implements Initializable {
         // Step 3: EAR 计算（使用最大脸 = 列表第一张脸）
         double rawEar = 0.0;
         boolean faceDetected = !faces.isEmpty();
+        boolean earValid = false; // EAR 值是否有效（眼睛可见）
         FaceLandmarks primaryFace = faceDetected ? faces.get(0) : null;
         if (faceDetected) {
             noFaceFrameCount = 0; // 有人脸时重置计数
             rawEar = earCalculator.calculateAverageEar(primaryFace);
+            earValid = (rawEar >= 0); // -1 表示双眼都不可见
 
-            // 平滑滤波
-            earHistory.add(rawEar);
-            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
-                earHistory.poll();
+            if (earValid) {
+                // 有效 EAR：更新回退值，加入平滑队列
+                lastValidEar = rawEar;
+                earHistory.add(rawEar);
+                while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                    earHistory.poll();
+                }
+            } else if (lastValidEar >= 0) {
+                // EAR 无效但之前有有效值：使用回退值，保持疲劳判定连续
+                rawEar = lastValidEar;
+                earValid = true;
+                earHistory.add(rawEar);
+                while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                    earHistory.poll();
+                }
+            } else {
+                // 从未有过有效 EAR：注入"非闭眼"帧
+                fatigueJudge.onNoFaceDetected();
             }
         } else {
             // 无人脸帧：注入"非闭眼"帧使疲劳指数自然衰减
@@ -350,11 +403,32 @@ public class MainController implements Initializable {
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 4: 疲劳判定
-        if (faceDetected) {
-            fatigueJudge.update(smoothedEar);
+        // Step 3.5: 自适应 EAR 基线校准（仅有效 EAR 参与）
+        if (earValid) {
+            earCalculator.updateBaseline(smoothedEar);
+        }
+
+        // Step 4: 疲劳判定（使用自适应校准阈值，仅有效 EAR 参与）
+        if (earValid) {
+            double calibratedThreshold = earCalculator.getCalibratedThreshold(
+                    AppConfig.getInstance().getEarThreshold());
+            fatigueJudge.update(smoothedEar, calibratedThreshold);
         }
         FatigueState state = fatigueJudge.getCurrentState();
+
+        // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
+        if (frameCount % 30 == 0) {
+            System.out.printf("[DEBUG] 帧#%d | 人脸:%s | EAR原始:%.4f | EAR平滑:%.4f | " +
+                            "earValid:%s | 基线:%.4f | 阈值:%.4f | 疲劳:%.1f | 状态:%s%n",
+                    frameCount, faceDetected, rawEar, smoothedEar, earValid,
+                    earCalculator.getBaselineEar(),
+                    earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold()),
+                    fatigueJudge.getFatigueIndex(), state);
+            if (faceDetected && primaryFace != null) {
+                System.out.printf("[DEBUG] 左眼有效:%s | 右眼有效:%s%n",
+                        primaryFace.isLeftEyeValid(), primaryFace.isRightEyeValid());
+            }
+        }
 
         // Step 5: 帧率计算
         frameCount++;
@@ -432,6 +506,14 @@ public class MainController implements Initializable {
                     javafx.application.Platform.runLater(() -> {
                         NotificationPopup.show("检测到严重疲劳状态，请注意休息！");
                     });
+                }
+
+                // 调用云端智能体获取建议
+                if (agentClient.isEnabled()) {
+                    double avgEar = earCalculator.calculateAverageEar(faces.get(0));
+                    double fatigueIndex = faceFatigueIndices.getOrDefault(1, 0.0);
+                    String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
+                    agentClient.getAdviceAsync(context);
                 }
             }
             lastAlertState = state;
@@ -556,16 +638,22 @@ public class MainController implements Initializable {
 
             // 计算该脸的 EAR
             double avgEar = earCalculator.calculateAverageEar(face);
+            boolean faceEarValid = (avgEar >= 0); // -1 表示双眼不可见
 
             // 计算该脸的疲劳指数（独立滑窗）
             Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-            double earThreshold = AppConfig.getInstance().getEarThreshold();
-            history.add(avgEar < earThreshold);
-            while (history.size() > windowSize) {
-                history.poll();
+            double earThreshold = earCalculator.getCalibratedThreshold(
+                    AppConfig.getInstance().getEarThreshold());
+            if (faceEarValid) {
+                history.add(avgEar < earThreshold);
+                while (history.size() > windowSize) {
+                    history.poll();
+                }
             }
+            // EAR 无效时不注入任何值，保持窗口稳定（避免 false 稀释疲劳指数）
             long closedFrames = history.stream().filter(b -> b).count();
-            double faceFatigueIndex = (double) closedFrames / history.size() * 100.0;
+            double faceFatigueIndex = history.isEmpty() ? 0.0 :
+                    (double) closedFrames / history.size() * 100.0;
             faceFatigueIndices.put(faceNum, faceFatigueIndex);
 
             // 根据疲劳指数判定疲劳状态
@@ -731,21 +819,43 @@ public class MainController implements Initializable {
             String contourColor = (fi == 0) ? "#A8E6CF" : "#FFD3B6";
 
             // 检查每只眼睛是否可见
+            // 使用 8 点 EAR 验证作为主判定（与 EAR 管线一致），
+            // 16 点轮廓验证仅决定是否绘制轮廓多边形
             FaceLandmarks.Point[] leftContour = landmarks.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = landmarks.getRightEyeContourPoints();
-            boolean leftVisible = FaceDetector.isValidEye(normalizePoints(leftContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
-            boolean rightVisible = FaceDetector.isValidEye(normalizePoints(rightContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
+            boolean leftEarValid = landmarks.isLeftEyeValid();
+            boolean rightEarValid = landmarks.isRightEyeValid();
+            boolean leftContourOk = leftEarValid && FaceDetector.isValidEye(
+                    normalizePoints(leftContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
+            boolean rightContourOk = rightEarValid && FaceDetector.isValidEye(
+                    normalizePoints(rightContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
 
-            if (leftVisible) {
+            if (leftEarValid) {
                 double ear = earCalculator.calculateEar(landmarks.getLeftEyePoints());
-                drawEyeContour(gc, leftContour, scaleX, scaleY, contourColor, ear, fi + 1);
-                drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+                if (ear >= 0) {
+                    // 只有 EAR 有效时才绘制
+                    if (leftContourOk) {
+                        drawEyeContour(gc, leftContour, scaleX, scaleY, contourColor, ear, fi + 1);
+                    }
+                    drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
+                    // 如果轮廓没画，单独画 EAR 标签
+                    if (!leftContourOk) {
+                        drawEarLabel(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor, ear, fi + 1);
+                    }
+                }
             }
 
-            if (rightVisible) {
+            if (rightEarValid) {
                 double ear = earCalculator.calculateEar(landmarks.getRightEyePoints());
-                drawEyeContour(gc, rightContour, scaleX, scaleY, contourColor, ear, fi + 1);
-                drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+                if (ear >= 0) {
+                    if (rightContourOk) {
+                        drawEyeContour(gc, rightContour, scaleX, scaleY, contourColor, ear, fi + 1);
+                    }
+                    drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
+                    if (!rightContourOk) {
+                        drawEarLabel(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor, ear, fi + 1);
+                    }
+                }
             }
         }
     }
@@ -819,6 +929,52 @@ public class MainController implements Initializable {
     }
 
     /**
+     * 仅绘制 EAR 标签和 8 个特征点的矩形框（不绘制 16 点轮廓）。
+     *
+     * <p>当 8 点 EAR 验证通过但 16 点轮廓验证失败时使用，
+     * 确保用户仍能看到眼睛锁定的视觉反馈。</p>
+     */
+    private void drawEarLabel(GraphicsContext gc, FaceLandmarks.Point[] points,
+                               double scaleX, double scaleY, String color, double earValue, int faceNumber) {
+        if (points.length < 2) return;
+
+        // 计算 8 个 EAR 点的包围框
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (FaceLandmarks.Point p : points) {
+            double px = p.x() * scaleX;
+            double py = p.y() * scaleY;
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+        }
+
+        double padding = 8.0;
+        double rectX = minX - padding;
+        double rectY = minY - padding;
+        double rectW = (maxX - minX) + padding * 2;
+        double rectH = (maxY - minY) + padding * 2;
+
+        // 虚线矩形框（表示轮廓不可用但 EAR 可用）
+        gc.setStroke(Color.web(color, 0.6));
+        gc.setLineWidth(1.0);
+        gc.setLineDashes(6, 4);
+        gc.strokeRect(rectX, rectY, rectW, rectH);
+        gc.setLineDashes(null);
+
+        // EAR 标签
+        String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
+        double textX = rectX;
+        double textY = rectY - 2;
+        gc.setFill(Color.rgb(0, 0, 0, 0.6));
+        gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
+        gc.setFill(Color.web("#E8E0F0"));
+        gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
+        gc.fillText(earText, textX + 3, textY - 2);
+    }
+
+    /**
      * 绘制 EAR 6 个特征点及辅助线。
      *
      * <p>紫色虚线：上眼睑→下眼睑的垂直距离辅助线。</p>
@@ -829,16 +985,28 @@ public class MainController implements Initializable {
 
         double radius = 3.0;
 
-        // 橙色虚线：上眼睑(P2,P3) → 下眼睑(P5,P6)
+        // 橙色虚线：上眼睑 → 下眼睑的垂直距离辅助线
         gc.setStroke(Color.web("#FFD3B6", 0.8));
         gc.setLineWidth(1.5);
         gc.setLineDashes(4, 4);
-        // P2→P5
-        gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
-                       points[4].x() * scaleX, points[4].y() * scaleY);
-        // P3→P6
-        gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
-                       points[5].x() * scaleX, points[5].y() * scaleY);
+
+        if (points.length >= 8) {
+            // 8 点模式：3 对垂直距离
+            // P2(上1)→P8(下1), P3(上2)→P7(下2), P4(上3)→P6(下3)
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
+                           points[7].x() * scaleX, points[7].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
+                           points[6].x() * scaleX, points[6].y() * scaleY);
+            gc.strokeLine(points[3].x() * scaleX, points[3].y() * scaleY,
+                           points[5].x() * scaleX, points[5].y() * scaleY);
+        } else {
+            // 6 点模式（兼容旧版）：2 对垂直距离
+            // P2→P5, P3→P6
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
+                           points[4].x() * scaleX, points[4].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
+                           points[5].x() * scaleX, points[5].y() * scaleY);
+        }
         gc.setLineDashes(null); // 恢复实线
 
         // 双环圆点标记
@@ -852,5 +1020,100 @@ public class MainController implements Initializable {
             gc.setFill(Color.web(color));
             gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
         }
+    }
+
+    // ========== 网络状态监测 ==========
+
+    /**
+     * 启动网络状态监测，每 10 秒检测一次网络连通性。
+     * 通过尝试连接 DNS 服务器（114.114.114.114）判断网络是否可用。
+     */
+    private void startNetworkMonitor() {
+        Timeline networkTimeline = new Timeline(new KeyFrame(Duration.seconds(10), e -> {
+            new Thread(() -> {
+                boolean online = checkNetwork();
+                Platform.runLater(() -> updateNetworkStatus(online));
+            }, "network-monitor").start();
+        }));
+        networkTimeline.setCycleCount(Animation.INDEFINITE);
+        networkTimeline.play();
+        // 立即检测一次
+        new Thread(() -> {
+            boolean online = checkNetwork();
+            Platform.runLater(() -> updateNetworkStatus(online));
+        }, "network-monitor-init").start();
+    }
+
+    private boolean checkNetwork() {
+        // 使用 TCP 连接检测代替 ICMP ping，避免 Windows 防火墙拦截 ICMP 导致误判
+        try (java.net.Socket socket = new java.net.Socket()) {
+            socket.connect(new java.net.InetSocketAddress("114.114.114.114", 53), 3000);
+            return true;
+        } catch (Exception e) {
+            // 如果第一个 DNS 不通，再试一个备用
+            try (java.net.Socket socket = new java.net.Socket()) {
+                socket.connect(new java.net.InetSocketAddress("223.5.5.5", 53), 3000);
+                return true;
+            } catch (Exception e2) {
+                return false;
+            }
+        }
+    }
+
+    private void updateNetworkStatus(boolean online) {
+        if (networkLabel == null || networkDot == null) return;
+        if (online) {
+            networkLabel.setText("网络: 已连接");
+            networkDot.setFill(Color.web("#A8E6CF"));
+        } else {
+            networkLabel.setText("网络: 断开");
+            networkDot.setFill(Color.web("#FF8B94"));
+        }
+    }
+
+    // ========== 云端智能体建议显示 ==========
+
+    /**
+     * 显示智能体建议（在底部状态栏）。
+     */
+    private void showAgentAdvice(String advice) {
+        if (agentAdviceLabel == null || agentAdviceBar == null) {
+            return;
+        }
+        agentAdviceLabel.setText("💡 " + advice);
+        agentAdviceLabel.setTextFill(Color.web("#4A4A6A"));
+        agentAdviceBar.setVisible(true);
+        agentAdviceBar.setManaged(true);
+
+        // 10秒后自动隐藏
+        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(
+            javafx.util.Duration.seconds(10));
+        delay.setOnFinished(e -> {
+            agentAdviceBar.setVisible(false);
+            agentAdviceBar.setManaged(false);
+        });
+        delay.play();
+    }
+
+    /**
+     * 显示智能体错误信息。
+     */
+    private void showAgentError(String error) {
+        if (agentAdviceLabel == null || agentAdviceBar == null) {
+            return;
+        }
+        agentAdviceLabel.setText("⚠ " + error);
+        agentAdviceLabel.setTextFill(Color.web("#FF8B94"));
+        agentAdviceBar.setVisible(true);
+        agentAdviceBar.setManaged(true);
+
+        // 5秒后自动隐藏
+        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(
+            javafx.util.Duration.seconds(5));
+        delay.setOnFinished(e -> {
+            agentAdviceBar.setVisible(false);
+            agentAdviceBar.setManaged(false);
+        });
+        delay.play();
     }
 }

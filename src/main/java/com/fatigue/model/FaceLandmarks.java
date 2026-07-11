@@ -70,13 +70,17 @@ public class FaceLandmarks {
         return new Point(p.x() * imageWidth, p.y() * imageHeight, p.z());
     }
 
-    // ========== EAR 专用：左眼 6 个关键点 ==========
+    // ========== EAR 专用：眼部关键点 ==========
 
-    /** 左眼 EAR 关键点索引（MediaPipe Face Mesh 标准） */
-    public static final int[] LEFT_EYE_INDICES = {33, 160, 158, 133, 153, 145};
+    /**
+     * 左眼 EAR 关键点索引（8 点，3 对垂直距离）。
+     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(上3/中), P5(右角), P6(下3/中), P7(下2), P8(下1)</p>
+     * <p>3 对垂直：P2-P8, P3-P7, P4-P6；水平：P1-P5</p>
+     */
+    public static final int[] LEFT_EYE_INDICES = {33, 160, 158, 153, 133, 154, 145, 144};
 
-    /** 右眼 EAR 关键点索引 */
-    public static final int[] RIGHT_EYE_INDICES = {362, 385, 387, 263, 373, 374};
+    /** 右眼 EAR 关键点索引（8 点，3 对垂直距离） */
+    public static final int[] RIGHT_EYE_INDICES = {362, 385, 387, 373, 263, 374, 380, 381};
 
     /** 左眼完整轮廓关键点索引（MediaPipe Face Mesh 标准，16 个点） */
     public static final int[] LEFT_EYE_CONTOUR_INDICES = {
@@ -89,15 +93,15 @@ public class FaceLandmarks {
     };
 
     /**
-     * 获取左眼 EAR 计算所需的 6 个关键点（像素坐标）。
-     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(右角), P5(下1), P6(下2)</p>
+     * 获取左眼 EAR 计算所需的 8 个关键点（像素坐标）。
+     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(上3), P5(右角), P6(下3), P7(下2), P8(下1)</p>
      */
     public Point[] getLeftEyePoints() {
         return getPointsByIndices(LEFT_EYE_INDICES);
     }
 
     /**
-     * 获取右眼 EAR 计算所需的 6 个关键点（像素坐标）。
+     * 获取右眼 EAR 计算所需的 8 个关键点（像素坐标）。
      */
     public Point[] getRightEyePoints() {
         return getPointsByIndices(RIGHT_EYE_INDICES);
@@ -135,7 +139,7 @@ public class FaceLandmarks {
      *
      * <p>MediaPipe Face Mesh 无论眼睛是否被遮挡都会输出关键点，
      * 遮挡时关键点会聚集在很小区域或偏离正常位置。
-     * 此方法通过检查关键点的空间分布范围和画面边界来判断有效性。</p>
+     * 此方法通过检查关键点的空间分布范围、画面边界和 z 深度一致性来判断有效性。</p>
      *
      * @param eyeIndices 眼部关键点索引数组
      * @return true 表示眼部关键点有效（可见且在画面内）
@@ -153,6 +157,8 @@ public class FaceLandmarks {
 
             // 检查是否在归一化坐标范围内（允许微小越界）
             if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) {
+                System.out.printf("[FaceLandmarks] 眼部验证失败: 索引%d 越界 (%.4f, %.4f)%n",
+                        idx, x, y);
                 return false; // 关键点超出画面范围
             }
 
@@ -166,9 +172,24 @@ public class FaceLandmarks {
         double spreadY = maxY - minY;
 
         // 实测数据：正常眼睛 spreadX 0.03~0.10，spreadY 0.012~0.045
-        // 遮挡时关键点聚集：spreadX < 0.02，spreadY < 0.01
-        // 阈值留有余量，兼顾远距离小脸的情况
-        return spreadX >= 0.01 && spreadY >= 0.005;
+        // 遮挡时关键点聚集：spreadX < 0.01，spreadY < 0.005
+        // 阈值适当放宽，兼顾远距离小脸的情况
+        // 同时不能太宽松，否则遮挡/侧脸时会产生错误 EAR
+        if (spreadX < 0.005 || spreadY < 0.003) {
+            // 输出诊断信息：帮助判断是阈值太严还是关键点确实异常
+            StringBuilder sb = new StringBuilder();
+            sb.append(String.format("[FaceLandmarks] 眼部验证失败: spreadX=%.4f, spreadY=%.4f",
+                    spreadX, spreadY));
+            sb.append(" | 关键点: ");
+            for (int i = 0; i < Math.min(eyeIndices.length, 4); i++) {
+                Point p = allPoints.get(eyeIndices[i]);
+                sb.append(String.format("[%d]=(%.4f,%.4f) ", eyeIndices[i], p.x(), p.y()));
+            }
+            System.out.println(sb.toString());
+            return false;
+        }
+
+        return true;
     }
 
     /** 左眼是否有效（未被遮挡且在画面内） */

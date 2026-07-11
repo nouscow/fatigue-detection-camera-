@@ -48,36 +48,43 @@ public class FatigueJudge {
      * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
      */
     public void update(double ear) {
+        update(ear, AppConfig.getInstance().getEarThreshold());
+    }
+
+    /**
+     * 输入一帧的 EAR 值，使用自适应校准阈值更新疲劳指数和状态。
+     *
+     * <p>每帧直接将闭眼判定结果注入滑窗，无需等待连续 N 帧确认。
+     * 连续闭眼计数保留用于调试，但不再作为疲劳信号的门控条件。</p>
+     *
+     * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
+     * @param earThreshold 校准后的闭眼阈值（由 EarCalculator 自适应计算）
+     */
+    public void update(double ear, double earThreshold) {
         AppConfig config = AppConfig.getInstance();
-        double earThreshold = config.getEarThreshold();
-        int closedFramesRequired = config.getEarClosedFrames();
         int windowSize = config.getWindowSize();
 
         // Step 1: 判断当前帧是否闭眼
         boolean isEyeClosed = ear < earThreshold;
 
-        // Step 2: 连续闭眼计数
+        // Step 2: 连续闭眼计数（保留用于调试/日志）
         if (isEyeClosed) {
             consecutiveClosedFrames++;
         } else {
             consecutiveClosedFrames = 0;
         }
 
-        // Step 3: 确认闭眼事件 — 连续帧数达标时，才算真正的闭眼
-        //         注意：只有达到阈值的瞬间才把这批帧全部计入
-        boolean confirmedClosed = (consecutiveClosedFrames >= closedFramesRequired);
-
-        // Step 4: 维护滑窗
-        window.add(confirmedClosed);
+        // Step 3: 直接将闭眼判定注入滑窗（不再要求连续 N 帧确认）
+        window.add(isEyeClosed);
         while (window.size() > windowSize) {
             window.poll();
         }
 
-        // Step 5: 计算疲劳指数 = 窗口内闭眼帧占比 × 100
+        // Step 4: 计算疲劳指数 = 窗口内闭眼帧占比 × 100
         long closedCount = window.stream().filter(b -> b).count();
         fatigueIndex = (window.isEmpty()) ? 0.0 : (double) closedCount / window.size() * 100.0;
 
-        // Step 6: 判定疲劳状态
+        // Step 5: 判定疲劳状态
         currentState = FatigueState.fromIndex(
                 fatigueIndex,
                 config.getFatigueYellow(),

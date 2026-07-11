@@ -1,6 +1,7 @@
 {
   "camera": {
-    "index": 0
+    "index": 0,
+    "brightness": -29
   },
   "model": {
     "path": "models/face_mesh.onnx"
@@ -11,7 +12,7 @@
   },
   "window": {
     "size": 90,
-    "closeBehavior": "exit"
+    "closeBehavior": "ask"
   },
   "fatigue": {
     "yellow": 30.0,
@@ -27,5 +28,10 @@
   },
   "notification": {
     "enabled": true
+  },
+  "agent": {
+    "enabled": false,
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "model": "gpt-3.5-turbo"
   }
 }

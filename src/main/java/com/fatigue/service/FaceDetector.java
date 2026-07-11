@@ -222,6 +222,15 @@ public class FaceDetector {
             return null;
         }
 
+        // Step 1.5: 亮度补偿
+        int brightness = AppConfig.getInstance().getCameraBrightness();
+        if (brightness != 0) {
+            Mat adjusted = new Mat();
+            bgr.convertTo(adjusted, -1, 1.0, (double) brightness);
+            bgr.release();
+            bgr = adjusted;
+        }
+
         int imgW = bgr.cols();
         int imgH = bgr.rows();
 
@@ -318,9 +327,9 @@ public class FaceDetector {
      * 验证单眼关键点是否构成可见的眼睛。
      *
      * <p>用于处理单眼可见（侧脸）、闭眼、或遮挡等场景。
-     * 检查眼部关键点的空间分布范围和归一化坐标是否在合理范围内。</p>
+     * 检查眼部关键点的空间分布范围、归一化坐标范围和 z 深度一致性。</p>
      *
-     * @param eyePoints 单眼的 6 或 16 个关键点（归一化坐标 0–1）
+     * @param eyePoints 单眼的 6、8 或 16 个关键点（归一化坐标 0–1）
      * @return true 表示该眼可见且关键点有效
      */
     public static boolean isValidEye(Point[] eyePoints) {
@@ -342,14 +351,14 @@ public class FaceDetector {
         double spreadY = maxY - minY;
 
         // 眼睛宽度在归一化坐标中通常 0.02–0.08
-        // 侧脸时可能更小，但完全不可见时接近 0
-        if (spreadX < 0.005 || spreadY < 0.001) {
+        // 侧脸/远距离时可能更小，但不能太宽松（否则遮挡时产生错误 EAR）
+        if (spreadX < 0.005 || spreadY < 0.003) {
             return false;
         }
 
-        // 检查关键点是否在合理范围内（0–1.5，留一些余量）
+        // 检查关键点是否在合理范围内（留余量）
         for (Point p : eyePoints) {
-            if (p.x() < -0.1 || p.x() > 1.1 || p.y() < -0.1 || p.y() > 1.1) {
+            if (p.x() < -0.05 || p.x() > 1.05 || p.y() < -0.05 || p.y() > 1.05) {
                 return false;
             }
         }
@@ -447,6 +456,15 @@ public class FaceDetector {
         Mat bgr = converter.convert(frame);
         if (bgr == null || bgr.empty()) {
             return results;
+        }
+
+        // Step 1.5: 亮度补偿（与 FrameConverter 保持一致，改善眼睛识别效果）
+        int brightness = AppConfig.getInstance().getCameraBrightness();
+        if (brightness != 0) {
+            Mat adjusted = new Mat();
+            bgr.convertTo(adjusted, -1, 1.0, (double) brightness);
+            bgr.release();
+            bgr = adjusted;
         }
 
         int imgW = bgr.cols();

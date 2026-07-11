@@ -86,21 +86,33 @@
 
     <!-- ========== 底部状态栏 ========== -->
     <bottom>
-        <HBox styleClass="status-bar" alignment="CENTER_LEFT" spacing="12">
-            <padding><Insets top="0" right="12" bottom="0" left="12"/></padding>
+        <VBox spacing="0">
+            <!-- 智能体建议栏（默认隐藏） -->
+            <HBox fx:id="agentAdviceBar" styleClass="agent-advice-bar" alignment="CENTER_LEFT" spacing="8" visible="false" managed="false">
+                <padding><Insets top="6" right="12" bottom="6" left="12"/></padding>
+                <Label text="💡" styleClass="agent-advice-icon"/>
+                <Label fx:id="agentAdviceLabel" text="" styleClass="agent-advice-text" wrapText="true"/>
+            </HBox>
 
-            <Label text="观测已启" styleClass="status-item"/>
-            <Separator orientation="VERTICAL" styleClass="status-divider"/>
-            <Label fx:id="resolutionLabel" text="画境: --x--" styleClass="status-item"/>
-            <Separator orientation="VERTICAL" styleClass="status-divider"/>
-            <Label fx:id="modelLabel" text="模型在线" styleClass="status-item"/>
+            <HBox styleClass="status-bar" alignment="CENTER_LEFT" spacing="12">
+                <padding><Insets top="0" right="12" bottom="0" left="12"/></padding>
 
-            <Pane HBox.hgrow="ALWAYS"/>
+                <Label text="观测已启" styleClass="status-item"/>
+                <Separator orientation="VERTICAL" styleClass="status-divider"/>
+                <Label fx:id="resolutionLabel" text="画境: --x--" styleClass="status-item"/>
+                <Separator orientation="VERTICAL" styleClass="status-divider"/>
+                <Label fx:id="modelLabel" text="模型在线" styleClass="status-item"/>
+                <Separator orientation="VERTICAL" styleClass="status-divider"/>
+                <Circle fx:id="networkDot" radius="4" styleClass="toolbar-status-dot"/>
+                <Label fx:id="networkLabel" text="网络: --" styleClass="status-item"/>
 
-            <Label fx:id="timeLabel" text="运行时长: 00:00" styleClass="status-item"/>
-            <Separator orientation="VERTICAL" styleClass="status-divider"/>
-            <Label text="视觉智能实验室" styleClass="status-brand"/>
-        </HBox>
+                <Pane HBox.hgrow="ALWAYS"/>
+
+                <Label fx:id="timeLabel" text="运行时长: 00:00" styleClass="status-item"/>
+                <Separator orientation="VERTICAL" styleClass="status-divider"/>
+                <Label text="视觉智能实验室" styleClass="status-brand"/>
+            </HBox>
+        </VBox>
     </bottom>
 
 </BorderPane>
