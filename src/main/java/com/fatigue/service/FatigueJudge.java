@@ -28,8 +28,16 @@ import java.util.Queue;
  */
 public class FatigueJudge {
 
-    /** 滑动窗口：记录每帧是否为闭眼帧 */
-    private final Queue<Boolean> window = new LinkedList<>();
+    /**
+     * 加权布尔值 — 用于滑动窗口中记录每帧的闭眼判定及其置信度。
+     *
+     * <p>高质量双耳 EAR 贡献 weight=1.0，低质量回退 EAR 贡献 weight=0.3，
+     * 这样退化帧不会过度影响疲劳判定。</p>
+     */
+    private record WeightedBoolean(boolean value, double weight) {}
+
+    /** 滑动窗口：记录每帧是否为闭眼帧（带置信度权重） */
+    private final Queue<WeightedBoolean> window = new LinkedList<>();
 
     /** 连续闭眼帧计数器 */
     private int consecutiveClosedFrames = 0;
@@ -53,14 +61,26 @@ public class FatigueJudge {
 
     /**
      * 输入一帧的 EAR 值，使用自适应校准阈值更新疲劳指数和状态。
-     *
-     * <p>每帧直接将闭眼判定结果注入滑窗，无需等待连续 N 帧确认。
-     * 连续闭眼计数保留用于调试，但不再作为疲劳信号的门控条件。</p>
+     * 默认置信度为 1.0（高质量数据）。
      *
      * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
      * @param earThreshold 校准后的闭眼阈值（由 EarCalculator 自适应计算）
      */
     public void update(double ear, double earThreshold) {
+        update(ear, earThreshold, 1.0);
+    }
+
+    /**
+     * 输入一帧的 EAR 值，使用自适应校准阈值和置信度更新疲劳指数和状态。
+     *
+     * <p>置信度加权：高置信度帧（新鲜双耳 EAR）贡献 1.0，
+     * 低置信度帧（回退 EAR）贡献 0.1~0.3，降低退化数据对疲劳判定的影响。</p>
+     *
+     * @param ear 当前帧的 EAR 值
+     * @param earThreshold 校准后的闭眼阈值
+     * @param confidence 置信度（0.0~1.0），1.0 表示高质量数据
+     */
+    public void update(double ear, double earThreshold, double confidence) {
         AppConfig config = AppConfig.getInstance();
         int windowSize = config.getWindowSize();
 
@@ -74,15 +94,23 @@ public class FatigueJudge {
             consecutiveClosedFrames = 0;
         }
 
-        // Step 3: 直接将闭眼判定注入滑窗（不再要求连续 N 帧确认）
-        window.add(isEyeClosed);
+        // Step 3: 将闭眼判定（带权重）注入滑窗
+        double weight = Math.max(0.1, confidence);
+        window.add(new WeightedBoolean(isEyeClosed, weight));
         while (window.size() > windowSize) {
             window.poll();
         }
 
-        // Step 4: 计算疲劳指数 = 窗口内闭眼帧占比 × 100
-        long closedCount = window.stream().filter(b -> b).count();
-        fatigueIndex = (window.isEmpty()) ? 0.0 : (double) closedCount / window.size() * 100.0;
+        // Step 4: 计算加权疲劳指数 = 窗口内加权闭眼占比 × 100
+        double weightedClosed = 0;
+        double totalWeight = 0;
+        for (WeightedBoolean wb : window) {
+            totalWeight += wb.weight;
+            if (wb.value) {
+                weightedClosed += wb.weight;
+            }
+        }
+        fatigueIndex = (totalWeight == 0) ? 0.0 : weightedClosed / totalWeight * 100.0;
 
         // Step 5: 判定疲劳状态
         currentState = FatigueState.fromIndex(
@@ -145,15 +173,22 @@ public class FatigueJudge {
      */
     public void onNoFaceDetected() {
         int windowSize = AppConfig.getInstance().getWindowSize();
-        // 注入一个"非闭眼"帧到滑窗
-        window.add(false);
+        // 注入一个"非闭眼"帧到滑窗（权重 1.0，因为"无人脸"是确定的）
+        window.add(new WeightedBoolean(false, 1.0));
         while (window.size() > windowSize) {
             window.poll();
         }
         consecutiveClosedFrames = 0;
-        // 重新计算疲劳指数
-        long closedCount = window.stream().filter(b -> b).count();
-        fatigueIndex = (window.isEmpty()) ? 0.0 : (double) closedCount / window.size() * 100.0;
+        // 重新计算加权疲劳指数
+        double weightedClosed = 0;
+        double totalWeight = 0;
+        for (WeightedBoolean wb : window) {
+            totalWeight += wb.weight;
+            if (wb.value) {
+                weightedClosed += wb.weight;
+            }
+        }
+        fatigueIndex = (totalWeight == 0) ? 0.0 : weightedClosed / totalWeight * 100.0;
         currentState = FatigueState.fromIndex(
                 fatigueIndex,
                 AppConfig.getInstance().getFatigueYellow(),

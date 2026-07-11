@@ -39,6 +39,12 @@ public class FaceLandmarks {
     /** 画面高度（像素） */
     private final int imageHeight;
 
+    /** 人脸质量等级（由 FaceDetector 评估，贯穿整条管线） */
+    private FaceQuality quality = FaceQuality.HIGH;
+
+    /** 眼部关键点置信度（0~1，由关键点分布情况推算） */
+    private double eyeLandmarkConfidence = 1.0;
+
     public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
         this.allPoints = allPoints;
         this.imageWidth = imageWidth;
@@ -200,5 +206,80 @@ public class FaceLandmarks {
     /** 右眼是否有效（未被遮挡且在画面内） */
     public boolean isRightEyeValid() {
         return isValidEyePoints(RIGHT_EYE_INDICES);
+    }
+
+    // ========== 质量评估 ==========
+
+    public FaceQuality getQuality() {
+        return quality;
+    }
+
+    public void setQuality(FaceQuality quality) {
+        this.quality = quality;
+    }
+
+    public double getEyeLandmarkConfidence() {
+        return eyeLandmarkConfidence;
+    }
+
+    public void setEyeLandmarkConfidence(double eyeLandmarkConfidence) {
+        this.eyeLandmarkConfidence = eyeLandmarkConfidence;
+    }
+
+    /**
+     * 计算指定眼部关键点的 Z 值方差。
+     *
+     * <p>MediaPipe Face Mesh 输出的 Z 值可以区分真实关键点和模型猜测值。
+     * 方差过大说明关键点不可靠（可能是模型在遮挡区域的猜测）。</p>
+     *
+     * @param eyeIndices 眼部关键点索引数组
+     * @return Z 值方差，值越大越不可靠
+     */
+    public double computeEyeZVariance(int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length < 2) return Double.MAX_VALUE;
+
+        double sumZ = 0;
+        for (int idx : eyeIndices) {
+            sumZ += allPoints.get(idx).z();
+        }
+        double meanZ = sumZ / eyeIndices.length;
+
+        double variance = 0;
+        for (int idx : eyeIndices) {
+            double dz = allPoints.get(idx).z() - meanZ;
+            variance += dz * dz;
+        }
+        return variance / eyeIndices.length;
+    }
+
+    /**
+     * 计算指定眼部关键点的空间展开度（X 方向跨度）。
+     *
+     * @param eyeIndices 眼部关键点索引数组
+     * @return X 方向的 spread 值（归一化坐标）
+     */
+    public double computeEyeSpread(int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length < 2) return 0;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        for (int idx : eyeIndices) {
+            double x = allPoints.get(idx).x();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+        }
+        return maxX - minX;
+    }
+
+    /**
+     * 检查眼部关键点的 Z 值一致性。
+     *
+     * <p>Z 方差过大说明关键点深度不一致，可能是模型猜测值。</p>
+     *
+     * @param eyeIndices 眼部关键点索引数组
+     * @return true 表示 Z 值一致性良好
+     */
+    public boolean isEyeZConsistent(int[] eyeIndices) {
+        double zVar = computeEyeZVariance(eyeIndices);
+        return zVar < 0.01; // 阈值需实验调优
     }
 }

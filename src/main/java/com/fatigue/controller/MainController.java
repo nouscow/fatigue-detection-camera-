@@ -165,6 +165,15 @@ public class MainController implements Initializable {
     /** 最后有效的 EAR 值（用于眼睛短暂不可见时的回退，避免疲劳值突变） */
     private double lastValidEar = -1;
 
+    /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
+    private int staleEarFrameCount = 0;
+
+    /** C1: 最大回退帧数（约 2 秒 @15fps），超过后注入"不确定"状态 */
+    private static final int MAX_STALE_FRAMES = 30;
+
+    /** C2: 当前帧是否在使用回退 EAR（用于判断是否更新自适应系统） */
+    private boolean usingFallbackEar = false;
+
     /** 当前帧的平滑 EAR 值（供 updateFaceList 使用） */
     private double currentSmoothedEar = 0.0;
 
@@ -278,6 +287,8 @@ public class MainController implements Initializable {
             faceEarHistories.clear();
             faceFatigueIndices.clear();
             lastValidEar = -1;
+            staleEarFrameCount = 0;
+            usingFallbackEar = false;
             noFaceFrameCount = 0;
             frameCount = 0;
             lastFpsTime = System.currentTimeMillis();
@@ -382,22 +393,27 @@ public class MainController implements Initializable {
             earValid = (rawEar >= 0); // -1 表示双眼都不可见
 
             if (earValid) {
-                // 有效 EAR：更新回退值，加入平滑队列
+                // 有效 EAR：更新回退值，重置陈旧计数，加入平滑队列
                 lastValidEar = rawEar;
+                staleEarFrameCount = 0;
+                usingFallbackEar = false;
                 earHistory.add(rawEar);
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
-            } else if (lastValidEar >= 0) {
-                // EAR 无效但之前有有效值：使用回退值，保持疲劳判定连续
+            } else if (lastValidEar >= 0 && staleEarFrameCount < MAX_STALE_FRAMES) {
+                // C1: EAR 无效但之前有有效值，且在回退时限内：使用陈旧回退值
                 rawEar = lastValidEar;
                 earValid = true;
+                usingFallbackEar = true;
+                staleEarFrameCount++;
                 earHistory.add(rawEar);
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
             } else {
-                // 从未有过有效 EAR：注入"非闭眼"帧
+                // C1: 回退超时或从未有过有效 EAR：注入"非闭眼"帧
+                usingFallbackEar = false;
                 fatigueJudge.onNoFaceDetected();
             }
         } else {
@@ -414,17 +430,18 @@ public class MainController implements Initializable {
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 3.5: 自适应 EAR 基线校准 + EAR 范围追踪（仅有效 EAR 参与）
-        if (earValid) {
+        // Step 3.5: 自适应 EAR 基线校准 + EAR 范围追踪（仅真实有效 EAR 参与，C2: 回退 EAR 不更新自适应系统）
+        if (earValid && !usingFallbackEar) {
             earCalculator.updateBaseline(smoothedEar);
             earCalculator.updateEarRange(rawEar);
         }
 
-        // Step 4: 疲劳判定（使用自适应范围阈值，仅有效 EAR 参与）
+        // Step 4: 疲劳判定（使用自适应范围阈值，C2: 回退 EAR 使用低置信度）
         if (earValid) {
             double adaptiveThreshold = earCalculator.getAdaptiveThreshold(
                     AppConfig.getInstance().getEarThreshold());
-            fatigueJudge.update(smoothedEar, adaptiveThreshold);
+            double confidence = usingFallbackEar ? 0.3 : 1.0;
+            fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
         }
         FatigueState state = fatigueJudge.getCurrentState();
 

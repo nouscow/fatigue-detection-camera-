@@ -9,6 +9,7 @@ import ai.onnxruntime.OrtSession;
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
+import com.fatigue.model.FaceQuality;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_core;
@@ -68,8 +69,14 @@ public class FaceDetector {
     /** Haar 级联人脸检测器（用于 detectAll 多人脸检测） */
     private CascadeClassifier faceCascade;
 
+    /** Haar 侧面级联人脸检测器（与正脸级联并行检测，取并集，提升侧脸检出率） */
+    private CascadeClassifier profileCascade;
+
     /** Haar 级联文件路径（相对于项目根目录） */
     private static final String HAAR_CASCADE = "models/haarcascade_frontalface_default.xml";
+
+    /** Haar 侧面级联文件路径（用于检测侧脸） */
+    private static final String HAAR_PROFILE_CASCADE = "models/haarcascade_profileface.xml";
 
     /** Frame ↔ Mat 转换器（复用 JavaCV 的摄像头采集能力） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
@@ -197,6 +204,33 @@ public class FaceDetector {
                 System.err.println("[FaceDetector] ⚠️ Haar 级联文件未找到: " + cascadeFile.getAbsolutePath());
                 System.err.println("[FaceDetector] detectAll() 将不可用，请放入 models/ 目录");
             }
+
+            // Step 6: 加载侧面级联检测器（可选，提升侧脸检出率）
+            File profileCascadeFile = resolveProjectFile(HAAR_PROFILE_CASCADE);
+            if (profileCascadeFile.exists()) {
+                File profileLoadFile = profileCascadeFile;
+                if (!isAsciiPath(profileCascadeFile.getAbsolutePath())) {
+                    try {
+                        File tempProfile = new File(System.getProperty("java.io.tmpdir"),
+                                "haarcascade_profileface.xml");
+                        java.nio.file.Files.copy(profileCascadeFile.toPath(), tempProfile.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                        profileLoadFile = tempProfile;
+                    } catch (Exception copyEx) {
+                        System.err.println("[FaceDetector] 复制侧面级联到临时目录失败: " + copyEx.getMessage());
+                    }
+                }
+                profileCascade = new CascadeClassifier(profileLoadFile.getAbsolutePath());
+                if (profileCascade.empty()) {
+                    System.err.println("[FaceDetector] ⚠️ 侧面级联文件加载失败: " + profileLoadFile.getAbsolutePath());
+                    profileCascade = null;
+                } else {
+                    System.out.println("[FaceDetector] 侧面级联加载完成 ✓");
+                }
+            } else {
+                System.out.println("[FaceDetector] 侧面级联文件未找到（侧脸检测可能受限）: "
+                        + profileCascadeFile.getAbsolutePath());
+            }
         } catch (Exception e) {
             System.err.println("[FaceDetector] 模型加载失败: " + e.getMessage());
             e.printStackTrace();
@@ -310,8 +344,8 @@ public class FaceDetector {
         if (points.size() > 1) {
             double noseX = points.get(1).x();
             double noseY = points.get(1).y();
-            // 鼻子 x 应在关键点范围的中间 60% 内
-            if (noseX < minX + spreadX * 0.2 || noseX > maxX - spreadX * 0.2) {
+            // 鼻子 x 应在关键点范围的中间 80% 内（放宽以支持侧脸检测）
+            if (noseX < minX + spreadX * 0.1 || noseX > maxX - spreadX * 0.1) {
                 return false;
             }
             // 鼻子 y 应在关键点范围的上半部分到中间
@@ -381,6 +415,10 @@ public class FaceDetector {
                 faceCascade.close();
                 faceCascade = null;
             }
+            if (profileCascade != null) {
+                profileCascade.close();
+                profileCascade = null;
+            }
         } catch (Exception e) {
             System.err.println("[FaceDetector] 释放资源失败: " + e.getMessage());
         }
@@ -440,10 +478,11 @@ public class FaceDetector {
     /**
      * 检测帧中的所有人脸并提取关键点。
      *
-     * <p>流程：Haar 级联检测人脸区域 → 对每个区域裁剪+resize+推理 → 关键点映射回原图坐标。</p>
+     * <p>流程：Haar 级联（正脸+侧面）检测人脸区域 → NMS 去重 → 对每个区域裁剪+resize+推理
+     * → 质量评估 → 关键点映射回原图坐标 → 按质量+面积排序。</p>
      *
      * @param frame 摄像头原始帧
-     * @return 所有检测到的人脸关键点列表（按面积降序排列），未检测到时返回空列表
+     * @return 所有检测到的人脸关键点列表（按质量优先、面积其次排序），未检测到时返回空列表
      */
     public List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
@@ -470,9 +509,10 @@ public class FaceDetector {
         int imgW = bgr.cols();
         int imgH = bgr.rows();
 
-        // Step 2: Haar 级联检测人脸区域
+        // Step 2: Haar 级联检测人脸区域（正脸 + 侧面双级联）
         Mat gray = new Mat();
-        RectVector faces = new RectVector();
+        RectVector frontalFaces = new RectVector();
+        RectVector profileFaces = new RectVector();
         Size minSize = new Size(80, 80);
         Size maxSize = new Size();
         Mat resized = new Mat();
@@ -480,24 +520,34 @@ public class FaceDetector {
 
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
-            faceCascade.detectMultiScale(gray, faces, 1.1, 3, 0, minSize, maxSize);
 
-            int faceCount = (int) faces.size();
-            if (faceCount == 0) {
+            // 正脸级联检测
+            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
+
+            // 侧面级联检测（如果已加载）
+            if (profileCascade != null && !profileCascade.empty()) {
+                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
+            }
+
+            // 合并两次检测结果并 NMS 去重
+            List<int[]> allRects = new ArrayList<>();
+            for (long i = 0; i < frontalFaces.size(); i++) {
+                Rect r = frontalFaces.get(i);
+                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            }
+            frontalFaces.close();
+            for (long i = 0; i < profileFaces.size(); i++) {
+                Rect r = profileFaces.get(i);
+                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            }
+            profileFaces.close();
+
+            if (allRects.isEmpty()) {
                 return results;
             }
 
-            // 立即提取 Rect 值为 int[]（防止 RectVector 被 GC 后 Rect 指针悬空）
-            List<int[]> faceRects = new ArrayList<>();
-            for (long i = 0; i < faceCount; i++) {
-                Rect r = faces.get(i);
-                faceRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
-            }
-            // RectVector 的值已提取完毕，可以安全释放
-            faces.close();
-
-            // 按面积降序排列（最大脸优先用于 EAR 管线）
-            faceRects.sort((a, b) -> (b[2] * b[3]) - (a[2] * a[3]));
+            // NMS 去重（IoU > 0.3 视为同一张脸）
+            List<int[]> faceRects = nonMaxSuppression(allRects, 0.3);
 
             // Step 3: 对每张人脸裁剪+推理+映射坐标
             for (int[] fr : faceRects) {
@@ -512,6 +562,19 @@ public class FaceDetector {
                 int h = Math.min(imgH - y, fh + expandY * 2);
 
                 if (w < 40 || h < 40) continue;
+
+                // A3: 检测 ROI 是否贴边（边缘裁剪检测）
+                boolean isEdgeClipped = (fx <= 0 || fy <= 0 ||
+                        fx + fw >= imgW || fy + fh >= imgH);
+                double clipRatio = 0;
+                if (isEdgeClipped) {
+                    int clipLeft = Math.max(0, -expandX);
+                    int clipRight = Math.max(0, (fx + fw + expandX) - imgW);
+                    int clipTop = Math.max(0, -expandY);
+                    int clipBottom = Math.max(0, (fy + fh + expandY) - imgH);
+                    int clippedArea = (clipLeft + clipRight) * fh + (clipTop + clipBottom) * fw;
+                    clipRatio = (double) clippedArea / (fw * fh);
+                }
 
                 Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
                 opencv_imgproc.resize(faceROI, resized, inputSize);
@@ -538,17 +601,41 @@ public class FaceDetector {
                         mappedPoints.add(new Point(mappedX, mappedY, p.z()));
                     }
 
-                    results.add(new FaceLandmarks(mappedPoints, imgW, imgH));
+                    FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
+
+                    // B1: 质量评估
+                    FaceQuality quality = assessQuality(mappedPoints, imgW, imgH,
+                            isEdgeClipped, clipRatio);
+                    face.setQuality(quality);
+
+                    // 边缘裁剪严重的人脸标记为低质量
+                    if (clipRatio > 0.3) {
+                        face.setQuality(FaceQuality.LOW);
+                    }
+
+                    results.add(face);
                     System.out.println("[FaceDetector] 人脸 #" + results.size()
-                            + " (" + w + "x" + h + "): " + mappedPoints.size() + " 关键点");
+                            + " (" + w + "x" + h + "): " + mappedPoints.size()
+                            + " 关键点, 质量=" + quality);
                 } catch (Exception e) {
                     System.err.println("[FaceDetector] 人脸推理失败: " + e.getMessage());
                 }
             }
+
+            // C4: 按质量优先排序（质量相同时按面积排序）
+            results.sort((a, b) -> {
+                int qualityDiff = a.getQuality().ordinal() - b.getQuality().ordinal();
+                if (qualityDiff != 0) return qualityDiff; // 质量优先（HIGH < LOW 按 ordinal）
+                // 质量相同时按面积降序
+                double areaA = a.getImageWidth() * a.getImageHeight(); // 近似用图像面积
+                double areaB = b.getImageWidth() * b.getImageHeight();
+                return Double.compare(areaB, areaA);
+            });
         } finally {
             // 确保所有原生资源被释放（防止泄漏）
             gray.release();
-            faces.close();
+            frontalFaces.close();
+            profileFaces.close();
             minSize.close();
             maxSize.close();
             resized.release();
@@ -556,6 +643,122 @@ public class FaceDetector {
         }
 
         return results;
+    }
+
+    /**
+     * B1: 综合评估人脸关键点质量。
+     *
+     * <p>基于关键点展开度、贴边情况、眼部对称性等因素综合评定。</p>
+     *
+     * @param points 映射后的归一化关键点列表
+     * @param imgW 图像宽度
+     * @param imgH 图像高度
+     * @param isEdgeClipped 是否贴边
+     * @param clipRatio 贴边面积占比
+     * @return 质量等级
+     */
+    private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
+                                       boolean isEdgeClipped, double clipRatio) {
+        // 1. 关键点展开度（排除坍塌）
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (Point p : points) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+            if (p.y() < minY) minY = p.y();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+        if (spreadX < 0.03 || spreadY < 0.03) return FaceQuality.INVALID;
+
+        // 2. 眼部关键点展开度
+        double leftEyeSpread = computeEyeSpreadFromPoints(points, FaceLandmarks.LEFT_EYE_INDICES);
+        double rightEyeSpread = computeEyeSpreadFromPoints(points, FaceLandmarks.RIGHT_EYE_INDICES);
+
+        if (leftEyeSpread < 0.005 && rightEyeSpread < 0.005) return FaceQuality.INVALID;
+
+        // 3. 双眼对称性（正脸时两眼 spread 应接近）
+        double symmetry = 1.0;
+        if (leftEyeSpread > 0 && rightEyeSpread > 0) {
+            symmetry = Math.min(leftEyeSpread, rightEyeSpread) /
+                       Math.max(leftEyeSpread, rightEyeSpread);
+        }
+
+        // 4. 综合评分
+        if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
+        if (symmetry < 0.3) return FaceQuality.LOW;
+
+        if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.6) {
+            return FaceQuality.MEDIUM;
+        }
+
+        return FaceQuality.HIGH;
+    }
+
+    /**
+     * 从关键点列表中计算指定眼部索引的 X 方向展开度。
+     */
+    private double computeEyeSpreadFromPoints(List<Point> points, int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length < 2) return 0;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        for (int idx : eyeIndices) {
+            if (idx >= points.size()) continue;
+            double x = points.get(idx).x();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+        }
+        return maxX - minX;
+    }
+
+    /**
+     * A2: 非极大值抑制（NMS）去重 — 合并正脸和侧面级联的重叠检测结果。
+     *
+     * @param rects 所有候选矩形框 [x, y, w, h]
+     * @param iouThreshold IoU 阈值，超过此值的视为同一张脸
+     * @return 去重后的矩形框列表
+     */
+    private List<int[]> nonMaxSuppression(List<int[]> rects, double iouThreshold) {
+        if (rects.size() <= 1) return new ArrayList<>(rects);
+
+        // 按面积降序排列
+        rects.sort((a, b) -> (b[2] * b[3]) - (a[2] * a[3]));
+
+        boolean[] suppressed = new boolean[rects.size()];
+        List<int[]> kept = new ArrayList<>();
+
+        for (int i = 0; i < rects.size(); i++) {
+            if (suppressed[i]) continue;
+            kept.add(rects.get(i));
+
+            for (int j = i + 1; j < rects.size(); j++) {
+                if (suppressed[j]) continue;
+                if (computeIoU(rects.get(i), rects.get(j)) > iouThreshold) {
+                    suppressed[j] = true;
+                }
+            }
+        }
+
+        return kept;
+    }
+
+    /**
+     * 计算两个矩形框的 IoU（Intersection over Union）。
+     */
+    private double computeIoU(int[] a, int[] b) {
+        int x1 = Math.max(a[0], b[0]);
+        int y1 = Math.max(a[1], b[1]);
+        int x2 = Math.min(a[0] + a[2], b[0] + b[2]);
+        int y2 = Math.min(a[1] + a[3], b[1] + b[3]);
+
+        if (x2 <= x1 || y2 <= y1) return 0;
+
+        double intersection = (x2 - x1) * (y2 - y1);
+        double areaA = a[2] * a[3];
+        double areaB = b[2] * b[3];
+        double union = areaA + areaB - intersection;
+
+        return union > 0 ? intersection / union : 0;
     }
 
     /**

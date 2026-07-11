@@ -86,10 +86,11 @@ public class EarCalculator {
     }
 
     /**
-     * 计算左右眼的平均 EAR 值（不依赖 spread 前置验证）。
+     * 计算左右眼的平均 EAR 值（含关键点预校验）。
      *
-     * <p>直接计算每只眼的 EAR，再通过 EAR 值范围（0.02–0.6）判断有效性。
-     * 避免了 isValidEyePoints() 的 spread 阈值过于严格导致有效眼睛被误判为无效。</p>
+     * <p>B2 优化：在 EAR 计算前先检查眼部关键点的空间展开度，
+     * 展开度不足的眼睛（关键点可能坍塌或退化）不参与 EAR 计算，
+     * 避免退化数据产生看似合理但实际错误的 EAR 值。</p>
      *
      * <p>双眼 EAR 都不在合理范围时返回 -1。</p>
      *
@@ -97,9 +98,18 @@ public class EarCalculator {
      * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
-        // 直接计算每只眼的 EAR，不先用 spread 做前置验证
-        double leftEar = calculateEar(landmarks.getLeftEyePoints());
-        double rightEar = calculateEar(landmarks.getRightEyePoints());
+        // B2: 预校验 — 检查每只眼睛的关键点展开度
+        double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
+        double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
+
+        boolean leftUsable = leftSpread > 0.008;  // 比 isValidEye 更保守
+        boolean rightUsable = rightSpread > 0.008;
+
+        if (!leftUsable && !rightUsable) return -1;
+
+        // 只对可用的眼睛计算 EAR
+        double leftEar = leftUsable ? calculateEar(landmarks.getLeftEyePoints()) : -1;
+        double rightEar = rightUsable ? calculateEar(landmarks.getRightEyePoints()) : -1;
 
         boolean leftValid = isEarInRange(leftEar);
         boolean rightValid = isEarInRange(rightEar);
@@ -116,17 +126,33 @@ public class EarCalculator {
     }
 
     /**
+     * 计算眼部关键点的 X 方向空间展开度。
+     *
+     * @param eyePoints 眼部关键点数组（像素坐标）
+     * @return X 方向的 spread 值（归一化后）
+     */
+    private double computeEyePointSpread(Point[] eyePoints) {
+        if (eyePoints == null || eyePoints.length < 2) return 0;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        for (Point p : eyePoints) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+        }
+        return maxX - minX;
+    }
+
+    /**
      * 判断 EAR 值是否在合理范围内（用于替代 spread 前置验证）。
      *
      * <p>正常睁眼 EAR 约 0.15–0.40，闭眼约 0.05–0.15。
-     * EAR &lt; 0.02 通常表示关键点聚集（模型未检测到人眼）；
-     * EAR &gt; 0.6 通常表示关键点错位。</p>
+     * EAR &lt; 0.05 通常表示关键点聚集或退化（模型未检测到人眼）；
+     * EAR &gt; 0.45 通常表示关键点错位或退化数据。</p>
      *
      * @param ear 计算得到的 EAR 值
      * @return true 表示 EAR 值在合理范围内
      */
     private boolean isEarInRange(double ear) {
-        return ear >= 0.02 && ear <= 0.6;
+        return ear >= 0.05 && ear <= 0.45;
     }
 
     /**
