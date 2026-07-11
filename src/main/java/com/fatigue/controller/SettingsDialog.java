@@ -115,6 +115,19 @@ public class SettingsDialog {
         HBox brightnessBox = sliderWithLabel(brightnessSlider, brightnessVal);
         addRow(detectGrid, row++, "画面亮度", brightnessBox, "降低亮度可改善强光下眼睛识别");
 
+        // 自动曝光
+        CheckBox autoExposure = new CheckBox("自动调节曝光");
+        autoExposure.setSelected(cfg.isAutoExposureEnabled());
+        autoExposure.getStyleClass().add("settings-label");
+        // 启用自动曝光时禁用手动亮度滑块
+        autoExposure.setOnAction(e -> {
+            brightnessSlider.setDisable(autoExposure.isSelected());
+            brightnessBox.setOpacity(autoExposure.isSelected() ? 0.5 : 1.0);
+        });
+        brightnessSlider.setDisable(autoExposure.isSelected());
+        brightnessBox.setOpacity(autoExposure.isSelected() ? 0.5 : 1.0);
+        addRow(detectGrid, row++, "自动曝光", autoExposure, "根据环境亮度自动调节画面亮度");
+
         // EAR
         addSectionHeader(detectGrid, row++, "眼部检测 (EAR)");
         Slider earThreshold = createSlider(0.05, 0.50, cfg.getEarThreshold(), 0.01);
@@ -427,6 +440,7 @@ public class SettingsDialog {
                 cfg.setModelPath(newPath);
                 cfg.setCameraIndex(cameraIndex.getValue());
                 cfg.setCameraBrightness((int) brightnessSlider.getValue());
+                cfg.setAutoExposureEnabled(autoExposure.isSelected());
                 cfg.setEarThreshold(earThreshold.getValue());
                 cfg.setEarClosedFrames(earClosedFrames.getValue());
                 cfg.setWindowSize(windowSize.getValue());

@@ -49,6 +49,9 @@ public class AppConfig {
     private static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
     private static final String DEFAULT_ALARM_SOUND = "audio/alarm.mp3";
 
+    /** 自动曝光运行时调整值（不持久化，由 AutoExposureService 每帧更新） */
+    private volatile int autoExposureAdjustment = 0;
+
     private AppConfig() {}
 
     /**
@@ -97,9 +100,11 @@ public class AppConfig {
         return getInt("camera", "index", DEFAULT_CAMERA_INDEX);
     }
 
-    /** 摄像头亮度补偿（-100 ~ 100，0 为不调整） */
+    /** 摄像头亮度补偿（-100 ~ 100，0 为不调整）。自动曝光开启时叠加自动调整值 */
     public int getCameraBrightness() {
-        return getInt("camera", "brightness", 0);
+        int manual = getInt("camera", "brightness", 0);
+        int total = manual + autoExposureAdjustment;
+        return Math.max(-100, Math.min(100, total));
     }
 
     /** 人脸关键点模型文件路径 */
@@ -175,6 +180,26 @@ public class AppConfig {
     /** 设置摄像头亮度补偿（-100 ~ 100） */
     public void setCameraBrightness(int val) {
         ensureGroup("camera").addProperty("brightness", val);
+    }
+
+    /** 是否启用自动曝光 */
+    public boolean isAutoExposureEnabled() {
+        return getBoolean("camera", "autoExposure", false);
+    }
+
+    /** 设置是否启用自动曝光 */
+    public void setAutoExposureEnabled(boolean val) {
+        ensureGroup("camera").addProperty("autoExposure", val);
+    }
+
+    /** 设置自动曝光运行时调整值（由 AutoExposureService 每帧调用，不持久化） */
+    public void setAutoExposureAdjustment(int val) {
+        this.autoExposureAdjustment = val;
+    }
+
+    /** 获取自动曝光运行时调整值（供诊断日志使用） */
+    public int getAutoExposureAdjustment() {
+        return this.autoExposureAdjustment;
     }
 
     /** 设置人脸关键点模型文件路径 */
@@ -395,6 +420,7 @@ public class AppConfig {
 
         JsonObject camera = new JsonObject();
         camera.addProperty("index", DEFAULT_CAMERA_INDEX);
+        camera.addProperty("autoExposure", false);
         root.add("camera", camera);
 
         JsonObject model = new JsonObject();
