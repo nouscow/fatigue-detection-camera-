@@ -509,19 +509,19 @@
 
 /* ===== 设置对话框 — 左侧分类栏 ===== */
 .settings-sidebar {
-    -fx-background-color: #2D2B42;
-    -fx-border-color: transparent rgba(195, 174, 214, 0.15) transparent transparent;
+    -fx-background-color: #F0ECF5;
+    -fx-border-color: transparent rgba(195, 174, 214, 0.25) transparent transparent;
     -fx-border-width: 0 1 0 0;
     -fx-padding: 8 0 8 0;
 }
 
 .settings-content {
-    -fx-background-color: #35334D;
+    -fx-background-color: #FFFFFF;
     -fx-padding: 0;
 }
 
 .settings-nav-item {
-    -fx-text-fill: #9896B0;
+    -fx-text-fill: #5A5A7A;
     -fx-font-size: 13px;
     -fx-font-weight: 500;
     -fx-cursor: hand;
@@ -530,13 +530,13 @@
 }
 
 .settings-nav-item-hover {
-    -fx-background-color: rgba(195, 174, 214, 0.08);
-    -fx-text-fill: #C3AED6;
+    -fx-background-color: rgba(195, 174, 214, 0.15);
+    -fx-text-fill: #4A4A6A;
 }
 
 .settings-nav-item-active {
-    -fx-background-color: rgba(195, 174, 214, 0.12);
-    -fx-text-fill: #E0D4F0;
+    -fx-background-color: rgba(195, 174, 214, 0.22);
+    -fx-text-fill: #4A4A6A;
     -fx-font-weight: 600;
     -fx-border-color: transparent transparent transparent #C3AED6;
     -fx-border-width: 0 0 0 3;

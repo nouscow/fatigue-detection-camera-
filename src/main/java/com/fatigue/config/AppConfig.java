@@ -37,17 +37,17 @@ public class AppConfig {
 
     private JsonObject config;
 
-    // ========== 默认值 ==========
+    // ========== 默认值（public 供 SettingsDialog 恢复默认使用） ==========
 
-    private static final int DEFAULT_CAMERA_INDEX = 0;
-    private static final String DEFAULT_MODEL_PATH = "models/face_mesh.onnx";
-    private static final double DEFAULT_EAR_THRESHOLD = 0.2;
-    private static final int DEFAULT_EAR_CLOSED_FRAMES = 8;
-    private static final int DEFAULT_WINDOW_SIZE = 90;
-    private static final double DEFAULT_FATIGUE_YELLOW = 30.0;
-    private static final double DEFAULT_FATIGUE_RED = 60.0;
-    private static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
-    private static final String DEFAULT_ALARM_SOUND = "audio/alarm.mp3";
+    public static final int DEFAULT_CAMERA_INDEX = 0;
+    public static final String DEFAULT_MODEL_PATH = "models/face_mesh.onnx";
+    public static final double DEFAULT_EAR_THRESHOLD = 0.2;
+    public static final int DEFAULT_EAR_CLOSED_FRAMES = 8;
+    public static final int DEFAULT_WINDOW_SIZE = 90;
+    public static final double DEFAULT_FATIGUE_YELLOW = 30.0;
+    public static final double DEFAULT_FATIGUE_RED = 60.0;
+    public static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
+    public static final String DEFAULT_ALARM_SOUND = "audio/alarm.mp3";
 
     /** 自动曝光运行时调整值（不持久化，由 AutoExposureService 每帧更新） */
     private volatile int autoExposureAdjustment = 0;

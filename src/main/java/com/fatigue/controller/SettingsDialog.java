@@ -171,6 +171,34 @@ public class SettingsDialog {
         addRow(detectGrid, row++, "人脸丢失超时", faceLostTimeout, "超过此帧数未检测到人脸则重置状态");
 
         detectGrid.getColumnConstraints().addAll(col(100), col(280), col(160));
+        // 恢复默认按钮
+        Button resetDetectBtn = new Button("恢复默认");
+        resetDetectBtn.getStyleClass().add("btn-settings");
+        resetDetectBtn.setMaxWidth(Double.MAX_VALUE);
+        resetDetectBtn.setOnAction(e -> {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要将检测参数恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    modelPathField.setText(AppConfig.DEFAULT_MODEL_PATH);
+                    modelFileName.setText("face_mesh.onnx");
+                    cameraIndex.getValueFactory().setValue(AppConfig.DEFAULT_CAMERA_INDEX);
+                    brightnessSlider.setValue(0);
+                    autoExposure.setSelected(false);
+                    brightnessSlider.setDisable(false);
+                    brightnessBox.setOpacity(1.0);
+                    earThreshold.setValue(AppConfig.DEFAULT_EAR_THRESHOLD);
+                    earClosedFrames.getValueFactory().setValue(AppConfig.DEFAULT_EAR_CLOSED_FRAMES);
+                    windowSize.getValueFactory().setValue(AppConfig.DEFAULT_WINDOW_SIZE);
+                    fatigueYellow.setValue(AppConfig.DEFAULT_FATIGUE_YELLOW);
+                    fatigueRed.setValue(AppConfig.DEFAULT_FATIGUE_RED);
+                    faceLostTimeout.getValueFactory().setValue(AppConfig.DEFAULT_FACE_LOST_TIMEOUT);
+                }
+            });
+        });
+        GridPane.setColumnSpan(resetDetectBtn, 3);
+        detectGrid.add(resetDetectBtn, 0, row);
         panels.put("检测参数", detectGrid);
 
         // ---------- 2. 报警音效 ----------
@@ -290,6 +318,25 @@ public class SettingsDialog {
         addRow(soundGrid, row++, "音效选择", alarmVBox, "选择内置音效或自定义音频文件");
 
         soundGrid.getColumnConstraints().addAll(col(100), col(280), col(160));
+        // 恢复默认按钮
+        Button resetSoundBtn = new Button("恢复默认");
+        resetSoundBtn.getStyleClass().add("btn-settings");
+        resetSoundBtn.setMaxWidth(Double.MAX_VALUE);
+        resetSoundBtn.setOnAction(e -> {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要将报警音效恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    soundComboBox.setValue("短促蜂鸣（默认）");
+                    customAlarmField.setText("");
+                    customAlarmName.setText("使用内置: 短促蜂鸣（默认）");
+                    customAlarmField.setUserData(null);
+                }
+            });
+        });
+        GridPane.setColumnSpan(resetSoundBtn, 3);
+        soundGrid.add(resetSoundBtn, 0, row);
         panels.put("报警音效", soundGrid);
 
         // ---------- 3. 通知与窗口 ----------
@@ -318,6 +365,23 @@ public class SettingsDialog {
         addRow(uiGrid, row++, "点击 × 时", closeBehaviorCombo, "关闭按钮的行为");
 
         uiGrid.getColumnConstraints().addAll(col(100), col(280), col(160));
+        // 恢复默认按钮
+        Button resetUiBtn = new Button("恢复默认");
+        resetUiBtn.getStyleClass().add("btn-settings");
+        resetUiBtn.setMaxWidth(Double.MAX_VALUE);
+        resetUiBtn.setOnAction(e -> {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要将通知与窗口设置恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    notificationEnabled.setSelected(true);
+                    closeBehaviorCombo.setValue("每次询问");
+                }
+            });
+        });
+        GridPane.setColumnSpan(resetUiBtn, 3);
+        uiGrid.add(resetUiBtn, 0, row);
         panels.put("通知与窗口", uiGrid);
 
         // ---------- 4. 云端智能体 ----------
@@ -399,6 +463,26 @@ public class SettingsDialog {
         });
 
         agentGrid.getColumnConstraints().addAll(col(100), col(280), col(160));
+        // 恢复默认按钮
+        Button resetAgentBtn = new Button("恢复默认");
+        resetAgentBtn.getStyleClass().add("btn-settings");
+        resetAgentBtn.setMaxWidth(Double.MAX_VALUE);
+        resetAgentBtn.setOnAction(e -> {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要将云端智能体设置恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    agentEnabled.setSelected(false);
+                    agentEndpoint.setText("https://api.openai.com/v1/chat/completions");
+                    agentApiKey.clear();
+                    agentModel.setText("gpt-3.5-turbo");
+                    testConnResult.setText("");
+                }
+            });
+        });
+        GridPane.setColumnSpan(resetAgentBtn, 3);
+        agentGrid.add(resetAgentBtn, 0, row);
         panels.put("云端智能体", agentGrid);
 
         // ===== 组装侧边栏 + 内容切换 =====
