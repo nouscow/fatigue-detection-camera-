@@ -47,7 +47,7 @@ public class AppConfig {
     public static final double DEFAULT_FATIGUE_YELLOW = 30.0;
     public static final double DEFAULT_FATIGUE_RED = 60.0;
     public static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps
-    public static final String DEFAULT_ALARM_SOUND = "audio/alarm.mp3";
+    public static final String DEFAULT_ALARM_SOUND = "audio/beep.wav";
 
     /** 自动曝光运行时调整值（不持久化，由 AutoExposureService 每帧更新） */
     private volatile int autoExposureAdjustment = 0;

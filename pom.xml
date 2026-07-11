@@ -113,7 +113,7 @@
                         <phase>package</phase>
                         <goals><goal>shade</goal></goals>
                         <configuration>
-                            <!-- 排除签名文件，避免 SecurityException -->
+                            <!-- 排除签名文件 + 非 Windows 平台的原生库 -->
                             <filters>
                                 <filter>
                                     <artifact>*:*</artifact>
@@ -121,6 +121,23 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- 排除非 Windows 平台的原生库（仅保留 windows-x86_64） -->
+                                <filter>
+                                    <artifact>org.bytedeco:*</artifact>
+                                    <excludes>
+                                        <exclude>lib/**</exclude>
+                                        <exclude>**/linux-x86_64/**</exclude>
+                                        <exclude>**/linux-arm64/**</exclude>
+                                        <exclude>**/linux-armhf/**</exclude>
+                                        <exclude>**/linux-ppc64le/**</exclude>
+                                        <exclude>**/linux-x86/**</exclude>
+                                        <exclude>**/macosx-x86_64/**</exclude>
+                                        <exclude>**/macosx-arm64/**</exclude>
+                                        <exclude>**/ios-x86_64/**</exclude>
+                                        <exclude>**/ios-arm64/**</exclude>
+                                        <exclude>**/windows-x86/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
