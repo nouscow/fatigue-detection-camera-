@@ -115,3 +115,99 @@
 | P2 | 录制第一阶段演示视频 | 沈 | D6 |
 | P2 | 离线演示模式 | 樊 | D6 |
 | P3 | 拓展功能 DB 依赖 | 李 | D10 |
+
+---
+
+## 🐛 Bug 修复：JavaFX "Unsupported JavaFX configuration" 警告
+
+> 排期：D5（插入） | 优先级：P2（不影响功能，影响部署专业度） | 负责人：李
+
+### 问题现象
+
+启动时控制台输出：
+```
+警告: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @b8c50df'
+```
+程序功能不受影响，正常运行。
+
+### 根因分析
+
+| 项目 | 说明 |
+|------|------|
+| **直接原因** | JavaFX 17 的类被加载到了 JVM 的"未命名模块"（unnamed module）中 |
+| **深层原因** | 项目没有 `module-info.java`，运行在传统 classpath 模式下；而 JavaFX 17 自身是 JPMS 模块（`javafx.controls` 等），两者加载方式冲突 |
+| **触发位置** | `com.sun.javafx.application.PlatformImpl.startup()` 在初始化时检测到 JavaFX 模块不在 `module-path` 上 |
+| **影响范围** | 仅输出一条警告，不影响 UI 渲染、摄像头、算法等全部功能 |
+| **为何 Launcher 无效** | `Launcher.java` 解决的是 `Application.launch()` 从 classpath 调用时报错的问题，与模块加载警告是两个独立问题 |
+
+### 修复方案
+
+#### 方案 A：忽略（推荐当前阶段采用）
+
+此警告为 **warning 级别**，不影响任何功能。当前项目处于答辩冲刺阶段，改动模块系统可能引入新风险，建议：
+
+- 记录此问题，暂不修复
+- 在答辩演示时如被问到，可解释为"JavaFX 11+ 模块化迁移的已知兼容性提示"
+
+#### 方案 B：添加 module-info.java（彻底修复，建议 v2 后实施）
+
+为项目引入 JPMS 模块声明，让 JavaFX 以命名模块方式加载。
+
+**步骤：**
+
+1. 新建 `src/main/java/module-info.java`：
+```java
+module fatigue.camera {
+    requires javafx.controls;
+    requires javafx.fxml;
+    requires javafx.media;
+    requires onnxruntime;
+    requires com.google.gson;
+    requires org.bytedeco.javacv.platform;
+
+    opens com.fatigue to javafx.fxml;
+    opens com.fatigue.controller to javafx.fxml;
+    opens com.fatigue.model to javafx.fxml;
+
+    exports com.fatigue;
+}
+```
+
+2. 移除 `Launcher.java`（不再需要 classpath workaround）
+
+3. 更新 `pom.xml` 的 `javafx-maven-plugin`，将 mainClass 改回 `com.fatigue.App`
+
+4. 重新 `mvn clean compile` 验证
+
+**风险：** JPMS 与 JavaCV/ONNX Runtime 的模块兼容性需要逐个验证，可能需要额外的 `--add-opens` / `--add-reads` 参数。
+
+#### 方案 C：运行时添加 JVM 参数抑制警告（中等方案）
+
+在 `javafx-maven-plugin` 中添加：
+```xml
+<options>
+    <option>--add-opens</option>
+    <option>javafx.graphics/com.sun.javafx.application=ALL-UNNAMED</option>
+</options>
+```
+或在 `java -jar` 启动时添加：
+```
+--add-opens javafx.graphics/com.sun.javafx.application=ALL-UNNAMED
+```
+
+此方案可抑制部分警告，但不一定完全消除 `PlatformImpl` 的输出。
+
+### 推荐执行计划
+
+| 阶段 | 行动 | 理由 |
+|------|------|------|
+| **当前（D5–D7）** | 采用方案 A，忽略警告 | 稳定性优先，避免模块化迁移引入新 Bug |
+| **v2 发布后（D16+）** | 采用方案 B，添加 module-info.java | 有充足时间测试 JPMS 兼容性 |
+| **临时** | 如演示时需要干净控制台，可采用方案 C | 零风险抑制输出 |
+
+### 验证方法
+
+修复后验证：
+1. `mvn clean javafx:run` — 控制台无警告
+2. `mvn clean package && java -jar target/fatigue-detection-camera-1.0-SNAPSHOT.jar` — 同上
+3. 所有功能回归：摄像头、人脸检测、疲劳预警、托盘、音频
