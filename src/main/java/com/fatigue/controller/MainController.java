@@ -133,6 +133,7 @@ public class MainController implements Initializable {
     private final EarCalculator earCalculator = new EarCalculator();
     private final FatigueJudge fatigueJudge = new FatigueJudge();
     private final FrameConverter frameConverter = new FrameConverter();
+    private final AutoExposureService autoExposureService = new AutoExposureService();
 
     // ========== 运行时状态 ==========
 
@@ -163,6 +164,12 @@ public class MainController implements Initializable {
 
     /** 最后有效的 EAR 值（用于眼睛短暂不可见时的回退，避免疲劳值突变） */
     private double lastValidEar = -1;
+
+    /** 当前帧的平滑 EAR 值（供 updateFaceList 使用） */
+    private double currentSmoothedEar = 0.0;
+
+    /** 当前帧的 EAR 是否有效（供 updateFaceList 使用） */
+    private boolean currentEarValid = false;
 
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
@@ -266,6 +273,7 @@ public class MainController implements Initializable {
             statusIndicator.setFill(Color.web("#B0B0C8"));
             fatigueJudge.reset();
             earCalculator.resetBaseline();
+            autoExposureService.reset();
             earHistory.clear();
             faceEarHistories.clear();
             faceFatigueIndices.clear();
@@ -351,6 +359,9 @@ public class MainController implements Initializable {
      * @param frame 摄像头原始帧
      */
     private void processFrame(org.bytedeco.javacv.Frame frame) {
+        // Step 0: 自动曝光 — 测量画面亮度并更新亮度补偿（在帧转换前执行，使后续处理使用最新亮度值）
+        autoExposureService.update(frame);
+
         // Step 1: 帧格式转换
         javafx.scene.image.Image fxImage = frameConverter.convert(frame);
 
@@ -403,31 +414,37 @@ public class MainController implements Initializable {
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 3.5: 自适应 EAR 基线校准（仅有效 EAR 参与）
+        // Step 3.5: 自适应 EAR 基线校准 + EAR 范围追踪（仅有效 EAR 参与）
         if (earValid) {
             earCalculator.updateBaseline(smoothedEar);
+            earCalculator.updateEarRange(rawEar);
         }
 
-        // Step 4: 疲劳判定（使用自适应校准阈值，仅有效 EAR 参与）
+        // Step 4: 疲劳判定（使用自适应范围阈值，仅有效 EAR 参与）
         if (earValid) {
-            double calibratedThreshold = earCalculator.getCalibratedThreshold(
+            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(
                     AppConfig.getInstance().getEarThreshold());
-            fatigueJudge.update(smoothedEar, calibratedThreshold);
+            fatigueJudge.update(smoothedEar, adaptiveThreshold);
         }
         FatigueState state = fatigueJudge.getCurrentState();
 
+        // 存储当前帧状态供 updateFaceList 使用
+        currentSmoothedEar = smoothedEar;
+        currentEarValid = earValid;
+
         // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
         if (frameCount % 30 == 0) {
+            double adaptiveThr = earCalculator.getAdaptiveThreshold(
+                    AppConfig.getInstance().getEarThreshold());
             System.out.printf("[DEBUG] 帧#%d | 人脸:%s | EAR原始:%.4f | EAR平滑:%.4f | " +
-                            "earValid:%s | 基线:%.4f | 阈值:%.4f | 疲劳:%.1f | 状态:%s%n",
+                            "earValid:%s | 基线:%.4f | 自适应阈值:%.4f | 疲劳:%.1f | 状态:%s | " +
+                            "亮度:%.1f | 曝光调整:%d%n",
                     frameCount, faceDetected, rawEar, smoothedEar, earValid,
                     earCalculator.getBaselineEar(),
-                    earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold()),
-                    fatigueJudge.getFatigueIndex(), state);
-            if (faceDetected && primaryFace != null) {
-                System.out.printf("[DEBUG] 左眼有效:%s | 右眼有效:%s%n",
-                        primaryFace.isLeftEyeValid(), primaryFace.isRightEyeValid());
-            }
+                    adaptiveThr,
+                    fatigueJudge.getFatigueIndex(), state,
+                    autoExposureService.getSmoothedBrightness(),
+                    AppConfig.getInstance().getAutoExposureAdjustment());
         }
 
         // Step 5: 帧率计算
@@ -636,24 +653,35 @@ public class MainController implements Initializable {
             FaceLandmarks face = faces.get(fi);
             int faceNum = fi + 1;
 
-            // 计算该脸的 EAR
-            double avgEar = earCalculator.calculateAverageEar(face);
-            boolean faceEarValid = (avgEar >= 0); // -1 表示双眼不可见
+            double faceFatigueIndex;
+            double displayEar = -1; // 用于 UI 显示的 EAR 值
 
-            // 计算该脸的疲劳指数（独立滑窗）
-            Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-            double earThreshold = earCalculator.getCalibratedThreshold(
-                    AppConfig.getInstance().getEarThreshold());
-            if (faceEarValid) {
-                history.add(avgEar < earThreshold);
-                while (history.size() > windowSize) {
-                    history.poll();
+            if (fi == 0) {
+                // 主脸：直接使用 processFrame() 中已计算的疲劳指数
+                // （已包含自适应阈值 + lastValidEar 回退）
+                faceFatigueIndex = fatigueJudge.getFatigueIndex();
+                displayEar = currentSmoothedEar; // 使用 processFrame 中的平滑 EAR
+                faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+            } else {
+                // 次要人脸：独立计算（使用自适应阈值）
+                double avgEar = earCalculator.calculateAverageEar(face);
+                displayEar = avgEar;
+                boolean faceEarValid = (avgEar >= 0);
+
+                Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+                double earThreshold = earCalculator.getAdaptiveThreshold(
+                        AppConfig.getInstance().getEarThreshold());
+                if (faceEarValid) {
+                    history.add(avgEar < earThreshold);
+                    while (history.size() > windowSize) {
+                        history.poll();
+                    }
                 }
+                // EAR 无效时不注入任何值，保持窗口稳定
+                long closedFrames = history.stream().filter(b -> b).count();
+                faceFatigueIndex = history.isEmpty() ? 0.0 :
+                        (double) closedFrames / history.size() * 100.0;
             }
-            // EAR 无效时不注入任何值，保持窗口稳定（避免 false 稀释疲劳指数）
-            long closedFrames = history.stream().filter(b -> b).count();
-            double faceFatigueIndex = history.isEmpty() ? 0.0 :
-                    (double) closedFrames / history.size() * 100.0;
             faceFatigueIndices.put(faceNum, faceFatigueIndex);
 
             // 根据疲劳指数判定疲劳状态
@@ -709,12 +737,13 @@ public class MainController implements Initializable {
             earLabel.setTextFill(Color.web("#8A8AA0"));
             earLabel.setMinWidth(26);
 
-            ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, avgEar / 0.4)));
+            double safeEar = Math.max(0, displayEar); // 负值时按0处理
+            ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, safeEar / 0.4)));
             earBar.getStyleClass().add("metric-bar");
             earBar.setMaxWidth(Double.MAX_VALUE);
             HBox.setHgrow(earBar, Priority.ALWAYS);
 
-            Label earValue = new Label(String.format("%.3f", avgEar));
+            Label earValue = new Label(String.format("%.3f", safeEar));
             earValue.getStyleClass().add("metric-value-text");
             earValue.setTextFill(Color.web("#4A4A6A"));
             earValue.setMinWidth(38);
