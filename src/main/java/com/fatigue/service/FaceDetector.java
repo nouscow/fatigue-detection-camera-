@@ -124,7 +124,22 @@ public class FaceDetector {
             }
         }
 
-        // 3. 兜底：返回原始相对路径（让调用方报 "文件未找到" 错误）
+        // 3. 从 classpath 加载（打包后模型文件在 JAR 内部）
+        String resourcePath = "/" + relativePath.replace("\\", "/");
+        try (java.io.InputStream is = FaceDetector.class.getResourceAsStream(resourcePath)) {
+            if (is != null) {
+                File tempFile = new File(System.getProperty("java.io.tmpdir"),
+                        relativePath.replace("/", "_").replace("\\", "_"));
+                java.nio.file.Files.copy(is, tempFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                System.out.println("[FaceDetector] 从 JAR 提取资源到临时文件: " + tempFile.getAbsolutePath());
+                return tempFile;
+            }
+        } catch (Exception e) {
+            System.err.println("[FaceDetector] 从 classpath 提取资源失败: " + e.getMessage());
+        }
+
+        // 4. 兜底：返回原始相对路径（让调用方报 "文件未找到" 错误）
         return direct;
     }
 
