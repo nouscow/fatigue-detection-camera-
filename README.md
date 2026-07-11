@@ -137,9 +137,15 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | 30 – 59 | 轻度疲劳 | 浅琥珀色（#FFD3B6），界面提示 |
 | ≥ 60 | 重度疲劳 | 珊瑚粉色（#FF8B94）闪烁 + 报警音 |
 
-## 迭代计划
+## 项目文档
 
-详细的 20 天迭代计划及进度追踪见 [PLAN.md](PLAN.md)（🟢 已完成 / 🔴 未完成 / 🟡 部分完成）。
+| 文档 | 说明 |
+|------|------|
+| [spec.md](spec.md) | 技术规范：架构、算法、配置、UI 规范 |
+| [task.md](task.md) | 任务清单：当前任务与进度追踪 |
+| [plan.md](plan.md) | 迭代计划：20 天开发排期 |
+| [CHANGELOG.md](CHANGELOG.md) | 变更日志：团队协作记录 |
+| [原计划.md](原计划.md) | 项目企划书（已裁剪） |
 
 ## 目录结构
 
@@ -148,41 +154,38 @@ opencv_project/
 ├── src/
 │   ├── main/
 │   │   └── java/com/fatigue/
-│   │       ├── App.java                  # 应用入口（JavaFX Application + 系统托盘）
-│   │       ├── Launcher.java             # 启动器（解决 JavaFX 11+ 模块检查）
+│   │       ├── App.java                  # 应用入口
+│   │       ├── Launcher.java             # 启动器
 │   │       ├── controller/
-│   │       │   ├── MainController.java   # 视频帧处理、事件分发、多脸监测列表
-│   │       │   ├── SettingsDialog.java   # 齿轮设置面板（运行时调参，读写 config.json）
-│   │       │   └── SystemTrayManager.java # 系统托盘后台运行（AWT SystemTray + Swing JPopupMenu）
+│   │       │   ├── MainController.java   # 视频帧处理、事件分发
+│   │       │   ├── SettingsDialog.java   # 齿轮设置面板
+│   │       │   └── SystemTrayManager.java # 系统托盘后台运行
 │   │       ├── service/
 │   │       │   ├── CameraService.java    # 摄像头采集线程
-│   │       │   ├── FaceDetector.java     # ONNX Runtime + Face Mesh ONNX
+│   │       │   ├── FaceDetector.java     # ONNX Runtime + Face Mesh
 │   │       │   ├── EarCalculator.java    # EAR 计算
 │   │       │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
 │   │       ├── model/
-│   │       │   ├── FaceLandmarks.java    # 关键点数据类（支持多人脸）
-│   │       │   └── FatigueState.java     # 疲劳状态枚举（薄荷/浅琥珀/珊瑚粉）
+│   │       │   ├── FaceLandmarks.java    # 关键点数据类
+│   │       │   └── FatigueState.java     # 疲劳状态枚举
 │   │       ├── config/
 │   │       │   └── AppConfig.java        # JSON 配置读取与热加载
 │   │       └── util/
-│   │           └── FrameConverter.java   # JavaCV Frame → JavaFX Image（双缓冲）
-│   │   └── resources/
-│   │       ├── fxml/main.fxml            # FXML 布局（暖色调/薰衣草主题）
-│   │       ├── css/style.css             # 暖色调/薰衣草主题样式
-│   │       ├── images/icon.png           # 应用图标
-│   │       └── audio/                    # 报警音效（alert.wav / beep.wav / chime.wav / ding.wav）
-│   └── test/java/com/fatigue/
-│       └── EarCalculatorTest.java        # EAR + FatigueState 单元测试
-├── models/                               # ONNX 模型文件（需手动下载）
-│   ├── haarcascade_frontalface_default.xml  # Haar 级联人脸检测模型（多人脸检测必需）
-│   └── README.md                         # 模型下载说明
-├── .mvn/wrapper/                         # Maven Wrapper
-├── mvnw / mvnw.cmd                       # Maven Wrapper 脚本
-├── config.json                           # 运行时配置（JSON 格式）
-├── pom.xml                               # Maven 依赖（含 Gson）
-├── CHANGELOG.md                          # 团队协作日志
-├── PLAN.md                               # 20天迭代计划与进度追踪
-├── .gitignore
+│   │           └── FrameConverter.java   # Frame → Image（双缓冲）
+│   └── resources/
+│       ├── fxml/main.fxml                # FXML 布局
+│       ├── css/style.css                 # 暖色调/薰衣草主题
+│       ├── images/icon.png               # 应用图标
+│       └── audio/                        # 报警音效
+├── models/                               # ONNX 模型文件
+│   ├── face_mesh.onnx
+│   └── haarcascade_frontalface_default.xml
+├── config.json                           # 运行时配置
+├── pom.xml                               # Maven 依赖
+├── spec.md                               # 技术规范
+├── task.md                               # 任务清单
+├── plan.md                               # 迭代计划
+├── CHANGELOG.md                          # 变更日志
 └── README.md
 ```
 
