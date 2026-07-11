@@ -97,6 +97,11 @@ public class AppConfig {
         return getInt("camera", "index", DEFAULT_CAMERA_INDEX);
     }
 
+    /** 摄像头亮度补偿（-100 ~ 100，0 为不调整） */
+    public int getCameraBrightness() {
+        return getInt("camera", "brightness", 0);
+    }
+
     /** 人脸关键点模型文件路径 */
     public String getModelPath() {
         return getString("model", "path", DEFAULT_MODEL_PATH);
@@ -165,6 +170,11 @@ public class AppConfig {
     /** 设置摄像头编号 */
     public void setCameraIndex(int val) {
         ensureGroup("camera").addProperty("index", val);
+    }
+
+    /** 设置摄像头亮度补偿（-100 ~ 100） */
+    public void setCameraBrightness(int val) {
+        ensureGroup("camera").addProperty("brightness", val);
     }
 
     /** 设置人脸关键点模型文件路径 */
@@ -238,6 +248,54 @@ public class AppConfig {
     /** 设置点击关闭按钮(×)时的行为 */
     public void setCloseBehavior(String val) {
         ensureGroup("window").addProperty("closeBehavior", val);
+    }
+
+    // ========== 云端智能体配置 ==========
+
+    /** 是否启用云端智能体 */
+    public boolean isAgentEnabled() {
+        return getBoolean("agent", "enabled", false);
+    }
+
+    /** 设置是否启用云端智能体 */
+    public void setAgentEnabled(boolean val) {
+        ensureGroup("agent").addProperty("enabled", val);
+    }
+
+    /** 获取智能体 API Endpoint */
+    public String getAgentEndpoint() {
+        return getString("agent", "endpoint", "https://api.openai.com/v1/chat/completions");
+    }
+
+    /** 设置智能体 API Endpoint */
+    public void setAgentEndpoint(String val) {
+        ensureGroup("agent").addProperty("endpoint", val);
+    }
+
+    /** 获取智能体 API Key（从 secrets.properties 读取） */
+    public String getAgentApiKey() {
+        // 优先从 secrets.properties 读取
+        String secret = getSecret("agent.apiKey");
+        if (secret != null && !secret.isEmpty()) {
+            return secret;
+        }
+        // 回退到 config.json（不推荐，仅作兼容）
+        return getString("agent", "apiKey", "");
+    }
+
+    /** 设置智能体 API Key（写入 secrets.properties） */
+    public void setAgentApiKey(String val) {
+        setSecret("agent.apiKey", val);
+    }
+
+    /** 获取智能体模型名称 */
+    public String getAgentModel() {
+        return getString("agent", "model", "gpt-3.5-turbo");
+    }
+
+    /** 设置智能体模型名称 */
+    public void setAgentModel(String val) {
+        ensureGroup("agent").addProperty("model", val);
     }
 
     /**
@@ -373,6 +431,61 @@ public class AppConfig {
             System.out.println("[AppConfig] 已生成默认配置: " + path.toAbsolutePath());
         } catch (IOException e) {
             System.err.println("[AppConfig] 生成默认配置失败: " + e.getMessage());
+        }
+    }
+
+    // ========== secrets.properties 读写 ==========
+
+    private static final String SECRETS_FILE = "secrets.properties";
+
+    /**
+     * 从 secrets.properties 读取指定键的值。
+     */
+    private String getSecret(String key) {
+        Path secretsPath = Path.of(SECRETS_FILE);
+        if (!Files.exists(secretsPath)) {
+            return null;
+        }
+        try {
+            java.util.Properties props = new java.util.Properties();
+            try (java.io.Reader reader = Files.newBufferedReader(secretsPath, StandardCharsets.UTF_8)) {
+                props.load(reader);
+            }
+            return props.getProperty(key);
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 读取 secrets.properties 失败: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 向 secrets.properties 写入指定键的值。
+     */
+    private void setSecret(String key, String value) {
+        Path secretsPath = Path.of(SECRETS_FILE);
+        java.util.Properties props = new java.util.Properties();
+
+        // 读取现有内容
+        if (Files.exists(secretsPath)) {
+            try (java.io.Reader reader = Files.newBufferedReader(secretsPath, StandardCharsets.UTF_8)) {
+                props.load(reader);
+            } catch (Exception e) {
+                System.err.println("[AppConfig] 读取 secrets.properties 失败: " + e.getMessage());
+            }
+        }
+
+        // 更新值
+        if (value == null || value.isEmpty()) {
+            props.remove(key);
+        } else {
+            props.setProperty(key, value);
+        }
+
+        // 写回文件
+        try (java.io.Writer writer = Files.newBufferedWriter(secretsPath, StandardCharsets.UTF_8)) {
+            props.store(writer, "云端智能体 API 配置（敏感信息，请勿提交到版本库）");
+        } catch (Exception e) {
+            System.err.println("[AppConfig] 写入 secrets.properties 失败: " + e.getMessage());
         }
     }
 }

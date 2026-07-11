@@ -30,65 +30,103 @@ public class EarCalculator {
     /**
      * 计算单只眼睛的 EAR 值。
      *
-     * <p>输入 6 个关键点（按顺序）：
-     * P1=眼角左, P2=上眼睑1, P3=上眼睑2, P4=眼角右, P5=下眼睑1, P6=下眼睑2</p>
+     * <p>支持两种输入：</p>
+     * <ul>
+     *   <li>8 点（推荐）：3 对垂直距离，更稳定
+     *     <pre>P1(左角), P2(上1), P3(上2), P4(上3), P5(右角), P6(下3), P7(下2), P8(下1)
+     *EAR = (|P2-P8| + |P3-P7| + |P4-P6|) / (3 × |P1-P5|)</pre>
+     *   </li>
+     *   <li>6 点（兼容旧版）：2 对垂直距离
+     *     <pre>EAR = (|P2-P6| + |P3-P5|) / (2 × |P1-P4|)</pre>
+     *   </li>
+     * </ul>
      *
-     * @param eyePoints 6 个眼部关键点（像素坐标）
+     * @param eyePoints 6 或 8 个眼部关键点（像素坐标）
      * @return EAR 值（通常 0.1–0.4 之间）
      */
     public double calculateEar(Point[] eyePoints) {
-        if (eyePoints.length != 6) {
-            throw new IllegalArgumentException("需要恰好 6 个眼部关键点，当前: " + eyePoints.length);
+        if (eyePoints.length == 8) {
+            // 8 点模式：3 对垂直距离（更稳定）
+            Point p1 = eyePoints[0]; // 左眼角
+            Point p2 = eyePoints[1]; // 上眼睑 1
+            Point p3 = eyePoints[2]; // 上眼睑 2
+            Point p4 = eyePoints[3]; // 上眼睑 3
+            Point p5 = eyePoints[4]; // 右眼角
+            Point p6 = eyePoints[5]; // 下眼睑 3
+            Point p7 = eyePoints[6]; // 下眼睑 2
+            Point p8 = eyePoints[7]; // 下眼睑 1
+
+            double v1 = distance(p2, p8);
+            double v2 = distance(p3, p7);
+            double v3 = distance(p4, p6);
+            double h  = distance(p1, p5);
+
+            if (h < 1e-6) return -1; // 关键点聚集，无法计算 EAR（返回 -1 表示无效）
+            return (v1 + v2 + v3) / (3.0 * h);
         }
 
-        Point p1 = eyePoints[0]; // 左眼角
-        Point p2 = eyePoints[1]; // 上眼睑 1
-        Point p3 = eyePoints[2]; // 上眼睑 2
-        Point p4 = eyePoints[3]; // 右眼角
-        Point p5 = eyePoints[4]; // 下眼睑 1
-        Point p6 = eyePoints[5]; // 下眼睑 2
+        if (eyePoints.length == 6) {
+            // 6 点模式（兼容旧版）
+            Point p1 = eyePoints[0];
+            Point p2 = eyePoints[1];
+            Point p3 = eyePoints[2];
+            Point p4 = eyePoints[3];
+            Point p5 = eyePoints[4];
+            Point p6 = eyePoints[5];
 
-        // 垂直距离：上眼睑到对应下眼睑
-        double vertical1 = distance(p2, p6);
-        double vertical2 = distance(p3, p5);
+            double v1 = distance(p2, p6);
+            double v2 = distance(p3, p5);
+            double h  = distance(p1, p4);
 
-        // 水平距离：左眼角到右眼角
-        double horizontal = distance(p1, p4);
-
-        // 防止除零
-        if (horizontal < 1e-6) {
-            return 0.0;
+            if (h < 1e-6) return -1; // 关键点聚集，无法计算 EAR
+            return (v1 + v2) / (2.0 * h);
         }
 
-        return (vertical1 + vertical2) / (2.0 * horizontal);
+        throw new IllegalArgumentException("需要 6 或 8 个眼部关键点，当前: " + eyePoints.length);
     }
 
     /**
-     * 计算左右眼的平均 EAR 值（仅计算有效的眼睛）。
+     * 计算左右眼的平均 EAR 值（不依赖 spread 前置验证）。
      *
-     * <p>分别检查左右眼关键点是否有效（未被遮挡、在画面内），
-     * 只计算有效眼睛的 EAR 并取平均。双眼都无效时返回 -1。</p>
+     * <p>直接计算每只眼的 EAR，再通过 EAR 值范围（0.02–0.6）判断有效性。
+     * 避免了 isValidEyePoints() 的 spread 阈值过于严格导致有效眼睛被误判为无效。</p>
+     *
+     * <p>双眼 EAR 都不在合理范围时返回 -1。</p>
      *
      * @param landmarks 人脸关键点数据
      * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
-        boolean leftValid = landmarks.isLeftEyeValid();
-        boolean rightValid = landmarks.isRightEyeValid();
+        // 直接计算每只眼的 EAR，不先用 spread 做前置验证
+        double leftEar = calculateEar(landmarks.getLeftEyePoints());
+        double rightEar = calculateEar(landmarks.getRightEyePoints());
+
+        boolean leftValid = isEarInRange(leftEar);
+        boolean rightValid = isEarInRange(rightEar);
 
         if (!leftValid && !rightValid) {
-            return -1; // 双眼都无效（遮挡或超出画面），无法计算 EAR
+            return -1; // 双眼 EAR 都不在合理范围
         }
 
         if (leftValid && rightValid) {
-            double leftEar = calculateEar(landmarks.getLeftEyePoints());
-            double rightEar = calculateEar(landmarks.getRightEyePoints());
             return (leftEar + rightEar) / 2.0;
-        } else if (leftValid) {
-            return calculateEar(landmarks.getLeftEyePoints());
-        } else {
-            return calculateEar(landmarks.getRightEyePoints());
         }
+
+        return leftValid ? leftEar : rightEar;
+    }
+
+    /**
+     * 判断 EAR 值是否在合理范围内（用于替代 spread 前置验证）。
+     *
+     * <p>正常睁眼 EAR 约 0.15–0.40，闭眼约 0.05–0.15。
+     * EAR &lt; 0.02 通常表示关键点聚集（模型未检测到人眼）；
+     * EAR &gt; 0.6 通常表示关键点错位。</p>
+     *
+     * @param ear 计算得到的 EAR 值
+     * @return true 表示 EAR 值在合理范围内
+     */
+    private boolean isEarInRange(double ear) {
+        return ear >= 0.02 && ear <= 0.6;
     }
 
     /**
@@ -109,6 +147,170 @@ public class EarCalculator {
             sum += v;
         }
         return sum / earValues.length;
+    }
+
+    // ========== 自适应 EAR 基线校准 ==========
+
+    /** 自适应基线：用户睁眼时的 EAR 参考值 */
+    private double baselineEar = 0.0;
+
+    /** 基线是否已校准（收集了足够多的睁眼帧） */
+    private boolean baselineReady = false;
+
+    /** 基线校准采样计数 */
+    private int baselineSamples = 0;
+
+    /** 基线校准所需的最少采样数（约 2 秒 @30fps） */
+    private static final int BASELINE_MIN_SAMPLES = 60;
+
+    /** 基线更新的学习率（越大适应越快，但越不稳定） */
+    private static final double BASELINE_ALPHA = 0.02;
+
+    /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
+    private static final double BASELINE_MIN_EAR = 0.10;
+
+    // ========== 自适应 EAR 阈值（基于 EAR 范围） ==========
+
+    /** 最近 N 帧的有效 EAR 值（用于计算 EAR 范围和自适应阈值） */
+    private final java.util.Deque<Double> earRangeHistory = new java.util.ArrayDeque<>();
+
+    /** EAR 范围追踪窗口大小 */
+    private static final int EAR_RANGE_WINDOW = 60;
+
+    /**
+     * 记录一帧的有效 EAR 值到范围追踪队列。
+     *
+     * <p>仅当 EAR 有效（>= 0）时调用。保留最近 60 帧用于计算自适应阈值。</p>
+     *
+     * @param ear 当前帧的有效 EAR 值
+     */
+    public void updateEarRange(double ear) {
+        if (ear < 0) return;
+        earRangeHistory.addLast(ear);
+        while (earRangeHistory.size() > EAR_RANGE_WINDOW) {
+            earRangeHistory.pollFirst();
+        }
+    }
+
+    /**
+     * 获取自适应 EAR 闭眼阈值。
+     *
+     * <p>根据最近 60 帧的 EAR 范围自动计算阈值：
+     * threshold = minEar + 0.4 × (maxEar - minEar)。
+     * 无论用户的 EAR 绝对值是多少（0.1 还是 0.5），
+     * 都能正确区分睁眼和闭眼状态。</p>
+     *
+     * <p>如果采样不足（< 20 帧），回退到基线校准阈值。</p>
+     *
+     * @param fallbackThreshold 回退默认阈值
+     * @return 自适应闭眼阈值
+     */
+    public double getAdaptiveThreshold(double fallbackThreshold) {
+        if (earRangeHistory.size() < 20) {
+            // 采样不足，回退到基线校准
+            return getCalibratedThreshold(fallbackThreshold);
+        }
+
+        double min = Double.MAX_VALUE, max = Double.MIN_VALUE;
+        for (double v : earRangeHistory) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+
+        double range = max - min;
+        if (range < 0.01) {
+            // EAR 值几乎没有变化，使用基线校准
+            return getCalibratedThreshold(fallbackThreshold);
+        }
+
+        // 阈值设在 EAR 范围的 40% 位置
+        // 正常眨眼 EAR 下降 30-50%，40% 处能有效区分
+        double threshold = min + 0.4 * range;
+
+        // 安全边界
+        threshold = Math.max(threshold, 0.03);
+        threshold = Math.min(threshold, 0.35);
+
+        return threshold;
+    }
+
+    /**
+     * 更新自适应 EAR 基线。
+     *
+     * <p>每帧调用一次。当 EAR 明显处于睁眼状态时，用指数移动平均更新基线。
+     * 基线偏向高值（只向上微调），这样眨眼不会把基线拉低。</p>
+     *
+     * @param ear 当前帧的 EAR 值（平滑后的）
+     */
+    public void updateBaseline(double ear) {
+        if (ear < BASELINE_MIN_EAR) {
+            // EAR 太低，可能是闭眼，跳过
+            return;
+        }
+
+        if (!baselineReady) {
+            // 校准阶段：直接累加
+            baselineEar += ear;
+            baselineSamples++;
+            if (baselineSamples >= BASELINE_MIN_SAMPLES) {
+                baselineEar /= baselineSamples;
+                baselineReady = true;
+                System.out.println("[EarCalculator] EAR 基线校准完成: " + String.format("%.4f", baselineEar));
+            }
+            return;
+        }
+
+        // 校准完成后：只在新值 >= 当前基线时更新（偏向高值）
+        if (ear >= baselineEar) {
+            baselineEar = baselineEar * (1 - BASELINE_ALPHA) + ear * BASELINE_ALPHA;
+        } else {
+            // 新值低于基线时，用中等学习率下调（适应光线/距离变化，但避免眨眼拉低基线）
+            baselineEar = baselineEar * (1 - BASELINE_ALPHA * 0.5) + ear * (BASELINE_ALPHA * 0.5);
+        }
+    }
+
+    /**
+     * 获取自适应校准后的闭眼阈值。
+     *
+     * <p>基于基线 EAR 的比例来判定闭眼：当 EAR 降到基线的 65% 以下时视为闭眼。
+     * 如果基线尚未校准完成，返回用户设定的绝对阈值作为后备。</p>
+     *
+     * @param fallbackThreshold 基线未就绪时使用的默认阈值
+     * @return 校准后的闭眼 EAR 阈值
+     */
+    public double getCalibratedThreshold(double fallbackThreshold) {
+        if (!baselineReady) {
+            return fallbackThreshold;
+        }
+        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 65% 作为判定线
+        double calibrated = baselineEar * 0.65;
+        // 取绝对阈值和比例阈值的较大值，避免过于敏感
+        return Math.max(calibrated, fallbackThreshold * 0.8);
+    }
+
+    /**
+     * 获取当前 EAR 基线值。
+     */
+    public double getBaselineEar() {
+        return baselineEar;
+    }
+
+    /**
+     * 基线是否已校准完成。
+     */
+    public boolean isBaselineReady() {
+        return baselineReady;
+    }
+
+    /**
+     * 重置自适应基线（切换摄像头或重新校准时调用）。
+     */
+    public void resetBaseline() {
+        baselineEar = 0.0;
+        baselineReady = false;
+        baselineSamples = 0;
+        earRangeHistory.clear();
+        System.out.println("[EarCalculator] EAR 基线已重置");
     }
 
     /**

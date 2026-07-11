@@ -10,6 +10,8 @@ import org.bytedeco.opencv.opencv_core.Mat;
 
 import java.nio.ByteBuffer;
 
+import com.fatigue.config.AppConfig;
+
 /**
  * JavaCV Frame → JavaFX Image 转换器
  *
@@ -76,6 +78,15 @@ public class FrameConverter {
             rgbMat = new Mat(height, width, bgrMat.type());
         }
         opencv_imgproc.cvtColor(bgrMat, rgbMat, opencv_imgproc.COLOR_BGR2RGB);
+
+        // Step 2.5: 亮度补偿（太亮或太暗时调节，改善眼睛识别效果）
+        int brightness = AppConfig.getInstance().getCameraBrightness();
+        if (brightness != 0) {
+            Mat adjusted = new Mat();
+            rgbMat.convertTo(adjusted, -1, 1.0, (double) brightness);
+            rgbMat.release();
+            rgbMat = adjusted;
+        }
 
         // Step 3: Mat → byte[] → WritableImage
         int bufferSize = width * height * 3; // RGB 3 bytes per pixel

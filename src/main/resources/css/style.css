@@ -489,3 +489,55 @@
     -fx-border-radius: 8;
     -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.2), 4, 0, 0, 1);
 }
+
+/* ===== 智能体建议栏 ===== */
+.agent-advice-bar {
+    -fx-background-color: linear-gradient(to right, #F5F0FF, #FDF6F0);
+    -fx-border-color: transparent transparent rgba(195, 174, 214, 0.30) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.agent-advice-icon {
+    -fx-font-size: 16px;
+}
+
+.agent-advice-text {
+    -fx-text-fill: #4A4A6A;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+}
+
+/* ===== 设置对话框 — 左侧分类栏 ===== */
+.settings-sidebar {
+    -fx-background-color: #2D2B42;
+    -fx-border-color: transparent rgba(195, 174, 214, 0.15) transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 8 0 8 0;
+}
+
+.settings-content {
+    -fx-background-color: #35334D;
+    -fx-padding: 0;
+}
+
+.settings-nav-item {
+    -fx-text-fill: #9896B0;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-cursor: hand;
+    -fx-border-color: transparent transparent transparent transparent;
+    -fx-border-width: 0 0 0 3;
+}
+
+.settings-nav-item-hover {
+    -fx-background-color: rgba(195, 174, 214, 0.08);
+    -fx-text-fill: #C3AED6;
+}
+
+.settings-nav-item-active {
+    -fx-background-color: rgba(195, 174, 214, 0.12);
+    -fx-text-fill: #E0D4F0;
+    -fx-font-weight: 600;
+    -fx-border-color: transparent transparent transparent #C3AED6;
+    -fx-border-width: 0 0 0 3;
+}
