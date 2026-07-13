@@ -5,6 +5,58 @@
 
 ---
 
+## 2026-07-12 · D6 遮挡提示优化 + 离线演示模式
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+D5 代码审查发现摄像头前有遮挡物时无任何提示（仅显示"暂无检测到人脸"），且答辩时摄像头可能不可用需离线演示模式。本次实现两项 P2/P1 功能。
+
+### 新增文件
+
+| 文件 | 说明 |
+|------|------|
+| `OcclusionHint.java` | 遮挡提示枚举（NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY），附带中文消息 |
+| `FrameSource.java` | 帧源抽象接口（setFrameCallback / start / stop / isRunning），摄像头和视频文件统一抽象 |
+| `VideoFileService.java` | 视频文件帧源，FFmpegFrameGrabber 逐帧读取，支持循环播放，按原始帧率播放 |
+
+### 重大修改
+
+| 文件 | 变更 |
+|------|------|
+| `CameraService.java` | 实现 `FrameSource` 接口，所有方法添加 `@Override` |
+| `AppConfig.java` | 新增 `getCameraSource/setCameraSource`、`getVideoPath/setVideoPath`、`getVideoLoop/setVideoLoop` |
+| `config.json` | 新增 `"source": "camera"`、`"videoPath": ""`、`"videoLoop": true` |
+| `MainController.java` | `CameraService` → `FrameSource activeSource` 多态切换；新增遮挡检测逻辑（5 帧防抖）；新增 `onSelectVideoFile()`、`updateSourceModeLabel()`、`updateOcclusionHintUI()`、`getEmptyStateMessage()` |
+| `SettingsDialog.java` | 新增"演示"分类：视频源下拉框、视频文件浏览、循环播放复选框 |
+| `main.fxml` | 工具栏新增 `videoFileButton`；视频区新增 `occlusionHintLabel`（StackPane 覆盖层）；状态栏新增 `sourceModeLabel` |
+| `style.css` | 新增 `.occlusion-hint`（琥珀色背景半透明浮层）、`.btn-video-file`（薰衣草风格按钮） |
+
+### Bug 修复
+
+| 问题 | 修复 |
+|------|------|
+| FXML 中 Button 不支持 `toolTipText` 属性（编译警告 + 无效果） | 移除 FXML 属性，改用 `Tooltip.install(button, new Tooltip(...))` 在 `initialize()` 中程序化设置 |
+
+### 遮挡检测算法
+
+```
+FaceQuality=INVALID && !earValid && staleEarFrameCount >= 5 → EYES_OCCLUDED ("请勿遮挡摄像头")
+FaceQuality=INVALID && !earValid && staleEarFrameCount <  5 → NO_FACE      ("未检测到人脸")
+FaceQuality=LOW    && !earValid                              → LOW_QUALITY  ("画面质量较差")
+```
+
+### 编译验证
+
+```
+mvn clean compile    → 21 source files, 0 errors
+mvn test             → 4 tests, 0 failures
+mvn javafx:run       → BUILD SUCCESS，遮挡提示和视频文件切换正常工作
+```
+
+---
+
 ## 2026-07-11 · D5 端到端测试准备：代码审查 + 功能梳理
 
 **参与人**：designer 樊（opencode 辅助）

@@ -36,6 +36,9 @@
             <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
                     styleClass="btn-monitor"/>
 
+            <Button fx:id="videoFileButton" text="&#128194;" onAction="#onSelectVideoFile"
+                    styleClass="btn-video-file" prefWidth="36" prefHeight="36"/>
+
             <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
 
             <Label fx:id="fpsLabel" text="-- fps" styleClass="toolbar-fps"/>
@@ -59,6 +62,9 @@
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
                        preserveRatio="false" smooth="true"/>
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
+            <Label fx:id="occlusionHintLabel" text="" styleClass="occlusion-hint"
+                   visible="false" managed="false"
+                   StackPane.alignment="CENTER"/>
         </StackPane>
     </center>
 
@@ -98,6 +104,8 @@
                 <padding><Insets top="0" right="12" bottom="0" left="12"/></padding>
 
                 <Label text="观测已启" styleClass="status-item"/>
+                <Separator orientation="VERTICAL" styleClass="status-divider"/>
+                <Label fx:id="sourceModeLabel" text="实时" styleClass="status-item"/>
                 <Separator orientation="VERTICAL" styleClass="status-divider"/>
                 <Label fx:id="resolutionLabel" text="画境: --x--" styleClass="status-item"/>
                 <Separator orientation="VERTICAL" styleClass="status-divider"/>

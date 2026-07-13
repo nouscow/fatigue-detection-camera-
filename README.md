@@ -22,6 +22,8 @@
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
 6. **多人脸检测与监测列表** — FaceDetector.detectAll() 使用 Haar 级联检测人脸区域，逐脸执行 ONNX 推理并映射坐标；主脸使用薄荷色标注，其他人脸使用海雾紫标注；眼部矩形框显示 `#N EAR: x.xxx` 编号标签（按面积排序，#1 = 最大脸）；右侧面板卡片式多脸监测区域实时展示每张脸的编号、EAR 进度条、疲劳进度条、仪表环和疲劳状态。
+7. **遮挡提示优化** — 摄像头前有遮挡物时显示"请勿遮挡摄像头"提示，区分无人脸、眼部遮挡、画面质量差三种空状态，通过 OcclusionHint 枚举与 5 帧防抖机制精准提示。
+8. **离线演示模式** — 支持从视频文件加载帧源（无摄像头时），FrameSource 接口抽象摄像头与视频文件，设置面板可切换帧源、浏览选择视频文件、开启循环播放。
 
 ## 团队成员
 
@@ -161,13 +163,16 @@ opencv_project/
 │   │       │   ├── SettingsDialog.java   # 齿轮设置面板
 │   │       │   └── SystemTrayManager.java # 系统托盘后台运行
 │   │       ├── service/
-│   │       │   ├── CameraService.java    # 摄像头采集线程
-│   │       │   ├── FaceDetector.java     # ONNX Runtime + Face Mesh
-│   │       │   ├── EarCalculator.java    # EAR 计算
-│   │       │   └── FatigueJudge.java     # 疲劳指数 + 预警判定
+│   │       │   ├── FrameSource.java        # 帧源抽象接口
+│   │       │   ├── CameraService.java      # 摄像头采集线程（实现 FrameSource）
+│   │       │   ├── VideoFileService.java   # 视频文件帧源（FFmpegFrameGrabber）
+│   │       │   ├── FaceDetector.java       # ONNX Runtime + Face Mesh
+│   │       │   ├── EarCalculator.java      # EAR 计算
+│   │       │   └── FatigueJudge.java       # 疲劳指数 + 预警判定
 │   │       ├── model/
-│   │       │   ├── FaceLandmarks.java    # 关键点数据类
-│   │       │   └── FatigueState.java     # 疲劳状态枚举
+│   │       │   ├── FaceLandmarks.java      # 关键点数据类
+│   │       │   ├── FatigueState.java       # 疲劳状态枚举
+│   │       │   └── OcclusionHint.java      # 遮挡提示枚举
 │   │       ├── config/
 │   │       │   └── AppConfig.java        # JSON 配置读取与热加载
 │   │       └── util/
@@ -361,7 +366,10 @@ mvnw.cmd javafx:run         # Windows
   },
   "alarm": {
     "sound": "audio/alert.wav"
-  }
+  },
+  "source": "camera",
+  "videoPath": "",
+  "videoLoop": true
 }
 ```
 
@@ -533,7 +541,7 @@ config.reload();
 | ~~不同光照下 EAR 误判~~ | ✅ 已解决：EarCalculator.smoothEar() 实现 5 帧滑动平均滤波，AppConfig 支持运行时调参 |
 | ~~ONNX 模型 NCHW/NHWC 不兼容~~ | ✅ 已解决：从 OpenCV DNN 迁移至 ONNX Runtime Java API，原生支持 NHWC 输入布局 |
 | ~~FaceDetector INPUT_SIZE 不一致~~ | ✅ 已解决：`INPUT_SIZE = 256` 与模型实际输入一致 |
-| 答辩时摄像头不可用 | 准备预录视频文件作为离线演示模式 |
+| ~~答辩时摄像头不可用~~ | ✅ 已解决：VideoFileService 支持从视频文件加载，设置面板可切换摄像头/视频源 |
 | ~~打包后原生库加载失败~~ | ✅ 已解决：shade plugin 排除签名文件 + ServicesResourceTransformer，fat jar 在 Windows 上启动成功，ONNX Runtime 模型加载正常 |
 | ~~isValidEye 坐标空间不匹配~~ | ✅ 已解决：normalizePoints() 将像素坐标归一化后再进行验证，眼部轮廓正确显示 |
 | ~~RectVector 原生指针悬挂~~ | ✅ 已解决：立即提取原始值（x/y/width/height），close() 及时释放，避免 JVM 崩溃 |
@@ -559,7 +567,8 @@ config.reload();
 - [x] **多人脸编号与监测列表**（coder 李）— 眼部矩形框显示 `#N EAR: x.xxx` 编号标签，右侧面板卡片式多脸监测列表（EAR 进度条 + 疲劳进度条 + 仪表环）
 - [x] **齿轮设置面板**（coder 李）— SettingsDialog.java，运行时调参（模型路径、摄像头编号、EAR 阈值、滑窗大小、疲劳阈值等），读写 config.json，支持模型热切换
 - [x] **后台运行（系统托盘）**（coder 李）— SystemTrayManager.java，AWT SystemTray + Swing JPopupMenu，窗口最小化时缩至托盘继续监测，中文正常显示
-- [ ] **离线演示模式**（designer 樊）— 准备预录视频文件，答辩时摄像头不可用作为备选
+- [x] **离线演示模式**（designer 樊）— FrameSource 接口抽象 + VideoFileService 视频文件帧源，设置面板可切换摄像头/视频源
+- [x] **遮挡提示优化**（designer 樊）— OcclusionHint 枚举 + 5 帧防抖，区分无人脸/眼部遮挡/画面质量差
 - [ ] **端到端测试**（全员）— 不同光照、不同人脸、不同角度下的稳定性测试
 
 ### 已完成 ✅

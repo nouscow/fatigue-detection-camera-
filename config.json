@@ -1,8 +1,11 @@
 {
   "camera": {
     "index": 0,
-    "brightness": -29,
-    "autoExposure": false
+    "brightness": 0,
+    "autoExposure": false,
+    "source": "camera",
+    "videoPath": "",
+    "videoLoop": true
   },
   "model": {
     "path": "models/face_mesh.onnx"
