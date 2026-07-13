@@ -27,8 +27,8 @@
   },
   "alarm": {
     "sound": "C:\\Users\\zhiwu\\Downloads\\はじめての、東京(初到东京)-33.mp3",
-    "trimStart": 5.729166775941849,
-    "trimEnd": 13.229166775941849
+    "trimStart": 20.777777194976807,
+    "trimEnd": 21.277777194976807
   },
   "notification": {
     "enabled": true
