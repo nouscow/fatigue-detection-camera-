@@ -378,6 +378,10 @@ public class FaceDetector {
      * <p>用于处理单眼可见（侧脸）、闭眼、或遮挡等场景。
      * 检查眼部关键点的空间分布范围、归一化坐标范围和 z 深度一致性。</p>
      *
+     * <p>【Issue #2 修复】增加密度检查和分布合理性验证，防止遮挡时模型错误输出关键点：
+     * - 检查 spreadX 和 spreadY 的上限，防止关键点过度分散
+     * - 检查关键点密度，防止关键点过度聚集（遮挡时的典型表现）</p>
+     *
      * @param eyePoints 单眼的 6、8 或 16 个关键点（归一化坐标 0–1）
      * @return true 表示该眼可见且关键点有效
      */
@@ -402,12 +406,48 @@ public class FaceDetector {
         // 眼睛宽度在归一化坐标中通常 0.02–0.08
         // 侧脸/远距离时可能更小，但不能太宽松（否则遮挡时产生错误 EAR）
         if (spreadX < 0.005 || spreadY < 0.003) {
+            // 输出诊断信息帮助判断问题类型
+            System.out.printf("[FaceDetector] 眼部验证失败: spread 过小 (spreadX=%.4f, spreadY=%.4f)%n", spreadX, spreadY);
             return false;
+        }
+        
+        // 【Issue #2 修复】增加 spread 上限检查，防止关键点过度分散
+        // 正常情况下，眼部关键点不应该分散得过开
+        if (spreadX > 0.15 || spreadY > 0.10) {
+            System.out.printf("[FaceDetector] 眼部验证失败: spread 过大 (spreadX=%.4f, spreadY=%.4f)%n", spreadX, spreadY);
+            return false;
+        }
+
+        // 【Issue #2 修复】检查关键点密度，防止过度聚集（遮挡时的表现）
+        // 计算平均点间距离，如果过于密集则认为不合理
+        if (eyePoints.length > 1) {
+            double totalDistance = 0;
+            int distanceCount = 0;
+            
+            for (int i = 0; i < eyePoints.length; i++) {
+                for (int j = i + 1; j < eyePoints.length; j++) {
+                    double dx = eyePoints[i].x() - eyePoints[j].x();
+                    double dy = eyePoints[i].y() - eyePoints[j].y();
+                    double distance = Math.sqrt(dx * dx + dy * dy);
+                    totalDistance += distance;
+                    distanceCount++;
+                }
+            }
+            
+            if (distanceCount > 0) {
+                double avgDistance = totalDistance / distanceCount;
+                // 如果平均距离过小，说明关键点过度聚集，可能是遮挡造成的
+                if (avgDistance < 0.001) {
+                    System.out.printf("[FaceDetector] 眼部验证失败: 关键点过度聚集 (avgDistance=%.4f)%n", avgDistance);
+                    return false;
+                }
+            }
         }
 
         // 检查关键点是否在合理范围内（留余量）
         for (Point p : eyePoints) {
             if (p.x() < -0.05 || p.x() > 1.05 || p.y() < -0.05 || p.y() > 1.05) {
+                System.out.printf("[FaceDetector] 眼部验证失败: 关键点越界 (%.4f, %.4f)%n", p.x(), p.y());
                 return false;
             }
         }
@@ -708,6 +748,25 @@ public class FaceDetector {
             return FaceQuality.MEDIUM;
         }
 
+        // Issue #3: 检测抬头/低头导致的关键点偏移
+        // 当用户抬头时，眼部关键点可能跳到鼻孔位置（y 偏大）
+        // 当用户低头时，眼部关键点可能跳到额头位置（y 偏小）
+        // 通过检查眼睛重心与鼻子(index 1)的垂直关系来判定
+        if (points.size() > 1) {
+            double noseY = points.get(1).y();
+            double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
+            double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
+            double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
+            double eyeNoseDist = avgEyeY - noseY; // 正值=眼睛在鼻子下方(正常)
+
+            // 眼睛应在鼻子下方（正脸时 eyeNoseDist > 0）
+            // 抬头时关键点跳到鼻孔 → eyeNoseDist ≈ 0 或负值
+            // 低头时关键点跳到额头 → 眼睛与鼻子的距离异常大
+            if (eyeNoseDist < -0.01 || eyeNoseDist > 0.20) {
+                return FaceQuality.LOW;
+            }
+        }
+
         return FaceQuality.HIGH;
     }
 
@@ -724,6 +783,24 @@ public class FaceDetector {
             if (x > maxX) maxX = x;
         }
         return maxX - minX;
+    }
+
+    /**
+     * 从关键点列表中计算指定眼部索引的平均 Y 坐标（重心）。
+     *
+     * <p>用于 Issue #3 的抬头/低头检测：正常正脸时眼睛重心应在鼻子上方（y 更小），
+     * 抬头时关键点跳到鼻孔导致重心下移，低头时关键点跳到额头导致重心上移。</p>
+     */
+    private double computeEyeCenterY(List<Point> points, int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length == 0) return 0;
+        double sumY = 0;
+        int count = 0;
+        for (int idx : eyeIndices) {
+            if (idx >= points.size()) continue;
+            sumY += points.get(idx).y();
+            count++;
+        }
+        return count > 0 ? sumY / count : 0;
     }
 
     /**

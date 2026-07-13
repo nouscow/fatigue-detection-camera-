@@ -165,6 +165,12 @@ public class MainController implements Initializable {
     /** 最后有效的 EAR 值（用于眼睛短暂不可见时的回退，避免疲劳值突变） */
     private double lastValidEar = -1;
 
+    /** 【Issue #3 修复】最后有效的原始 EAR 值（用于 EAR 跳跃检测） */
+    private double lastValidRawEar = -1;
+
+    /** 【Issue #3 修复】EAR 跳跃阈值：如果 EAR 变化超过此值，认为是关键点跳跃而非真实闭眼 */
+    private static final double EAR_JUMP_THRESHOLD = 0.10;
+
     /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
     private int staleEarFrameCount = 0;
 
@@ -194,6 +200,28 @@ public class MainController implements Initializable {
     /** 智能体建议显示标签 */
     @FXML
     private Label agentAdviceLabel;
+
+    /** 【Issue #4 修复】连续暗帧无人脸计数器（用于检测摄像头遮挡） */
+    private int consecutiveDarkNoFaceFrames = 0;
+
+    /** 【Issue #4 修复】摄像头遮挡判定阈值：连续多少帧暗帧无人脸才认为遮挡 */
+    private static final int CAMERA_OBSTRUCTION_THRESHOLD = 30; // 约 2 秒 @15fps
+
+    /** 【Issue #4 修复】暗帧亮度阈值：低于此值认为是暗帧 */
+    private static final double DARK_FRAME_BRIGHTNESS = 60.0;
+
+    /** 【Issue #4 修复】当前是否检测到摄像头遮挡 */
+    private boolean cameraObstructed = false;
+
+    /** 【Issue #5 修复】当前是否处于演示模式（无摄像头时自动生成模拟数据） */
+    private boolean demoMode = false;
+
+    /** 【Issue #5 修复】演示模式下的模拟 EAR 值 */
+    private double demoEarValue = 0.3;
+
+    /** 【Issue #5 修复】演示模式下的 EAR 变化方向（用于模拟眨眼） */
+    private double demoEarDirection = -0.02;
+
 
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
@@ -257,8 +285,20 @@ public class MainController implements Initializable {
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
+                demoMode = false; // 确保正常模式下演示模式关闭
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+                // 【Issue #5 修复】摄像头启动失败时进入演示模式
+                System.out.println("[MainController] 进入演示模式...");
+                demoMode = true;
+                toggleButton.setText("停止监测");
+                statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
+                Alert alert = new Alert(Alert.AlertType.WARNING, 
+                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据", 
+                    javafx.scene.control.ButtonType.OK);
+                alert.setTitle("演示模式");
+                alert.setHeaderText(null);
+                alert.showAndWait();
             }
         });
 
@@ -287,9 +327,12 @@ public class MainController implements Initializable {
             faceEarHistories.clear();
             faceFatigueIndices.clear();
             lastValidEar = -1;
+            lastValidRawEar = -1; // 【Issue #3 修复】重置 EAR 跳跃检测基准
             staleEarFrameCount = 0;
             usingFallbackEar = false;
             noFaceFrameCount = 0;
+            consecutiveDarkNoFaceFrames = 0; // 【Issue #4 修复】重置遮挡检测计数
+            cameraObstructed = false; // 【Issue #4 修复】重置遮挡状态
             frameCount = 0;
             lastFpsTime = System.currentTimeMillis();
             monitorStartTime = 0;
@@ -304,10 +347,60 @@ public class MainController implements Initializable {
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
+                demoMode = false; // 确保正常模式下演示模式关闭
             } catch (Exception e) {
-                new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
+                System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+                // 【Issue #5 修复】摄像头启动失败时进入演示模式
+                System.out.println("[MainController] 进入演示模式...");
+                demoMode = true;
+                toggleButton.setText("停止监测");
+                statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
+                Alert alert = new Alert(Alert.AlertType.WARNING, 
+                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据", 
+                    javafx.scene.control.ButtonType.OK);
+                alert.setTitle("演示模式");
+                alert.setHeaderText(null);
+                alert.showAndWait();
             }
         }
+    }
+
+    /**
+     * 应用关闭时的资源清理 — 由 App.stop() 调用。
+     *
+     * <p>停止摄像头、释放模型、停止动画定时器、清理音效播放器。</p>
+     */
+    public void shutdown() {
+        System.out.println("[MainController] 正在清理资源...");
+
+        // 1. 停止摄像头
+        if (cameraService.isRunning()) {
+            cameraService.stop();
+        }
+
+        // 2. 释放人脸检测模型
+        faceDetector.release();
+
+        // 3. 停止定时器
+        if (timerTimeline != null) {
+            timerTimeline.stop();
+        }
+        if (waveTimeline != null) {
+            waveTimeline.stop();
+        }
+
+        // 4. 释放报警音效
+        if (alarmPlayer != null) {
+            alarmPlayer.stop();
+            alarmPlayer.dispose();
+        }
+
+        // 5. 关闭智能体客户端
+        if (agentClient != null) {
+            agentClient.shutdown();
+        }
+
+        System.out.println("[MainController] 资源清理完成");
     }
 
     /**
@@ -370,6 +463,20 @@ public class MainController implements Initializable {
      * @param frame 摄像头原始帧
      */
     private void processFrame(org.bytedeco.javacv.Frame frame) {
+        // 【Issue #5 修复】演示模式：如果处于演示模式，则跳过摄像头帧处理，直接生成模拟数据
+        if (demoMode) {
+            // 在演示模式下，我们仍然需要模拟一些基本的处理步骤
+            // 生成模拟的图像（黑色背景）
+            javafx.scene.image.Image fxImage = null;
+            
+            // 生成模拟人脸数据
+            List<FaceLandmarks> faces = generateDemoFace();
+            
+            // 模拟的帧处理逻辑
+            processDemoFrame(faces, fxImage);
+            return;
+        }
+
         // Step 0: 自动曝光 — 测量画面亮度并更新亮度补偿（在帧转换前执行，使后续处理使用最新亮度值）
         autoExposureService.update(frame);
 
@@ -392,9 +499,20 @@ public class MainController implements Initializable {
             rawEar = earCalculator.calculateAverageEar(primaryFace);
             earValid = (rawEar >= 0); // -1 表示双眼都不可见
 
+            // 【Issue #3 修复】EAR 跳跃检测：如果 EAR 变化过大，认为是关键点跳跃而非真实闭眼
+            if (earValid && lastValidRawEar >= 0) {
+                double earDelta = Math.abs(rawEar - lastValidRawEar);
+                if (earDelta > EAR_JUMP_THRESHOLD) {
+                    System.out.printf("[MainController] EAR 跳跃检测: delta=%.4f (超过阈值 %.4f)，视为关键点跳跃%n",
+                            earDelta, EAR_JUMP_THRESHOLD);
+                    earValid = false; // 视为无效，触发回退机制
+                }
+            }
+
             if (earValid) {
                 // 有效 EAR：更新回退值，重置陈旧计数，加入平滑队列
                 lastValidEar = rawEar;
+                lastValidRawEar = rawEar; // 【Issue #3 修复】更新跳跃检测基准
                 staleEarFrameCount = 0;
                 usingFallbackEar = false;
                 earHistory.add(rawEar);
@@ -420,6 +538,25 @@ public class MainController implements Initializable {
             // 无人脸帧：注入"非闭眼"帧使疲劳指数自然衰减
             fatigueJudge.onNoFaceDetected();
             noFaceFrameCount++;
+
+            // 【Issue #4 修复】摄像头遮挡检测：检查是否连续暗帧无人脸
+            double brightness = autoExposureService.getSmoothedBrightness();
+            if (brightness < DARK_FRAME_BRIGHTNESS) {
+                consecutiveDarkNoFaceFrames++;
+                if (consecutiveDarkNoFaceFrames >= CAMERA_OBSTRUCTION_THRESHOLD && !cameraObstructed) {
+                    cameraObstructed = true;
+                    System.out.println("[MainController] 检测到摄像头可能被遮挡（连续 " +
+                            consecutiveDarkNoFaceFrames + " 帧暗帧无人脸，亮度=" +
+                            String.format("%.1f", brightness) + "）");
+                }
+            } else {
+                consecutiveDarkNoFaceFrames = 0;
+                if (cameraObstructed) {
+                    cameraObstructed = false;
+                    System.out.println("[MainController] 摄像头遮挡已解除（亮度恢复正常）");
+                }
+            }
+
             // 超时重置：连续 face.lost.timeout 帧无人脸则完全重置疲劳状态
             if (noFaceFrameCount >= AppConfig.getInstance().getFaceLostTimeout()) {
                 fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
@@ -538,298 +675,337 @@ public class MainController implements Initializable {
                 // 显示右下角通知弹窗
                 if (AppConfig.getInstance().isNotificationEnabled()) {
                     javafx.application.Platform.runLater(() -> {
-                        NotificationPopup.show("检测到严重疲劳状态，请注意休息！");
+                        NotificationPopup.show(
+                                "疲劳警告！",
+                                "检测到严重疲劳状态，请立即休息！",
+                                FatigueState.RED
+                        );
                     });
-                }
-
-                // 调用云端智能体获取建议
-                if (agentClient.isEnabled()) {
-                    double avgEar = earCalculator.calculateAverageEar(faces.get(0));
-                    double fatigueIndex = faceFatigueIndices.getOrDefault(1, 0.0);
-                    String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
-                    agentClient.getAdviceAsync(context);
                 }
             }
             lastAlertState = state;
+
+            // 更新底部模型状态
+            if (detected) {
+                modelLabel.setText(String.format("模型: FaceMesh (%d pts)", faces.size() * 478));
+            } else {
+                modelLabel.setText("模型: FaceMesh (等待)");
+            }
+
+            // 更新网络状态（仅在有网络检测功能时）
+            // 网络状态更新已在 startNetworkMonitor() 中处理
         });
     }
 
     /**
-     * 应用关闭时的清理操作。
-     *
-     * <p>在 App.java 的 stop() 方法中调用。</p>
+     * 【Issue #5 修复】演示模式下的帧处理逻辑
+     * 
+     * @param faces 模拟的人脸数据
+     * @param fxImage 模拟的图像
      */
-    public void shutdown() {
-        if (timerTimeline != null) {
-            timerTimeline.stop();
+    private void processDemoFrame(List<FaceLandmarks> faces, javafx.scene.image.Image fxImage) {
+        // 演示模式下的帧处理逻辑
+        double rawEar = demoEarValue;
+        boolean faceDetected = !faces.isEmpty();
+        boolean earValid = true; // 演示模式下始终有效
+        FaceLandmarks primaryFace = faceDetected ? faces.get(0) : null;
+
+        if (faceDetected) {
+            noFaceFrameCount = 0; // 有人脸时重置计数
+            
+            // 演示模式下模拟眨眼行为
+            if (demoEarValue <= 0.15 || demoEarValue >= 0.4) {
+                demoEarDirection = -demoEarDirection; // 反转方向
+            }
+            demoEarValue += demoEarDirection; // 更新模拟 EAR 值
+            rawEar = demoEarValue;
+            
+            // 模拟有效 EAR 的处理
+            lastValidEar = rawEar;
+            lastValidRawEar = rawEar; // 【Issue #3 修复】更新跳跃检测基准
+            staleEarFrameCount = 0;
+            usingFallbackEar = false;
+            earHistory.add(rawEar);
+            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                earHistory.poll();
+            }
+        } else {
+            // 演示模式下模拟无人脸情况
+            fatigueJudge.onNoFaceDetected();
+            noFaceFrameCount++;
+            if (noFaceFrameCount >= AppConfig.getInstance().getFaceLostTimeout()) {
+                fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
+                noFaceFrameCount = 0;
+            }
         }
-        if (waveTimeline != null) {
-            waveTimeline.stop();
+        double smoothedEar = earCalculator.smoothEar(
+                earHistory.stream().mapToDouble(Double::doubleValue).toArray()
+        );
+
+        // 演示模式下的自适应校准
+        if (earValid && !usingFallbackEar) {
+            earCalculator.updateBaseline(smoothedEar);
+            earCalculator.updateEarRange(rawEar);
         }
-        if (alarmPlayer != null) {
-            alarmPlayer.stop();
-            alarmPlayer.dispose();
+
+        // 演示模式下的疲劳判定
+        if (earValid) {
+            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(
+                    AppConfig.getInstance().getEarThreshold());
+            double confidence = usingFallbackEar ? 0.3 : 1.0;
+            fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
         }
-        cameraService.stop();
-        faceDetector.release();
-        frameConverter.release();
-        System.out.println("[MainController] 已关闭");
-    }
+        FatigueState state = fatigueJudge.getCurrentState();
 
-    // ========== 水下波纹动画 ==========
+        // 存储当前帧状态供 updateFaceList 使用
+        currentSmoothedEar = smoothedEar;
+        currentEarValid = earValid;
 
-    /**
-     * 初始化水下波纹动画 — 在视频区域绘制缓慢漂移的靛蓝/紫色光纹。
-     */
-    private void initWaveAnimation() {
-        waveCanvas = new Canvas(640, 480);
-        waveCanvas.setMouseTransparent(true);
-        waveCanvas.setManaged(false);
-        waveCanvas.getStyleClass().add("wave-canvas");
+        // 演示模式下的帧率计算
+        frameCount++;
+        long now = System.currentTimeMillis();
+        double fps = 0;
+        if (now - lastFpsTime >= 1000) {
+            fps = frameCount * 1000.0 / (now - lastFpsTime);
+            frameCount = 0;
+            lastFpsTime = now;
+        }
 
-        // 插入为 StackPane 的最底层（在视频画面之前）
-        videoPane.getChildren().add(0, waveCanvas);
+        // 演示模式下的 UI 更新
+        final double displayFps = fps;
+        final boolean detected = faceDetected;
+        Platform.runLater(() -> {
+            // 更新视频画面为演示模式提示
+            if (fxImage != null) {
+                videoView.setImage(fxImage);
+            } else {
+                // 创建一个简单的演示图像
+                javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(640, 480);
+                javafx.scene.canvas.GraphicsContext gc = canvas.getGraphicsContext2D();
+                gc.setFill(javafx.scene.paint.Color.BLACK);
+                gc.fillRect(0, 0, 640, 480);
+                gc.setFill(javafx.scene.paint.Color.WHITE);
+                gc.fillText("演示模式", 300, 240);
+                gc.setFill(javafx.scene.paint.Color.GRAY);
+                gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
+                videoView.setImage(canvas.snapshot(null, null));
+            }
 
-        // 波纹动画：50ms/帧，约 20fps
-        waveTimeline = new Timeline(new KeyFrame(Duration.millis(50), e -> {
-            wavePhase += 0.03;
-            drawWaves();
-        }));
-        waveTimeline.setCycleCount(Animation.INDEFINITE);
-        waveTimeline.play();
-    }
+            // 绘制模拟的人脸关键点
+            drawEyeLandmarks(faces);
 
-    /**
-     * 绘制水下波纹 — 多条正弦波光纹，靛蓝/紫/浅蓝三色交替。
-     */
-    private void drawWaves() {
-        GraphicsContext gc = waveCanvas.getGraphicsContext2D();
-        double w = waveCanvas.getWidth();
-        double h = waveCanvas.getHeight();
-        if (w <= 0 || h <= 0) return;
+            // 更新多脸监测卡片列表（右侧面板）
+            updateFaceList(faces);
 
-        gc.clearRect(0, 0, w, h);
+            // 更新人脸计数徽标
+            if (faceCountBadge != null) {
+                faceCountBadge.setText(String.valueOf(faces.size()));
+            }
 
-        // 三层波纹：绿色 → 薰衣草紫 → 暖桃
-        double[][] waveConfigs = {
-            // {频率, 振幅, Y偏移比例, R, G, B, 透明度}
-            {0.015, 25, 0.3, 168, 230, 207, 0.4},   // 绿色光纹
-            {0.012, 18, 0.55, 195, 174, 214, 0.35},  // 薰衣草紫光纹
-            {0.018, 20, 0.75, 255, 211, 182, 0.3},   // 暖桃光纹
-        };
+            // 更新帧率
+            if (displayFps > 0) {
+                fpsLabel.setText(String.format("%.1f fps", displayFps));
+            }
 
-        for (double[] cfg : waveConfigs) {
-            double freq = cfg[0];
-            double amp = cfg[1];
-            double yBase = h * cfg[2];
-            int r = (int) cfg[3], g = (int) cfg[4], b = (int) cfg[5];
-            double alpha = cfg[6];
+            // 更新底部分辨率
+            if (detected && primaryFace != null) {
+                resolutionLabel.setText(String.format("演示: %d×%d",
+                        primaryFace.getImageWidth(), primaryFace.getImageHeight()));
+            } else {
+                resolutionLabel.setText("演示: 模拟数据");
+            }
 
-            gc.setStroke(Color.rgb(r, g, b, alpha));
-            gc.setLineWidth(1.5);
-
-            gc.beginPath();
-            for (double x = 0; x <= w; x += 3) {
-                double y = yBase + Math.sin(x * freq + wavePhase) * amp
-                         + Math.sin(x * freq * 0.7 + wavePhase * 1.3) * amp * 0.4;
-                if (x == 0) {
-                    gc.moveTo(x, y);
-                } else {
-                    gc.lineTo(x, y);
+            // 演示模式下的报警逻辑
+            if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
+                // 演示模式下也播放报警声音
+                if (alarmMedia != null) {
+                    if (alarmPlayer != null) {
+                        alarmPlayer.stop();
+                        alarmPlayer.dispose();
+                    }
+                    alarmPlayer = new MediaPlayer(alarmMedia);
+                    
+                    // 应用截取时间
+                    double trimStart = AppConfig.getInstance().getAlarmTrimStart();
+                    double trimEnd = AppConfig.getInstance().getAlarmTrimEnd();
+                    if (trimStart >= 0 && trimEnd > trimStart) {
+                        alarmPlayer.seek(javafx.util.Duration.seconds(trimStart));
+                        // 使用 AnimationTimer 在到达结束时间时停止
+                        final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
+                            @Override
+                            public void handle(long now) {
+                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
+                                    alarmPlayer.stop();
+                                    this.stop();
+                                }
+                            }
+                        };
+                        trimTimer.start();
+                    }
+                    
+                    alarmPlayer.play();
+                }
+                
+                // 显示演示模式的通知弹窗
+                if (AppConfig.getInstance().isNotificationEnabled()) {
+                    javafx.application.Platform.runLater(() -> {
+                        NotificationPopup.show(
+                                "演示模式 - 疲劳警告！",
+                                "检测到严重疲劳状态，请立即休息！",
+                                FatigueState.RED
+                        );
+                    });
                 }
             }
-            gc.stroke();
-        }
+            lastAlertState = state;
+
+            // 更新底部模型状态
+            if (detected) {
+                modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
+            } else {
+                modelLabel.setText("演示: FaceMesh (模拟)");
+            }
+
+            // 演示模式状态显示
+            statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
+        });
     }
 
-    // ========== 多脸监测卡片列表 ==========
-
     /**
-     * 更新多脸监测卡片列表，每张脸一个卡片，包含编号、EAR 进度条、疲劳进度条和仪表环。
-     *
-     * @param faces 所有检测到的人脸关键点列表
+     * 【Issue #5 修复】生成演示模式下的模拟人脸数据
+     * 
+     * @return 包含模拟人脸关键点的列表
      */
-    private void updateFaceList(List<FaceLandmarks> faces) {
-        if (faceListPane == null) return;
-        faceListPane.getChildren().clear();
-
-        if (faces == null || faces.isEmpty()) {
-            Label emptyLabel = new Label("暂无检测到人脸");
-            emptyLabel.getStyleClass().add("empty-state-label");
-            emptyLabel.setTextFill(Color.web("#C0C0D0"));
-            emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
-            faceListPane.getChildren().add(emptyLabel);
-            faceEarHistories.clear();
-            faceFatigueIndices.clear();
-            return;
+    private List<FaceLandmarks> generateDemoFace() {
+        List<FaceLandmarks> faces = new LinkedList<>();
+        
+        // 创建模拟的人脸关键点
+        java.util.ArrayList<FaceLandmarks.Point> points = new java.util.ArrayList<>();
+        
+        // 生成一个简单的人脸轮廓（478个点中的部分关键点）
+        // 中心位置
+        double centerX = 0.5;
+        double centerY = 0.5;
+        double faceRadius = 0.2;
+        
+        // 添加眼睛关键点（左右眼各8个点，用于EAR计算）
+        // 左眼关键点
+        for (int i = 0; i < 8; i++) {
+            double angle = 2 * Math.PI * i / 8;
+            double x = centerX - 0.1 + 0.02 * Math.cos(angle);
+            double y = centerY - 0.05 + 0.01 * Math.sin(angle);
+            points.add(new FaceLandmarks.Point(x, y, 0.0));
         }
+        
+        // 右眼关键点
+        for (int i = 0; i < 8; i++) {
+            double angle = 2 * Math.PI * i / 8;
+            double x = centerX + 0.1 + 0.02 * Math.cos(angle);
+            double y = centerY - 0.05 + 0.01 * Math.sin(angle);
+            points.add(new FaceLandmarks.Point(x, y, 0.0));
+        }
+        
+        // 填充剩余的关键点，使其总数达到478个
+        // 我们用一些默认值填充其余点位
+        for (int i = 16; i < 478; i++) {
+            // 随机生成一些合理的位置
+            double x = Math.random() * 0.8 + 0.1; // [0.1, 0.9]
+            double y = Math.random() * 0.8 + 0.1; // [0.1, 0.9]
+            points.add(new FaceLandmarks.Point(x, y, 0.0));
+        }
+        
+        // 创建FaceLandmarks对象，使用640x480的分辨率
+        FaceLandmarks face = new FaceLandmarks(points, 640, 480);
+        faces.add(face);
+        
+        return faces;
+    }
 
-        int windowSize = AppConfig.getInstance().getWindowSize();
+    // ========== 关键点绘制 ==========
+    
+    /**
+     * 绘制所有人脸的眼部关键点叠加层。
+     *
+     * <p>此方法在 UI 线程中调用，直接操作 landmarkCanvas。</p>
+     */
+    private void drawEyeLandmarks(List<FaceLandmarks> faces) {
+        if (landmarkCanvas == null || faces == null) return;
+
+        GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
+
+        if (faces.isEmpty()) return;
 
         for (int fi = 0; fi < faces.size(); fi++) {
             FaceLandmarks face = faces.get(fi);
-            int faceNum = fi + 1;
+            int faceNumber = fi + 1;
 
-            double faceFatigueIndex;
-            double displayEar = -1; // 用于 UI 显示的 EAR 值
+            // 计算图像坐标到 Canvas 坐标的缩放比
+            double scaleX = landmarkCanvas.getWidth() / face.getImageWidth();
+            double scaleY = landmarkCanvas.getHeight() / face.getImageHeight();
 
-            if (fi == 0) {
-                // 主脸：直接使用 processFrame() 中已计算的疲劳指数
-                // （已包含自适应阈值 + lastValidEar 回退）
-                faceFatigueIndex = fatigueJudge.getFatigueIndex();
-                displayEar = currentSmoothedEar; // 使用 processFrame 中的平滑 EAR
-                faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-            } else {
-                // 次要人脸：独立计算（使用自适应阈值）
-                double avgEar = earCalculator.calculateAverageEar(face);
-                displayEar = avgEar;
-                boolean faceEarValid = (avgEar >= 0);
+            // 主脸用绿色，其他脸用橙色
+            String contourColor = (fi == 0) ? "#A8E6CF" : "#FFD3B6";
 
-                Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-                double earThreshold = earCalculator.getAdaptiveThreshold(
-                        AppConfig.getInstance().getEarThreshold());
-                if (faceEarValid) {
-                    history.add(avgEar < earThreshold);
-                    while (history.size() > windowSize) {
-                        history.poll();
-                    }
+            // EAR 用 8 点验证（与管线一致）
+            FaceLandmarks.Point[] leftEye = face.getLeftEyePoints();
+            FaceLandmarks.Point[] rightEye = face.getRightEyePoints();
+            boolean leftEarValid = face.isLeftEyeValid();
+            boolean rightEarValid = face.isRightEyeValid();
+
+            // 轮廓多边形用 16 点验证（额外检查）
+            FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
+            FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
+            boolean leftContourOk = leftEarValid && FaceDetector.isValidEye(
+                    normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
+            boolean rightContourOk = rightEarValid && FaceDetector.isValidEye(
+                    normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
+
+            double earValue = earCalculator.smoothEar(
+                    new double[]{demoMode ? demoEarValue : currentSmoothedEar});
+
+            // 绘制左眼
+            if (leftEarValid) {
+                String color = contourColor;
+                if (leftContourOk) {
+                    // drawEyeContour 需要归一化坐标（内部会乘以 canvas 尺寸）
+                    drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
+                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                                  color, faceNumber, earValue);
                 }
-                // EAR 无效时不注入任何值，保持窗口稳定
-                long closedFrames = history.stream().filter(b -> b).count();
-                faceFatigueIndex = history.isEmpty() ? 0.0 :
-                        (double) closedFrames / history.size() * 100.0;
-            }
-            faceFatigueIndices.put(faceNum, faceFatigueIndex);
-
-            // 根据疲劳指数判定疲劳状态
-            double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
-            double redThreshold = AppConfig.getInstance().getFatigueRed();
-            FatigueState faceState;
-            String stateStyleClass;
-            if (faceFatigueIndex >= redThreshold) {
-                faceState = FatigueState.RED;
-                stateStyleClass = "face-card-severe";
-            } else if (faceFatigueIndex >= yellowThreshold) {
-                faceState = FatigueState.YELLOW;
-                stateStyleClass = "face-card-mild";
+                // drawEARPoints 需要像素坐标（用 scaleX/scaleY 转换到 canvas）
+                drawEARPoints(gc, leftEye, scaleX, scaleY, color);
             } else {
-                faceState = FatigueState.NORMAL;
-                stateStyleClass = "face-card-normal";
+                drawEARPoints(gc, leftEye, scaleX, scaleY, "#FF8B94");
+                if (leftContourOk) {
+                    drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
+                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                                  "#FF8B94", faceNumber, -1.0);
+                }
             }
 
-            // 清理不再存在的脸的记录
-            if (fi == faces.size() - 1) {
-                faceEarHistories.keySet().removeIf(k -> k > faces.size());
-                faceFatigueIndices.keySet().removeIf(k -> k > faces.size());
+            // 绘制右眼
+            if (rightEarValid) {
+                String color = contourColor;
+                if (rightContourOk) {
+                    drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
+                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                                  color, faceNumber, earValue);
+                }
+                drawEARPoints(gc, rightEye, scaleX, scaleY, color);
+            } else {
+                drawEARPoints(gc, rightEye, scaleX, scaleY, "#FF8B94");
+                if (rightContourOk) {
+                    drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
+                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                                  "#FF8B94", faceNumber, -1.0);
+                }
             }
-
-            // ===== 构建卡片 VBox =====
-            VBox card = new VBox(8);
-            card.getStyleClass().addAll("face-card", stateStyleClass);
-
-            // --- 卡片头部：编号 + 状态 ---
-            HBox header = new HBox(8);
-            header.setAlignment(Pos.CENTER_LEFT);
-            header.getStyleClass().add("card-header");
-
-            Label idBadge = new Label("#" + faceNum);
-            idBadge.getStyleClass().add("face-id-badge");
-
-            Label spacer = new Label();
-            HBox.setHgrow(spacer, Priority.ALWAYS);
-
-            Label stateLabel = new Label(faceState.getLabel());
-            stateLabel.getStyleClass().add("card-state");
-            stateLabel.setTextFill(Color.web(faceState.getColor()));
-
-            header.getChildren().addAll(idBadge, spacer, stateLabel);
-
-            // --- EAR 指标行 ---
-            HBox earRow = new HBox(8);
-            earRow.setAlignment(Pos.CENTER_LEFT);
-            earRow.getStyleClass().add("metric-row");
-
-            Label earLabel = new Label("EAR");
-            earLabel.getStyleClass().add("metric-label");
-            earLabel.setTextFill(Color.web("#8A8AA0"));
-            earLabel.setMinWidth(26);
-
-            double safeEar = Math.max(0, displayEar); // 负值时按0处理
-            ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, safeEar / 0.4)));
-            earBar.getStyleClass().add("metric-bar");
-            earBar.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(earBar, Priority.ALWAYS);
-
-            Label earValue = new Label(String.format("%.3f", safeEar));
-            earValue.getStyleClass().add("metric-value-text");
-            earValue.setTextFill(Color.web("#4A4A6A"));
-            earValue.setMinWidth(38);
-            earValue.setAlignment(Pos.CENTER_RIGHT);
-
-            earRow.getChildren().addAll(earLabel, earBar, earValue);
-
-            // --- 疲劳指标行 ---
-            HBox fatigueRow = new HBox(8);
-            fatigueRow.setAlignment(Pos.CENTER_LEFT);
-            fatigueRow.getStyleClass().add("metric-row");
-
-            Label fatigueLabel = new Label("疲劳");
-            fatigueLabel.getStyleClass().add("metric-label");
-            fatigueLabel.setTextFill(Color.web("#8A8AA0"));
-            fatigueLabel.setMinWidth(26);
-
-            ProgressBar fatigueBar = new ProgressBar(faceFatigueIndex / 100.0);
-            fatigueBar.getStyleClass().addAll("metric-bar",
-                    faceState == FatigueState.RED ? "metric-bar-severe" :
-                    faceState == FatigueState.YELLOW ? "metric-bar-mild" : "metric-bar");
-            fatigueBar.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(fatigueBar, Priority.ALWAYS);
-
-            Label fatigueValue = new Label(String.format("%.0f", faceFatigueIndex));
-            fatigueValue.getStyleClass().add("metric-value-text");
-            fatigueValue.setTextFill(Color.web("#4A4A6A"));
-            fatigueValue.setMinWidth(38);
-            fatigueValue.setAlignment(Pos.CENTER_RIGHT);
-
-            fatigueRow.getChildren().addAll(fatigueLabel, fatigueBar, fatigueValue);
-
-            // --- 仪表环 (ProgressIndicator 80x80) ---
-            StackPane gaugeContainer = new StackPane();
-            gaugeContainer.getStyleClass().add("gauge-container");
-            gaugeContainer.setPrefSize(80, 80);
-            gaugeContainer.setMaxSize(80, 80);
-
-            ProgressIndicator gaugeRing = new ProgressIndicator(faceFatigueIndex / 100.0);
-            gaugeRing.getStyleClass().addAll("gauge-ring",
-                    faceState == FatigueState.RED ? "gauge-ring-severe" :
-                    faceState == FatigueState.YELLOW ? "gauge-ring-mild" : "gauge-ring");
-            gaugeRing.setPrefSize(80, 80);
-
-            VBox gaugeLabels = new VBox(2);
-            gaugeLabels.setAlignment(Pos.CENTER);
-            gaugeLabels.setMouseTransparent(true);
-
-            Label gaugeValue = new Label(String.format("%.0f", faceFatigueIndex));
-            gaugeValue.getStyleClass().add("gauge-value");
-            gaugeValue.setTextFill(Color.web("#4A4A6A"));
-
-            Label gaugeUnit = new Label("FATIGUE");
-            gaugeUnit.getStyleClass().add("gauge-unit");
-            gaugeUnit.setTextFill(Color.web("#8A8AA0"));
-
-            gaugeLabels.getChildren().addAll(gaugeValue, gaugeUnit);
-            gaugeContainer.getChildren().addAll(gaugeRing, gaugeLabels);
-
-            // --- 组装卡片 ---
-            card.getChildren().addAll(header, earRow, fatigueRow, gaugeContainer);
-            faceListPane.getChildren().add(card);
         }
     }
 
-    // ========== 眼部关键点绘制 ==========
-
     /**
-     * 将像素坐标归一化到 0-1 范围（供 isValidEye 使用）。
+     * 将像素坐标归一化到 0-1 范围（供 drawEyeContour 使用）。
      */
     private FaceLandmarks.Point[] normalizePoints(FaceLandmarks.Point[] points, int imgW, int imgH) {
         FaceLandmarks.Point[] normalized = new FaceLandmarks.Point[points.length];
@@ -844,180 +1020,71 @@ public class MainController implements Initializable {
     }
 
     /**
-     * 在 Canvas 上绘制所有人脸的眼部关键点、矩形框和 EAR 标签。
+     * 绘制眼部轮廓及 EAR 值标签。
      *
-     * @param faces 所有检测到的人脸关键点列表，空列表时仅清空画布
-     */
-    private void drawEyeLandmarks(List<FaceLandmarks> faces) {
-        GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
-        gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
-
-        if (faces == null || faces.isEmpty()) return;
-
-        for (int fi = 0; fi < faces.size(); fi++) {
-            FaceLandmarks landmarks = faces.get(fi);
-
-            // 计算图像坐标到 Canvas 坐标的缩放比
-            double scaleX = landmarkCanvas.getWidth() / landmarks.getImageWidth();
-            double scaleY = landmarkCanvas.getHeight() / landmarks.getImageHeight();
-
-            // 主脸（最大）用绿色，其他脸用橙色
-            String contourColor = (fi == 0) ? "#A8E6CF" : "#FFD3B6";
-
-            // 检查每只眼睛是否可见
-            // 使用 8 点 EAR 验证作为主判定（与 EAR 管线一致），
-            // 16 点轮廓验证仅决定是否绘制轮廓多边形
-            FaceLandmarks.Point[] leftContour = landmarks.getLeftEyeContourPoints();
-            FaceLandmarks.Point[] rightContour = landmarks.getRightEyeContourPoints();
-            boolean leftEarValid = landmarks.isLeftEyeValid();
-            boolean rightEarValid = landmarks.isRightEyeValid();
-            boolean leftContourOk = leftEarValid && FaceDetector.isValidEye(
-                    normalizePoints(leftContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
-            boolean rightContourOk = rightEarValid && FaceDetector.isValidEye(
-                    normalizePoints(rightContour, landmarks.getImageWidth(), landmarks.getImageHeight()));
-
-            if (leftEarValid) {
-                double ear = earCalculator.calculateEar(landmarks.getLeftEyePoints());
-                if (ear >= 0) {
-                    // 只有 EAR 有效时才绘制
-                    if (leftContourOk) {
-                        drawEyeContour(gc, leftContour, scaleX, scaleY, contourColor, ear, fi + 1);
-                    }
-                    drawEARPoints(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor);
-                    // 如果轮廓没画，单独画 EAR 标签
-                    if (!leftContourOk) {
-                        drawEarLabel(gc, landmarks.getLeftEyePoints(), scaleX, scaleY, contourColor, ear, fi + 1);
-                    }
-                }
-            }
-
-            if (rightEarValid) {
-                double ear = earCalculator.calculateEar(landmarks.getRightEyePoints());
-                if (ear >= 0) {
-                    if (rightContourOk) {
-                        drawEyeContour(gc, rightContour, scaleX, scaleY, contourColor, ear, fi + 1);
-                    }
-                    drawEARPoints(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor);
-                    if (!rightContourOk) {
-                        drawEarLabel(gc, landmarks.getRightEyePoints(), scaleX, scaleY, contourColor, ear, fi + 1);
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * 绘制眼部轮廓（16 点闭合多边形）+ 矩形框 + EAR 标签。
+     * <p>绿色实线：完整眼部轮廓（所有 16 个点）。</p>
+     * <p>黄色虚线：仅 EAR 计算用的 6 个点。</p>
+     * <p>青色虚线：完整眼部轮廓（所有 16 个点）但 EAR 不可用时。</p>
      */
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
-                                 double scaleX, double scaleY, String color, double earValue, int faceNumber) {
-        int n = points.length;
-        if (n < 2) return;
+                                double canvasWidth, double canvasHeight, String color,
+                                int faceNumber, double earValue) {
+        if (points.length < 3) return;
 
-        double[] xPoints = new double[n];
-        double[] yPoints = new double[n];
-        for (int i = 0; i < n; i++) {
-            xPoints[i] = points[i].x() * scaleX;
-            yPoints[i] = points[i].y() * scaleY;
-        }
+        double scaleX = canvasWidth;
+        double scaleY = canvasHeight;
+        double padding = 8.0; // 标签文字与矩形的间距
 
-        // Pass 1: 黑色阴影（提升可读性）
-        gc.setStroke(Color.rgb(0, 0, 0, 0.7));
-        gc.setLineWidth(4.0);
-        gc.strokePolyline(xPoints, yPoints, n);
-        gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
-
-        // Pass 2: 靛蓝/紫色高亮线
-        gc.setStroke(Color.web(color, 0.9));
-        gc.setLineWidth(2.5);
-        gc.strokePolyline(xPoints, yPoints, n);
-        gc.strokeLine(xPoints[n - 1], yPoints[n - 1], xPoints[0], yPoints[0]);
-
-        // 关键点圆点标记
-        gc.setFill(Color.web(color, 0.8));
-        for (int i = 0; i < n; i++) {
-            gc.fillOval(xPoints[i] - 2, yPoints[i] - 2, 4, 4);
-        }
-
-        // ===== 矩形框 =====
-        double minX = xPoints[0], maxX = xPoints[0];
-        double minY = yPoints[0], maxY = yPoints[0];
-        for (int i = 1; i < n; i++) {
-            if (xPoints[i] < minX) minX = xPoints[i];
-            if (xPoints[i] > maxX) maxX = xPoints[i];
-            if (yPoints[i] < minY) minY = yPoints[i];
-            if (yPoints[i] > maxY) maxY = yPoints[i];
-        }
-
-        double padding = 5.0;
-        double rectX = minX - padding;
-        double rectY = minY - padding;
-        double rectW = (maxX - minX) + padding * 2;
-        double rectH = (maxY - minY) + padding * 2;
-
-        // 矩形框：绿色描边
-        gc.setStroke(Color.web("#A8E6CF", 0.85));
-        gc.setLineWidth(1.5);
-        gc.setLineDashes(null);
-        gc.strokeRect(rectX, rectY, rectW, rectH);
-
-        // ===== EAR 标签 + 人脸编号 =====
-        String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
-
-        double textX = rectX;
-        double textY = rectY - 2;
-        gc.setFill(Color.rgb(0, 0, 0, 0.6));
-        gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
-
-        gc.setFill(Color.web("#E8E0F0"));
-        gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
-        gc.fillText(earText, textX + 3, textY - 2);
-    }
-
-    /**
-     * 仅绘制 EAR 标签和 8 个特征点的矩形框（不绘制 16 点轮廓）。
-     *
-     * <p>当 8 点 EAR 验证通过但 16 点轮廓验证失败时使用，
-     * 确保用户仍能看到眼睛锁定的视觉反馈。</p>
-     */
-    private void drawEarLabel(GraphicsContext gc, FaceLandmarks.Point[] points,
-                               double scaleX, double scaleY, String color, double earValue, int faceNumber) {
-        if (points.length < 2) return;
-
-        // 计算 8 个 EAR 点的包围框
+        // 计算边界框
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (FaceLandmarks.Point p : points) {
-            double px = p.x() * scaleX;
-            double py = p.y() * scaleY;
-            if (px < minX) minX = px;
-            if (px > maxX) maxX = px;
-            if (py < minY) minY = py;
-            if (py > maxY) maxY = py;
+            double x = p.x() * scaleX;
+            double y = p.y() * scaleY;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
         }
 
-        double padding = 8.0;
         double rectX = minX - padding;
         double rectY = minY - padding;
         double rectW = (maxX - minX) + padding * 2;
         double rectH = (maxY - minY) + padding * 2;
 
-        // 虚线矩形框（表示轮廓不可用但 EAR 可用）
-        gc.setStroke(Color.web(color, 0.6));
-        gc.setLineWidth(1.0);
-        gc.setLineDashes(6, 4);
-        gc.strokeRect(rectX, rectY, rectW, rectH);
-        gc.setLineDashes(null);
+        if (earValue >= 0) {
+            // 实线矩形框（表示轮廓可用且 EAR 可用）
+            gc.setStroke(Color.web(color, 0.8));
+            gc.setLineWidth(1.5);
+            gc.strokeRect(rectX, rectY, rectW, rectH);
 
-        // EAR 标签
-        String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
-        double textX = rectX;
-        double textY = rectY - 2;
-        gc.setFill(Color.rgb(0, 0, 0, 0.6));
-        gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
-        gc.setFill(Color.web("#E8E0F0"));
-        gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
-        gc.fillText(earText, textX + 3, textY - 2);
+            // EAR 标签
+            String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
+            double textX = rectX;
+            double textY = rectY - 2;
+            gc.setFill(Color.rgb(0, 0, 0, 0.6));
+            gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
+            gc.setFill(Color.web("#E8E0F0"));
+            gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
+            gc.fillText(earText, textX + 3, textY - 2);
+        } else {
+            // 虚线矩形框（表示轮廓不可用但 EAR 可用）
+            gc.setStroke(Color.web(color, 0.6));
+            gc.setLineWidth(1.0);
+            gc.setLineDashes(6, 4);
+            gc.strokeRect(rectX, rectY, rectW, rectH);
+            gc.setLineDashes(null);
+
+            // EAR 标签
+            String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
+            double textX = rectX;
+            double textY = rectY - 2;
+            gc.setFill(Color.rgb(0, 0, 0, 0.6));
+            gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
+            gc.setFill(Color.web("#E8E0F0"));
+            gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
+            gc.fillText(earText, textX + 3, textY - 2);
+        }
     }
 
     /**
@@ -1123,43 +1190,231 @@ public class MainController implements Initializable {
      * 显示智能体建议（在底部状态栏）。
      */
     private void showAgentAdvice(String advice) {
-        if (agentAdviceLabel == null || agentAdviceBar == null) {
-            return;
+        if (agentAdviceLabel != null) {
+            agentAdviceLabel.setText(advice);
+            // 5秒后清空建议
+            new Timeline(new KeyFrame(Duration.seconds(5), e -> {
+                if (agentAdviceLabel != null) {
+                    agentAdviceLabel.setText("");
+                }
+            })).play();
         }
-        agentAdviceLabel.setText("💡 " + advice);
-        agentAdviceLabel.setTextFill(Color.web("#4A4A6A"));
-        agentAdviceBar.setVisible(true);
-        agentAdviceBar.setManaged(true);
-
-        // 10秒后自动隐藏
-        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(
-            javafx.util.Duration.seconds(10));
-        delay.setOnFinished(e -> {
-            agentAdviceBar.setVisible(false);
-            agentAdviceBar.setManaged(false);
-        });
-        delay.play();
     }
 
     /**
      * 显示智能体错误信息。
      */
     private void showAgentError(String error) {
-        if (agentAdviceLabel == null || agentAdviceBar == null) {
+        if (agentAdviceLabel != null) {
+            agentAdviceLabel.setText("智能体错误: " + error);
+            // 5秒后清空错误信息
+            new Timeline(new KeyFrame(Duration.seconds(5), e -> {
+                if (agentAdviceLabel != null) {
+                    agentAdviceLabel.setText("");
+                }
+            })).play();
+        }
+    }
+
+    // ========== 多脸监测卡片列表 ==========
+
+    /**
+     * 更新多脸监测卡片列表（右侧面板）。
+     *
+     * <p>显示每个人脸的编号、疲劳指数、状态、EAR值等信息。</p>
+     */
+    private void updateFaceList(List<FaceLandmarks> faces) {
+        if (faceListPane == null) return;
+        faceListPane.getChildren().clear();
+
+        if (faces == null || faces.isEmpty()) {
+            // 【Issue #4 修复】如果检测到摄像头遮挡，显示遮挡提示
+            if (cameraObstructed) {
+                Label obstructionLabel = new Label("摄像头可能被遮挡");
+                obstructionLabel.getStyleClass().add("empty-state-label");
+                obstructionLabel.setTextFill(Color.web("#FF6B6B"));
+                obstructionLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 24 0 0 0;");
+                faceListPane.getChildren().add(obstructionLabel);
+
+                Label hintLabel = new Label("请检查摄像头是否被物体遮挡");
+                hintLabel.setTextFill(Color.web("#C0C0D0"));
+                hintLabel.setStyle("-fx-font-size: 11px; -fx-padding: 8 0 0 0;");
+                faceListPane.getChildren().add(hintLabel);
+            } else {
+                Label emptyLabel = new Label("暂无检测到人脸");
+                emptyLabel.getStyleClass().add("empty-state-label");
+                emptyLabel.setTextFill(Color.web("#C0C0D0"));
+                emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
+                faceListPane.getChildren().add(emptyLabel);
+            }
+            faceEarHistories.clear();
+            faceFatigueIndices.clear();
             return;
         }
-        agentAdviceLabel.setText("⚠ " + error);
-        agentAdviceLabel.setTextFill(Color.web("#FF8B94"));
-        agentAdviceBar.setVisible(true);
-        agentAdviceBar.setManaged(true);
 
-        // 5秒后自动隐藏
-        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(
-            javafx.util.Duration.seconds(5));
-        delay.setOnFinished(e -> {
-            agentAdviceBar.setVisible(false);
-            agentAdviceBar.setManaged(false);
-        });
-        delay.play();
+        int windowSize = AppConfig.getInstance().getWindowSize();
+
+        for (int fi = 0; fi < faces.size(); fi++) {
+            FaceLandmarks face = faces.get(fi);
+            int faceNum = fi + 1;
+
+            double faceFatigueIndex;
+            double displayEar = -1; // 用于 UI 显示的 EAR 值
+
+            if (fi == 0) {
+                // 主脸：直接使用 processFrame() 中已计算的疲劳指数
+                // （已包含自适应阈值 + lastValidEar 回退）
+                faceFatigueIndex = fatigueJudge.getFatigueIndex();
+                displayEar = currentSmoothedEar; // 使用 processFrame 中的平滑 EAR
+                faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+            } else {
+                // 次要人脸：独立计算（使用自适应阈值）
+                double avgEar = earCalculator.calculateAverageEar(face);
+                displayEar = avgEar;
+                boolean faceEarValid = (avgEar >= 0);
+
+                Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+                double earThreshold = earCalculator.getAdaptiveThreshold(
+                        AppConfig.getInstance().getEarThreshold());
+                if (faceEarValid) {
+                    history.add(avgEar < earThreshold);
+                    while (history.size() > windowSize) {
+                        history.poll();
+                    }
+                }
+                // EAR 无效时不注入任何值，保持窗口稳定
+                long closedFrames = history.stream().filter(b -> b).count();
+                faceFatigueIndex = history.isEmpty() ? 0.0 :
+                        (double) closedFrames / history.size() * 100.0;
+            }
+            faceFatigueIndices.put(faceNum, faceFatigueIndex);
+
+            // 根据疲劳指数判定疲劳状态
+            double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
+            double redThreshold = AppConfig.getInstance().getFatigueRed();
+            FatigueState faceState;
+            String stateStyleClass;
+            if (faceFatigueIndex >= redThreshold) {
+                faceState = FatigueState.RED;
+                stateStyleClass = "face-card-severe";
+            } else if (faceFatigueIndex >= yellowThreshold) {
+                faceState = FatigueState.YELLOW;
+                stateStyleClass = "face-card-mild";
+            } else {
+                faceState = FatigueState.NORMAL;
+                stateStyleClass = "face-card-normal";
+            }
+
+            // 清理不再存在的脸的记录
+            if (fi == faces.size() - 1) {
+                faceEarHistories.keySet().removeIf(k -> k > faces.size());
+                faceFatigueIndices.keySet().removeIf(k -> k > faces.size());
+            }
+
+            // ===== 构建卡片 VBox =====
+            VBox card = new VBox(8);
+            card.getStyleClass().addAll("face-card", stateStyleClass);
+
+            // --- 卡片头部：编号 + 状态 ---
+            HBox header = new HBox(8);
+            header.setAlignment(Pos.CENTER_LEFT);
+
+            Label numLabel = new Label("人脸 #" + faceNum);
+            numLabel.getStyleClass().add("face-number");
+            numLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+            Label stateLabel = new Label(faceState.getLabel());
+            stateLabel.getStyleClass().add("face-state");
+            stateLabel.setStyle("-fx-font-size: 12px;");
+
+            header.getChildren().addAll(numLabel, stateLabel);
+            VBox.setMargin(header, new Insets(8, 8, 0, 8));
+
+            // --- 疲劳指数进度条 ---
+            HBox progressBox = new HBox(8);
+            progressBox.setAlignment(Pos.CENTER_LEFT);
+            progressBox.setMaxWidth(200);
+
+            ProgressBar progressBar = new ProgressBar();
+            progressBar.setProgress(faceFatigueIndex / 100.0);
+            progressBar.getStyleClass().addAll("metric-bar",
+                    faceState == FatigueState.RED ? "metric-bar-severe" :
+                    faceState == FatigueState.YELLOW ? "metric-bar-mild" : "metric-bar");
+            progressBar.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(progressBar, Priority.ALWAYS);
+            progressBar.setPrefHeight(12);
+
+            Label progressLabel = new Label(String.format("%.1f%%", faceFatigueIndex));
+            progressLabel.setStyle("-fx-font-size: 11px;");
+
+            progressBox.getChildren().addAll(progressBar, progressLabel);
+            VBox.setMargin(progressBox, new Insets(0, 8, 0, 8));
+
+            // --- EAR 值显示 ---
+            Label earLabel = new Label(String.format("EAR: %.3f", displayEar));
+            earLabel.getStyleClass().add("ear-value");
+            earLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #888;");
+            VBox.setMargin(earLabel, new Insets(0, 8, 8, 8));
+
+            card.getChildren().addAll(header, progressBox, earLabel);
+
+            faceListPane.getChildren().add(card);
+        }
+    }
+
+    // ========== 水下波纹动画 ==========
+    
+    private void initWaveAnimation() {
+        // 创建波纹画布并添加到 videoPane
+        waveCanvas = new Canvas(640, 480);
+        videoPane.getChildren().add(waveCanvas);
+        StackPane.setMargin(waveCanvas, new Insets(0)); // 全屏贴合
+        
+        waveTimeline = new Timeline(new KeyFrame(Duration.millis(30), e -> {
+            if (waveCanvas != null) {
+                GraphicsContext gc = waveCanvas.getGraphicsContext2D();
+                
+                // 清除画布
+                gc.clearRect(0, 0, waveCanvas.getWidth(), waveCanvas.getHeight());
+                
+                // 绘制波纹效果
+                gc.save();
+                gc.setGlobalAlpha(0.15); // 半透明
+                
+                // 多层波纹
+                for (int layer = 0; layer < 3; layer++) {
+                    gc.beginPath();
+                    
+                    // 波纹参数随时间变化
+                    double timeOffset = wavePhase + layer * 0.5;
+                    double amplitude = 8.0 - layer * 2.0; // 外层振幅较小
+                    double frequency = 0.02 + layer * 0.01; // 外层频率较高
+                    
+                    // 绘制波浪线
+                    for (int x = 0; x <= waveCanvas.getWidth(); x += 5) {
+                        double y = waveCanvas.getHeight() / 2 + 
+                                  amplitude * Math.sin(x * frequency + timeOffset);
+                        
+                        if (x == 0) {
+                            gc.moveTo(x, y);
+                        } else {
+                            gc.lineTo(x, y);
+                        }
+                    }
+                    
+                    // 设置波纹颜色（从深蓝到浅蓝）
+                    double hue = 200 + layer * 10; // 蓝色调
+                    gc.setStroke(javafx.scene.paint.Color.hsb(hue, 0.7, 0.8));
+                    gc.setLineWidth(2.0);
+                    gc.stroke();
+                }
+                
+                gc.restore();
+                
+                // 更新相位
+                wavePhase += 0.1;
+            }
+        }));
+        waveTimeline.setCycleCount(Animation.INDEFINITE);
     }
 }

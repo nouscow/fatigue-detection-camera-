@@ -184,7 +184,7 @@ public class AppConfig {
 
     /** 是否启用自动曝光 */
     public boolean isAutoExposureEnabled() {
-        return getBoolean("camera", "autoExposure", false);
+        return getBoolean("camera", "autoExposure", true);
     }
 
     /** 设置是否启用自动曝光 */
@@ -420,7 +420,7 @@ public class AppConfig {
 
         JsonObject camera = new JsonObject();
         camera.addProperty("index", DEFAULT_CAMERA_INDEX);
-        camera.addProperty("autoExposure", false);
+        camera.addProperty("autoExposure", true);
         root.add("camera", camera);
 
         JsonObject model = new JsonObject();

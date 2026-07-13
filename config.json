@@ -2,7 +2,7 @@
   "camera": {
     "index": 0,
     "brightness": -29,
-    "autoExposure": false
+    "autoExposure": true
   },
   "model": {
     "path": "models/face_mesh.onnx"
