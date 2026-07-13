@@ -275,6 +275,38 @@ public class AppConfig {
         ensureGroup("window").addProperty("closeBehavior", val);
     }
 
+    // ========== 视频文件配置 ==========
+
+    /** 获取当前数据源："camera" 或 "video" */
+    public String getCameraSource() {
+        return getString("camera", "source", "camera");
+    }
+
+    /** 设置当前数据源 */
+    public void setCameraSource(String val) {
+        ensureGroup("camera").addProperty("source", val);
+    }
+
+    /** 获取视频文件路径 */
+    public String getVideoPath() {
+        return getString("camera", "videoPath", "");
+    }
+
+    /** 设置视频文件路径 */
+    public void setVideoPath(String val) {
+        ensureGroup("camera").addProperty("videoPath", val);
+    }
+
+    /** 是否循环播放视频 */
+    public boolean isVideoLoop() {
+        return getBoolean("camera", "videoLoop", true);
+    }
+
+    /** 设置是否循环播放视频 */
+    public void setVideoLoop(boolean val) {
+        ensureGroup("camera").addProperty("videoLoop", val);
+    }
+
     // ========== 云端智能体配置 ==========
 
     /** 是否启用云端智能体 */

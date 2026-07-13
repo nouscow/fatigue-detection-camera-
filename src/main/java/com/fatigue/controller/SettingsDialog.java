@@ -485,6 +485,88 @@ public class SettingsDialog {
         agentGrid.add(resetAgentBtn, 0, row);
         panels.put("云端智能体", agentGrid);
 
+        // ---------- 5. 演示模式 ----------
+        GridPane demoGrid = createGrid();
+        row = 0;
+
+        addSectionHeader(demoGrid, row++, "数据源");
+
+        javafx.collections.ObservableList<String> sourceOptions = javafx.collections.FXCollections.observableArrayList(
+                "摄像头（实时）", "视频文件");
+        ComboBox<String> sourceCombo = new ComboBox<>(sourceOptions);
+        String currentSource = cfg.getCameraSource();
+        sourceCombo.setValue("video".equals(currentSource) ? "视频文件" : "摄像头（实时）");
+        sourceCombo.setPrefWidth(200);
+        sourceCombo.getStyleClass().add("settings-spinner");
+        addRow(demoGrid, row++, "数据源", sourceCombo, "切换实时摄像头或离线视频文件");
+
+        addSectionHeader(demoGrid, row++, "视频文件");
+
+        TextField videoPathField = new TextField(cfg.getVideoPath());
+        videoPathField.setPrefWidth(220);
+        videoPathField.setEditable(false);
+        videoPathField.getStyleClass().add("settings-hint");
+        Label videoFileName = new Label();
+        String vp = cfg.getVideoPath();
+        if (vp != null && !vp.isEmpty()) {
+            videoFileName.setText(new File(vp).getName());
+        } else {
+            videoFileName.setText("未选择");
+        }
+        videoFileName.getStyleClass().add("settings-label");
+        Button videoBrowseBtn = new Button("浏览…");
+        videoBrowseBtn.getStyleClass().add("btn-settings");
+        videoBrowseBtn.setOnAction(e -> {
+            FileChooser fc = new FileChooser();
+            fc.setTitle("选择演示视频文件");
+            fc.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("视频文件", "*.mp4", "*.avi", "*.mkv", "*.mov", "*.flv", "*.wmv"),
+                    new FileChooser.ExtensionFilter("所有文件", "*.*"));
+            String currentText = videoPathField.getText().trim();
+            if (!currentText.isEmpty()) {
+                File currentFile = new File(currentText);
+                if (currentFile.getParentFile() != null && currentFile.getParentFile().exists()) {
+                    fc.setInitialDirectory(currentFile.getParentFile());
+                }
+            }
+            File selected = fc.showOpenDialog(dialog.getOwner());
+            if (selected != null) {
+                videoPathField.setText(selected.getAbsolutePath());
+                videoFileName.setText(selected.getName());
+                sourceCombo.setValue("视频文件");
+            }
+        });
+        HBox videoBox = new HBox(8, videoPathField, videoBrowseBtn);
+        videoBox.setAlignment(Pos.CENTER_LEFT);
+        addRow(demoGrid, row++, "视频路径", videoBox, "选择用于离线演示的视频文件");
+
+        CheckBox videoLoop = new CheckBox("循环播放");
+        videoLoop.setSelected(cfg.isVideoLoop());
+        videoLoop.getStyleClass().add("settings-label");
+        addRow(demoGrid, row++, "播放设置", videoLoop, "视频播放完毕后自动重新开始");
+
+        demoGrid.getColumnConstraints().addAll(col(100), col(280), col(160));
+        // 恢复默认按钮
+        Button resetDemoBtn = new Button("恢复默认");
+        resetDemoBtn.getStyleClass().add("btn-settings");
+        resetDemoBtn.setMaxWidth(Double.MAX_VALUE);
+        resetDemoBtn.setOnAction(e -> {
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要将演示模式设置恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    sourceCombo.setValue("摄像头（实时）");
+                    videoPathField.setText("");
+                    videoFileName.setText("未选择");
+                    videoLoop.setSelected(true);
+                }
+            });
+        });
+        GridPane.setColumnSpan(resetDemoBtn, 3);
+        demoGrid.add(resetDemoBtn, 0, row);
+        panels.put("演示", demoGrid);
+
         // ===== 组装侧边栏 + 内容切换 =====
         for (String category : panels.keySet()) {
             Label catLabel = new Label(category);
@@ -565,6 +647,12 @@ public class SettingsDialog {
                 cfg.setAgentEndpoint(agentEndpoint.getText().trim());
                 cfg.setAgentApiKey(agentApiKey.getText().trim());
                 cfg.setAgentModel(agentModel.getText().trim());
+
+                // 演示模式设置
+                String selectedSource = "视频文件".equals(sourceCombo.getValue()) ? "video" : "camera";
+                cfg.setCameraSource(selectedSource);
+                cfg.setVideoPath(videoPathField.getText().trim());
+                cfg.setVideoLoop(videoLoop.isSelected());
 
                 cfg.save();
                 com.fatigue.service.AgentClient.getInstance().reload();

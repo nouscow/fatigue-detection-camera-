@@ -81,6 +81,11 @@
 │                       │                      │
 │                  Service 层                  │
 │         ┌─────────────┼──────────────┐       │
+│    帧源抽象(FrameSource)              │       │
+│    ┌────┴────┐    ┌───┴───┐          │       │
+│  CameraService│  VideoFileService    │       │
+│  (摄像头采集) │  (视频文件读取)        │       │
+│         └────┬────┘                   │       │
 │    人脸检测引擎    EAR 特征提取    疲劳判定器  │
 │  (ONNX Runtime)  (关键点计算)    (滑窗+阈值) │
 └─────────────────────────────────────────────┘
@@ -89,9 +94,10 @@
 ### 2.2 核心管线
 
 ```
-摄像头采集 (CameraService)
+帧源采集 (FrameSource: CameraService / VideoFileService)
   → Frame 转换 (FrameConverter, ByteBuffer + PixelWriter 双缓冲)
   → 人脸关键点检测 (FaceDetector, ONNX Runtime, 478 点)
+  → 遮挡状态判断 (OcclusionHint: NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY)
   → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧滑动平均)
   → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
   → UI 更新 (MainController, Platform.runLater)
@@ -102,17 +108,20 @@
 ```
 com.fatigue
 ├── controller/
-│   ├── MainController.java      # 视频帧处理、事件分发、多脸监测列表
-│   ├── SettingsDialog.java      # 齿轮设置面板
+│   ├── MainController.java      # 视频帧处理、事件分发、多脸监测列表、遮挡提示
+│   ├── SettingsDialog.java      # 齿轮设置面板（含演示模式设置）
 │   └── SystemTrayManager.java   # 系统托盘后台运行
 ├── service/
-│   ├── CameraService.java       # 摄像头采集线程
+│   ├── FrameSource.java         # 帧源抽象接口
+│   ├── CameraService.java       # 摄像头采集线程（实现 FrameSource）
+│   ├── VideoFileService.java    # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
 │   ├── FaceDetector.java        # ONNX Runtime + Face Mesh ONNX
 │   ├── EarCalculator.java       # EAR 计算
 │   └── FatigueJudge.java        # 疲劳指数 + 预警判定
 ├── model/
 │   ├── FaceLandmarks.java       # 关键点数据类（支持多人脸）
-│   └── FatigueState.java        # 疲劳状态枚举
+│   ├── FatigueState.java        # 疲劳状态枚举
+│   └── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY）
 ├── config/
 │   └── AppConfig.java           # JSON 配置读取与热加载
 └── util/
@@ -175,7 +184,10 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
   "window": { "size": 90 },
   "fatigue": { "yellow": 30.0, "red": 60.0 },
   "face": { "lostTimeout": 180 },
-  "alarm": { "sound": "audio/alert.wav" }
+  "alarm": { "sound": "audio/alert.wav" },
+  "source": "camera",
+  "videoPath": "",
+  "videoLoop": true
 }
 ```
 
@@ -192,6 +204,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | `fatigue.red` | 重度疲劳阈值 | 60.0 |
 | `face.lostTimeout` | 人脸丢失超时帧数 | 180 |
 | `alarm.sound` | 报警音效文件路径 | `audio/alert.wav` |
+| `source` | 帧源类型：`"camera"` 摄像头 / `"video"` 视频文件 | `"camera"` |
+| `videoPath` | 视频文件路径（source 为 video 时生效） | `""` |
+| `videoLoop` | 视频播放完毕后是否循环 | `true` |
 
 ---
 
@@ -317,4 +332,4 @@ opencv_project/
 | 摄像头黑屏 | ✅ 已解决 | frame.clone() 防 buffer 复用 |
 | 眼部轮廓不可见 | ✅ 已解决 | normalizePoints() 坐标归一化 |
 | 原生内存泄漏 | ✅ 已解决 | RectVector 及时释放 |
-| 摄像头不可用 | ⚠️ 待准备 | 需预录视频作为离线演示 |
+| 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载，设置面板可切换帧源 |
