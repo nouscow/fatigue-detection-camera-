@@ -26,9 +26,9 @@
     "lostTimeout": 180
   },
   "alarm": {
-    "sound": "audio/alert.wav",
-    "trimStart": -1.0,
-    "trimEnd": -1.0
+    "sound": "C:\\Users\\zhiwu\\Downloads\\はじめての、東京(初到东京)-33.mp3",
+    "trimStart": 20.777777194976807,
+    "trimEnd": 21.277777194976807
   },
   "notification": {
     "enabled": true
