@@ -24,7 +24,7 @@ import org.bytedeco.javacv.OpenCVFrameGrabber;
  * <p>【李】实现此类的核心采集逻辑。</p>
  * <p>【樊】在 MainController 中调用 start()/stop()，并注册回调处理帧。</p>
  */
-public class CameraService {
+public class CameraService implements FrameSource {
 
     /**
      * 帧回调接口 — 每采集到一帧就调用一次。
@@ -52,26 +52,12 @@ public class CameraService {
     /** 每帧间隔（毫秒） */
     private static final long FRAME_INTERVAL_MS = (long) (1000.0 / TARGET_FPS);
 
-    /**
-     * 设置帧回调。必须在 {@link #start()} 之前调用。
-     *
-     * @param callback 每帧回调
-     */
+    @Override
     public void setFrameCallback(FrameCallback callback) {
         this.callback = callback;
     }
 
-    /**
-     * 启动摄像头采集。
-     *
-     * <p>内部会：
-     * <ol>
-     *   <li>根据 config.json 的 camera.index 打开摄像头</li>
-     *   <li>启动独立采集线程，以 ~15fps 循环 grab</li>
-     * </ol>
-     *
-     * @throws Exception 摄像头打开失败时抛出
-     */
+    @Override
     public void start() throws Exception {
         if (running) {
             System.out.println("[CameraService] 已在运行中");
@@ -92,9 +78,7 @@ public class CameraService {
         System.out.println("[CameraService] 摄像头已启动 (index=" + cameraIndex + ")");
     }
 
-    /**
-     * 停止摄像头采集，释放资源。
-     */
+    @Override
     public void stop() {
         running = false;
 
@@ -119,7 +103,7 @@ public class CameraService {
         System.out.println("[CameraService] 摄像头已停止");
     }
 
-    /** 是否正在采集 */
+    @Override
     public boolean isRunning() {
         return running;
     }

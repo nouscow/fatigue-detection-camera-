@@ -397,6 +397,39 @@
     -fx-opacity: 0.07;
 }
 
+/* ===== 遮挡提示横幅 ===== */
+.occlusion-hint {
+    -fx-background-color: rgba(42, 37, 64, 0.75);
+    -fx-text-fill: #FFD3B6;
+    -fx-font-size: 16px;
+    -fx-font-weight: 500;
+    -fx-padding: 12 32 12 32;
+    -fx-background-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 12, 0, 0, 2);
+}
+
+/* ===== 视频文件选择按钮 ===== */
+.btn-video-file {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(195, 174, 214, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-size: 16px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-video-file:hover {
+    -fx-background-color: rgba(195, 174, 214, 0.15);
+    -fx-border-color: #C3AED6;
+}
+
+.btn-video-file:pressed {
+    -fx-background-color: rgba(195, 174, 214, 0.30);
+}
+
 /* ===== 设置对话框 ===== */
 .settings-dialog {
     -fx-background-color: #FDF6F0;

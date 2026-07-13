@@ -2,7 +2,9 @@ package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
+import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.*;
 import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
@@ -29,8 +31,10 @@ import javafx.scene.shape.Circle;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
+import java.io.File;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -129,6 +133,8 @@ public class MainController implements Initializable {
     // ========== 服务实例 ==========
 
     private final CameraService cameraService = new CameraService();
+    private final VideoFileService videoFileService = new VideoFileService();
+    private FrameSource activeSource;  // 当前活跃数据源
     private final FaceDetector faceDetector = new FaceDetector();
     private final EarCalculator earCalculator = new EarCalculator();
     private final FatigueJudge fatigueJudge = new FatigueJudge();
@@ -189,6 +195,15 @@ public class MainController implements Initializable {
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
+    /** 遮挡提示状态 */
+    private OcclusionHint currentOcclusionHint = OcclusionHint.NONE;
+
+    /** 遮挡提示防抖计数器（连续帧计数，避免瞬时遮挡误报） */
+    private int occlusionFrameCount = 0;
+
+    /** 遮挡提示触发所需连续帧数（约 0.3 秒 @15fps） */
+    private static final int OCCLUSION_DEBOUNCE_FRAMES = 5;
+
     /** 水下波纹动画 */
     private Timeline waveTimeline;
     private Canvas waveCanvas;
@@ -223,6 +238,18 @@ public class MainController implements Initializable {
     private double demoEarDirection = -0.02;
 
 
+    /** 遮挡提示标签（视频区域叠加层） */
+    @FXML
+    private Label occlusionHintLabel;
+
+    /** 视频文件选择按钮 */
+    @FXML
+    private Button videoFileButton;
+
+    /** 底部状态栏数据源模式标签 */
+    @FXML
+    private Label sourceModeLabel;
+
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
      */
@@ -250,8 +277,36 @@ public class MainController implements Initializable {
         // 显式确保 Canvas 在 ImageView 之上（防止高频 setImage 时硬件渲染穿透）
         landmarkCanvas.toFront();
 
-        // 6. 注册摄像头帧回调 — 这是整个数据流的入口
+        // 5.1 设置视频文件按钮 tooltip
+        if (videoFileButton != null) {
+            javafx.scene.control.Tooltip tip = new javafx.scene.control.Tooltip("选择视频文件进行离线演示");
+            javafx.scene.control.Tooltip.install(videoFileButton, tip);
+        }
+
+        // 6. 注册帧回调 — 这是整个数据流的入口
         cameraService.setFrameCallback(this::processFrame);
+        videoFileService.setFrameCallback(this::processFrame);
+
+        // 6.1 根据配置选择数据源
+        String source = AppConfig.getInstance().getCameraSource();
+        if ("video".equals(source)) {
+            activeSource = videoFileService;
+            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+            String videoPath = AppConfig.getInstance().getVideoPath();
+            if (videoPath != null && !videoPath.isEmpty()) {
+                File videoFile = new File(videoPath);
+                if (videoFile.exists()) {
+                    try {
+                        videoFileService.loadFile(videoFile);
+                    } catch (Exception e) {
+                        System.err.println("[MainController] 预加载视频失败: " + e.getMessage());
+                        activeSource = cameraService;
+                    }
+                }
+            }
+        } else {
+            activeSource = cameraService;
+        }
 
         // 7. 运行时长定时器 — 每秒更新 timeLabel
         timerTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
@@ -277,15 +332,16 @@ public class MainController implements Initializable {
             Platform.runLater(() -> showAgentError(error));
         });
 
-        // 10. 默认自动开启摄像头
+        // 10. 默认自动开启监测
         Platform.runLater(() -> {
             try {
-                cameraService.start();
+                activeSource.start();
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
+                updateSourceModeLabel();
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -293,12 +349,27 @@ public class MainController implements Initializable {
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
-                Alert alert = new Alert(Alert.AlertType.WARNING, 
-                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据", 
+                Alert alert = new Alert(Alert.AlertType.WARNING,
+                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
                     javafx.scene.control.ButtonType.OK);
                 alert.setTitle("演示模式");
                 alert.setHeaderText(null);
                 alert.showAndWait();
+                System.err.println("[MainController] 自动启动失败: " + e.getMessage());
+                // 如果视频源启动失败，回退到摄像头
+                if (activeSource == videoFileService) {
+                    activeSource = cameraService;
+                    try {
+                        cameraService.start();
+                        monitorStartTime = System.currentTimeMillis();
+                        timerTimeline.play();
+                        toggleButton.setText("停止监测");
+                        statusIndicator.setFill(Color.web("#A8E6CF"));
+                        updateSourceModeLabel();
+                    } catch (Exception e2) {
+                        System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                    }
+                }
             }
         });
 
@@ -315,8 +386,8 @@ public class MainController implements Initializable {
      */
     @FXML
     public void onToggleMonitor() {
-        if (cameraService.isRunning()) {
-            cameraService.stop();
+        if (activeSource.isRunning()) {
+            activeSource.stop();
             timerTimeline.stop();
             toggleButton.setText("开始监测");
             statusIndicator.setFill(Color.web("#B0B0C8"));
@@ -340,14 +411,18 @@ public class MainController implements Initializable {
             if (faceCountBadge != null) {
                 faceCountBadge.setText("0");
             }
+            currentOcclusionHint = OcclusionHint.NONE;
+            occlusionFrameCount = 0;
+            updateOcclusionHintUI();
         } else {
             try {
-                cameraService.start();
+                activeSource.start();
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
+                updateSourceModeLabel();
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -355,12 +430,13 @@ public class MainController implements Initializable {
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
-                Alert alert = new Alert(Alert.AlertType.WARNING, 
-                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据", 
+                Alert alert = new Alert(Alert.AlertType.WARNING,
+                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
                     javafx.scene.control.ButtonType.OK);
                 alert.setTitle("演示模式");
                 alert.setHeaderText(null);
                 alert.showAndWait();
+                new Alert(Alert.AlertType.ERROR, "启动失败: " + e.getMessage()).showAndWait();
             }
         }
     }
@@ -420,6 +496,64 @@ public class MainController implements Initializable {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 重新加载报警音效
             loadAlarmSound();
+
+            // 根据新配置切换数据源
+            boolean wasRunning = activeSource.isRunning();
+            if (wasRunning) {
+                activeSource.stop();
+            }
+
+            String newSource = AppConfig.getInstance().getCameraSource();
+            FrameSource newActiveSource;
+            if ("video".equals(newSource)) {
+                newActiveSource = videoFileService;
+                String videoPath = AppConfig.getInstance().getVideoPath();
+                if (videoPath != null && !videoPath.isEmpty()) {
+                    File videoFile = new File(videoPath);
+                    if (videoFile.exists()) {
+                        try {
+                            videoFileService.loadFile(videoFile);
+                            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+                        } catch (Exception e) {
+                            System.err.println("[MainController] 切换到视频源失败: " + e.getMessage());
+                            newActiveSource = cameraService;
+                            AppConfig.getInstance().setCameraSource("camera");
+                            AppConfig.getInstance().save();
+                        }
+                    } else {
+                        System.err.println("[MainController] 视频文件不存在，回退到摄像头");
+                        newActiveSource = cameraService;
+                        AppConfig.getInstance().setCameraSource("camera");
+                        AppConfig.getInstance().save();
+                    }
+                } else {
+                    newActiveSource = cameraService;
+                    AppConfig.getInstance().setCameraSource("camera");
+                    AppConfig.getInstance().save();
+                }
+            } else {
+                newActiveSource = cameraService;
+            }
+
+            activeSource = newActiveSource;
+            updateSourceModeLabel();
+
+            if (wasRunning) {
+                try {
+                    activeSource.start();
+                } catch (Exception e) {
+                    System.err.println("[MainController] 切换数据源后启动失败: " + e.getMessage());
+                    // 如果视频源启动失败，回退到摄像头
+                    if (activeSource == videoFileService) {
+                        activeSource = cameraService;
+                        try {
+                            cameraService.start();
+                        } catch (Exception e2) {
+                            System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -468,10 +602,10 @@ public class MainController implements Initializable {
             // 在演示模式下，我们仍然需要模拟一些基本的处理步骤
             // 生成模拟的图像（黑色背景）
             javafx.scene.image.Image fxImage = null;
-            
+
             // 生成模拟人脸数据
             List<FaceLandmarks> faces = generateDemoFace();
-            
+
             // 模拟的帧处理逻辑
             processDemoFrame(faces, fxImage);
             return;
@@ -586,6 +720,34 @@ public class MainController implements Initializable {
         currentSmoothedEar = smoothedEar;
         currentEarValid = earValid;
 
+        // Step 3.6: 遮挡提示判定（防抖：连续 N 帧才触发）
+        OcclusionHint frameHint;
+        if (!faceDetected) {
+            frameHint = OcclusionHint.NO_FACE;
+        } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
+            frameHint = OcclusionHint.NO_FACE;
+        } else if (primaryFace.getQuality() == FaceQuality.LOW) {
+            frameHint = OcclusionHint.LOW_QUALITY;
+        } else if (!earValid && staleEarFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
+            frameHint = OcclusionHint.EYES_OCCLUDED;
+        } else if (!earValid) {
+            frameHint = currentOcclusionHint; // 保持上一帧状态，等待防抖
+        } else {
+            frameHint = OcclusionHint.NONE;
+        }
+
+        // 防抖：状态变化时重置计数，连续 N 帧才切换
+        if (frameHint != OcclusionHint.NONE && frameHint != currentOcclusionHint) {
+            occlusionFrameCount++;
+            if (occlusionFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
+                currentOcclusionHint = frameHint;
+                occlusionFrameCount = 0;
+            }
+        } else if (frameHint == OcclusionHint.NONE) {
+            currentOcclusionHint = OcclusionHint.NONE;
+            occlusionFrameCount = 0;
+        }
+
         // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
         if (frameCount % 30 == 0) {
             double adaptiveThr = earCalculator.getAdaptiveThreshold(
@@ -642,6 +804,9 @@ public class MainController implements Initializable {
                         primaryFace.getImageWidth(), primaryFace.getImageHeight()));
             }
 
+            // 更新遮挡提示叠加层
+            updateOcclusionHintUI();
+
             // 报警逻辑
             if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
                 if (alarmMedia != null) {
@@ -682,6 +847,14 @@ public class MainController implements Initializable {
                         );
                     });
                 }
+
+                // 调用云端智能体获取建议
+                if (agentClient.isEnabled()) {
+                    double avgEar = earCalculator.calculateAverageEar(faces.get(0));
+                    double fatigueIndex = faceFatigueIndices.getOrDefault(1, 0.0);
+                    String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
+                    agentClient.getAdviceAsync(context);
+                }
             }
             lastAlertState = state;
 
@@ -699,7 +872,7 @@ public class MainController implements Initializable {
 
     /**
      * 【Issue #5 修复】演示模式下的帧处理逻辑
-     * 
+     *
      * @param faces 模拟的人脸数据
      * @param fxImage 模拟的图像
      */
@@ -712,14 +885,14 @@ public class MainController implements Initializable {
 
         if (faceDetected) {
             noFaceFrameCount = 0; // 有人脸时重置计数
-            
+
             // 演示模式下模拟眨眼行为
             if (demoEarValue <= 0.15 || demoEarValue >= 0.4) {
                 demoEarDirection = -demoEarDirection; // 反转方向
             }
             demoEarValue += demoEarDirection; // 更新模拟 EAR 值
             rawEar = demoEarValue;
-            
+
             // 模拟有效 EAR 的处理
             lastValidEar = rawEar;
             lastValidRawEar = rawEar; // 【Issue #3 修复】更新跳跃检测基准
@@ -770,6 +943,182 @@ public class MainController implements Initializable {
             frameCount = 0;
             lastFpsTime = now;
         }
+        if (waveTimeline != null) {
+            waveTimeline.stop();
+        }
+        if (alarmPlayer != null) {
+            alarmPlayer.stop();
+            alarmPlayer.dispose();
+        }
+        activeSource.stop();
+        faceDetector.release();
+        frameConverter.release();
+        System.out.println("[MainController] 已关闭");
+    }
+
+    // ========== 遮挡提示 UI ==========
+
+    /**
+     * 更新遮挡提示叠加层的显示/隐藏。
+     * 仅在 EYES_OCCLUDED 状态时显示提示横幅。
+     */
+    private void updateOcclusionHintUI() {
+        if (occlusionHintLabel == null) return;
+
+        if (currentOcclusionHint == OcclusionHint.EYES_OCCLUDED) {
+            occlusionHintLabel.setText(currentOcclusionHint.getMessage());
+            occlusionHintLabel.setVisible(true);
+            occlusionHintLabel.setManaged(true);
+        } else {
+            occlusionHintLabel.setVisible(false);
+            occlusionHintLabel.setManaged(false);
+        }
+    }
+
+    /**
+     * 更新右侧面板空状态提示文案。
+     * 在 updateFaceList 中根据遮挡状态显示不同提示。
+     */
+    private String getEmptyStateMessage() {
+        return currentOcclusionHint.getMessage().isEmpty()
+                ? "暂无检测到人脸"
+                : currentOcclusionHint.getMessage();
+    }
+
+    // ========== 离线演示模式 ==========
+
+    /**
+     * 底部状态栏数据源模式标签更新。
+     */
+    private void updateSourceModeLabel() {
+        if (sourceModeLabel == null) return;
+        if (activeSource == videoFileService) {
+            sourceModeLabel.setText("离线演示");
+            sourceModeLabel.setTextFill(Color.web("#C3AED6"));
+        } else {
+            sourceModeLabel.setText("实时");
+            sourceModeLabel.setTextFill(Color.web("#B0B0C8"));
+        }
+    }
+
+    /**
+     * 工具栏视频文件选择按钮点击事件。
+     * 弹出文件选择器，加载视频文件并切换到离线演示模式。
+     */
+    @FXML
+    private void onSelectVideoFile() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("选择演示视频文件");
+        fc.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("视频文件", "*.mp4", "*.avi", "*.mkv", "*.mov", "*.flv", "*.wmv"),
+                new FileChooser.ExtensionFilter("所有文件", "*.*"));
+
+        // 从上次选择的目录开始
+        String lastPath = AppConfig.getInstance().getVideoPath();
+        if (lastPath != null && !lastPath.isEmpty()) {
+            File lastFile = new File(lastPath);
+            if (lastFile.getParentFile() != null && lastFile.getParentFile().exists()) {
+                fc.setInitialDirectory(lastFile.getParentFile());
+            }
+        }
+
+        javafx.stage.Stage owner = null;
+        if (statusIndicator != null && statusIndicator.getScene() != null) {
+            owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
+        }
+        File selected = fc.showOpenDialog(owner);
+        if (selected == null) return;
+
+        // 停止当前数据源
+        boolean wasRunning = activeSource.isRunning();
+        if (wasRunning) {
+            activeSource.stop();
+        }
+
+        // 加载视频文件
+        try {
+            videoFileService.loadFile(selected);
+            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+            activeSource = videoFileService;
+
+            // 持久化配置
+            AppConfig.getInstance().setCameraSource("video");
+            AppConfig.getInstance().setVideoPath(selected.getAbsolutePath());
+            AppConfig.getInstance().save();
+
+            updateSourceModeLabel();
+
+            // 自动开始播放
+            if (wasRunning || !activeSource.isRunning()) {
+                activeSource.start();
+                monitorStartTime = System.currentTimeMillis();
+                timerTimeline.play();
+                toggleButton.setText("停止监测");
+                statusIndicator.setFill(Color.web("#A8E6CF"));
+            }
+
+            System.out.println("[MainController] 已切换到离线演示: " + selected.getName());
+        } catch (Exception e) {
+            new Alert(Alert.AlertType.ERROR, "视频加载失败: " + e.getMessage()).showAndWait();
+            // 回退到摄像头
+            activeSource = cameraService;
+            AppConfig.getInstance().setCameraSource("camera");
+            AppConfig.getInstance().save();
+            updateSourceModeLabel();
+        }
+    }
+
+    // ========== 水下波纹动画 ==========
+
+    /**
+     * 初始化水下波纹动画 — 在视频区域绘制缓慢漂移的靛蓝/紫色光纹。
+     */
+    private void initWaveAnimation() {
+        waveCanvas = new Canvas(640, 480);
+        waveCanvas.setMouseTransparent(true);
+        waveCanvas.setManaged(false);
+        waveCanvas.getStyleClass().add("wave-canvas");
+
+        // 插入为 StackPane 的最底层（在视频画面之前）
+        videoPane.getChildren().add(0, waveCanvas);
+
+        // 波纹动画：50ms/帧，约 20fps
+        waveTimeline = new Timeline(new KeyFrame(Duration.millis(50), e -> {
+            wavePhase += 0.03;
+            drawWaves();
+        }));
+        waveTimeline.setCycleCount(Animation.INDEFINITE);
+        waveTimeline.play();
+    }
+
+    /**
+     * 绘制水下波纹 — 多条正弦波光纹，靛蓝/紫/浅蓝三色交替。
+     */
+    private void drawWaves() {
+        GraphicsContext gc = waveCanvas.getGraphicsContext2D();
+        double w = waveCanvas.getWidth();
+        double h = waveCanvas.getHeight();
+        if (w <= 0 || h <= 0) return;
+
+        gc.clearRect(0, 0, w, h);
+
+        // 三层波纹：绿色 → 薰衣草紫 → 暖桃
+        double[][] waveConfigs = {
+            // {频率, 振幅, Y偏移比例, R, G, B, 透明度}
+            {0.015, 25, 0.3, 168, 230, 207, 0.4},   // 绿色光纹
+            {0.012, 18, 0.55, 195, 174, 214, 0.35},  // 薰衣草紫光纹
+            {0.018, 20, 0.75, 255, 211, 182, 0.3},   // 暖桃光纹
+        };
+
+        for (double[] cfg : waveConfigs) {
+            double freq = cfg[0];
+            double amp = cfg[1];
+            double yBase = h * cfg[2];
+            int r = (int) cfg[3], g = (int) cfg[4], b = (int) cfg[5];
+            double alpha = cfg[6];
+
+            gc.setStroke(Color.rgb(r, g, b, alpha));
+            gc.setLineWidth(1.5);
 
         // 演示模式下的 UI 更新
         final double displayFps = fps;
@@ -824,7 +1173,7 @@ public class MainController implements Initializable {
                         alarmPlayer.dispose();
                     }
                     alarmPlayer = new MediaPlayer(alarmMedia);
-                    
+
                     // 应用截取时间
                     double trimStart = AppConfig.getInstance().getAlarmTrimStart();
                     double trimEnd = AppConfig.getInstance().getAlarmTrimEnd();
@@ -842,10 +1191,10 @@ public class MainController implements Initializable {
                         };
                         trimTimer.start();
                     }
-                    
+
                     alarmPlayer.play();
                 }
-                
+
                 // 显示演示模式的通知弹窗
                 if (AppConfig.getInstance().isNotificationEnabled()) {
                     javafx.application.Platform.runLater(() -> {
@@ -873,21 +1222,21 @@ public class MainController implements Initializable {
 
     /**
      * 【Issue #5 修复】生成演示模式下的模拟人脸数据
-     * 
+     *
      * @return 包含模拟人脸关键点的列表
      */
     private List<FaceLandmarks> generateDemoFace() {
         List<FaceLandmarks> faces = new LinkedList<>();
-        
+
         // 创建模拟的人脸关键点
         java.util.ArrayList<FaceLandmarks.Point> points = new java.util.ArrayList<>();
-        
+
         // 生成一个简单的人脸轮廓（478个点中的部分关键点）
         // 中心位置
         double centerX = 0.5;
         double centerY = 0.5;
         double faceRadius = 0.2;
-        
+
         // 添加眼睛关键点（左右眼各8个点，用于EAR计算）
         // 左眼关键点
         for (int i = 0; i < 8; i++) {
@@ -896,7 +1245,7 @@ public class MainController implements Initializable {
             double y = centerY - 0.05 + 0.01 * Math.sin(angle);
             points.add(new FaceLandmarks.Point(x, y, 0.0));
         }
-        
+
         // 右眼关键点
         for (int i = 0; i < 8; i++) {
             double angle = 2 * Math.PI * i / 8;
@@ -904,7 +1253,7 @@ public class MainController implements Initializable {
             double y = centerY - 0.05 + 0.01 * Math.sin(angle);
             points.add(new FaceLandmarks.Point(x, y, 0.0));
         }
-        
+
         // 填充剩余的关键点，使其总数达到478个
         // 我们用一些默认值填充其余点位
         for (int i = 16; i < 478; i++) {
@@ -913,16 +1262,16 @@ public class MainController implements Initializable {
             double y = Math.random() * 0.8 + 0.1; // [0.1, 0.9]
             points.add(new FaceLandmarks.Point(x, y, 0.0));
         }
-        
+
         // 创建FaceLandmarks对象，使用640x480的分辨率
         FaceLandmarks face = new FaceLandmarks(points, 640, 480);
         faces.add(face);
-        
+
         return faces;
     }
 
     // ========== 关键点绘制 ==========
-    
+
     /**
      * 绘制所有人脸的眼部关键点叠加层。
      *
@@ -931,6 +1280,16 @@ public class MainController implements Initializable {
     private void drawEyeLandmarks(List<FaceLandmarks> faces) {
         if (landmarkCanvas == null || faces == null) return;
 
+        if (faces == null || faces.isEmpty()) {
+            Label emptyLabel = new Label(getEmptyStateMessage());
+            emptyLabel.getStyleClass().add("empty-state-label");
+            emptyLabel.setTextFill(Color.web("#C0C0D0"));
+            emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
+            faceListPane.getChildren().add(emptyLabel);
+            faceEarHistories.clear();
+            faceFatigueIndices.clear();
+            return;
+        }
         GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
         gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
 
@@ -1001,8 +1360,111 @@ public class MainController implements Initializable {
                                   "#FF8B94", faceNumber, -1.0);
                 }
             }
+
+            // ===== 构建卡片 VBox =====
+            VBox card = new VBox(8);
+            card.getStyleClass().addAll("face-card", stateStyleClass);
+
+            // --- 卡片头部：编号 + 状态 ---
+            HBox header = new HBox(8);
+            header.setAlignment(Pos.CENTER_LEFT);
+            header.getStyleClass().add("card-header");
+
+            Label idBadge = new Label("#" + faceNum);
+            idBadge.getStyleClass().add("face-id-badge");
+
+            Label spacer = new Label();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
+
+            Label stateLabel = new Label(faceState.getLabel());
+            stateLabel.getStyleClass().add("card-state");
+            stateLabel.setTextFill(Color.web(faceState.getColor()));
+
+            header.getChildren().addAll(idBadge, spacer, stateLabel);
+
+            // --- EAR 指标行 ---
+            HBox earRow = new HBox(8);
+            earRow.setAlignment(Pos.CENTER_LEFT);
+            earRow.getStyleClass().add("metric-row");
+
+            Label earLabel = new Label("EAR");
+            earLabel.getStyleClass().add("metric-label");
+            earLabel.setTextFill(Color.web("#8A8AA0"));
+            earLabel.setMinWidth(26);
+
+            double safeEar = Math.max(0, displayEar); // 负值时按0处理
+            ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, safeEar / 0.4)));
+            earBar.getStyleClass().add("metric-bar");
+            earBar.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(earBar, Priority.ALWAYS);
+
+            Label earValue = new Label(String.format("%.3f", safeEar));
+            earValue.getStyleClass().add("metric-value-text");
+            earValue.setTextFill(Color.web("#4A4A6A"));
+            earValue.setMinWidth(38);
+            earValue.setAlignment(Pos.CENTER_RIGHT);
+
+            earRow.getChildren().addAll(earLabel, earBar, earValue);
+
+            // --- 疲劳指标行 ---
+            HBox fatigueRow = new HBox(8);
+            fatigueRow.setAlignment(Pos.CENTER_LEFT);
+            fatigueRow.getStyleClass().add("metric-row");
+
+            Label fatigueLabel = new Label("疲劳");
+            fatigueLabel.getStyleClass().add("metric-label");
+            fatigueLabel.setTextFill(Color.web("#8A8AA0"));
+            fatigueLabel.setMinWidth(26);
+
+            ProgressBar fatigueBar = new ProgressBar(faceFatigueIndex / 100.0);
+            fatigueBar.getStyleClass().addAll("metric-bar",
+                    faceState == FatigueState.RED ? "metric-bar-severe" :
+                    faceState == FatigueState.YELLOW ? "metric-bar-mild" : "metric-bar");
+            fatigueBar.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(fatigueBar, Priority.ALWAYS);
+
+            Label fatigueValue = new Label(String.format("%.0f", faceFatigueIndex));
+            fatigueValue.getStyleClass().add("metric-value-text");
+            fatigueValue.setTextFill(Color.web("#4A4A6A"));
+            fatigueValue.setMinWidth(38);
+            fatigueValue.setAlignment(Pos.CENTER_RIGHT);
+
+            fatigueRow.getChildren().addAll(fatigueLabel, fatigueBar, fatigueValue);
+
+            // --- 仪表环 (ProgressIndicator 80x80) ---
+            StackPane gaugeContainer = new StackPane();
+            gaugeContainer.getStyleClass().add("gauge-container");
+            gaugeContainer.setPrefSize(80, 80);
+            gaugeContainer.setMaxSize(80, 80);
+
+            ProgressIndicator gaugeRing = new ProgressIndicator(faceFatigueIndex / 100.0);
+            gaugeRing.getStyleClass().addAll("gauge-ring",
+                    faceState == FatigueState.RED ? "gauge-ring-severe" :
+                    faceState == FatigueState.YELLOW ? "gauge-ring-mild" : "gauge-ring");
+            gaugeRing.setPrefSize(80, 80);
+
+            VBox gaugeLabels = new VBox(2);
+            gaugeLabels.setAlignment(Pos.CENTER);
+            gaugeLabels.setMouseTransparent(true);
+
+            Label gaugeValue = new Label(String.format("%.0f", faceFatigueIndex));
+            gaugeValue.getStyleClass().add("gauge-value");
+            gaugeValue.setTextFill(Color.web("#4A4A6A"));
+
+            Label gaugeUnit = new Label("FATIGUE");
+            gaugeUnit.getStyleClass().add("gauge-unit");
+            gaugeUnit.setTextFill(Color.web("#8A8AA0"));
+
+            gaugeLabels.getChildren().addAll(gaugeValue, gaugeUnit);
+            gaugeContainer.getChildren().addAll(gaugeRing, gaugeLabels);
+
+            // --- 组装卡片 ---
+            card.getChildren().addAll(header, earRow, fatigueRow, gaugeContainer);
+            faceListPane.getChildren().add(card);
         }
     }
+
+    // ========== 眼部关键点绘制 ==========
 
     /**
      * 将像素坐标归一化到 0-1 范围（供 drawEyeContour 使用）。
@@ -1047,6 +1509,17 @@ public class MainController implements Initializable {
             if (y > maxY) maxY = y;
         }
 
+        // ===== 矩形框 =====
+        double minX = xPoints[0], maxX = xPoints[0];
+        double minY = yPoints[0], maxY = yPoints[0];
+        for (int i = 1; i < n; i++) {
+            if (xPoints[i] < minX) minX = xPoints[i];
+            if (xPoints[i] > maxX) maxX = xPoints[i];
+            if (yPoints[i] < minY) minY = yPoints[i];
+            if (yPoints[i] > maxY) maxY = yPoints[i];
+        }
+
+        double padding = 5.0;
         double rectX = minX - padding;
         double rectY = minY - padding;
         double rectW = (maxX - minX) + padding * 2;
@@ -1199,6 +1672,19 @@ public class MainController implements Initializable {
                 }
             })).play();
         }
+        agentAdviceLabel.setText("💡 " + advice);
+        agentAdviceLabel.setTextFill(Color.web("#4A4A6A"));
+        agentAdviceBar.setVisible(true);
+        agentAdviceBar.setManaged(true);
+
+        // 10秒后自动隐藏
+        javafx.animation.PauseTransition delay = new javafx.animation.PauseTransition(
+            javafx.util.Duration.seconds(10));
+        delay.setOnFinished(e -> {
+            agentAdviceBar.setVisible(false);
+            agentAdviceBar.setManaged(false);
+        });
+        delay.play();
     }
 
     /**
@@ -1363,54 +1849,54 @@ public class MainController implements Initializable {
     }
 
     // ========== 水下波纹动画 ==========
-    
+
     private void initWaveAnimation() {
         // 创建波纹画布并添加到 videoPane
         waveCanvas = new Canvas(640, 480);
         videoPane.getChildren().add(waveCanvas);
         StackPane.setMargin(waveCanvas, new Insets(0)); // 全屏贴合
-        
+
         waveTimeline = new Timeline(new KeyFrame(Duration.millis(30), e -> {
             if (waveCanvas != null) {
                 GraphicsContext gc = waveCanvas.getGraphicsContext2D();
-                
+
                 // 清除画布
                 gc.clearRect(0, 0, waveCanvas.getWidth(), waveCanvas.getHeight());
-                
+
                 // 绘制波纹效果
                 gc.save();
                 gc.setGlobalAlpha(0.15); // 半透明
-                
+
                 // 多层波纹
                 for (int layer = 0; layer < 3; layer++) {
                     gc.beginPath();
-                    
+
                     // 波纹参数随时间变化
                     double timeOffset = wavePhase + layer * 0.5;
                     double amplitude = 8.0 - layer * 2.0; // 外层振幅较小
                     double frequency = 0.02 + layer * 0.01; // 外层频率较高
-                    
+
                     // 绘制波浪线
                     for (int x = 0; x <= waveCanvas.getWidth(); x += 5) {
-                        double y = waveCanvas.getHeight() / 2 + 
+                        double y = waveCanvas.getHeight() / 2 +
                                   amplitude * Math.sin(x * frequency + timeOffset);
-                        
+
                         if (x == 0) {
                             gc.moveTo(x, y);
                         } else {
                             gc.lineTo(x, y);
                         }
                     }
-                    
+
                     // 设置波纹颜色（从深蓝到浅蓝）
                     double hue = 200 + layer * 10; // 蓝色调
                     gc.setStroke(javafx.scene.paint.Color.hsb(hue, 0.7, 0.8));
                     gc.setLineWidth(2.0);
                     gc.stroke();
                 }
-                
+
                 gc.restore();
-                
+
                 // 更新相位
                 wavePhase += 0.1;
             }
