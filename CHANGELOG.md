@@ -5,6 +5,51 @@
 
 ---
 
+## 2026-07-11 · D5 端到端测试准备：代码审查 + 功能梳理
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+项目自 D4 发布 v1 后，coder 李 在此前会话中继续推进了多项功能，包括自适应 EAR、人脸质量评估、自动曝光、通知弹窗、云端智能体集成等。但这些变更未记录到 CHANGELOG 中。
+
+### D5 代码审查发现的潜在问题
+
+| # | 严重性 | 文件 | 问题 | 建议 |
+|---|--------|------|------|------|
+| 1 | MED | AutoExposureService.java:100 | `measureBrightness()` 每帧创建新的 `OpenCVFrameConverter.ToMat()`，浪费资源 | 复用 FaceDetector 的 converter 或使用共享实例 |
+| 2 | MED | FaceDetector.java:626-633 | `detectAll()` 排序使用 `imageWidth × imageHeight`（全图尺寸），所有脸相同，面积排序无效 | 应使用 face ROI 的宽×高 |
+| 3 | LOW | MainController.java:1080,1087 | 网络监测线程非 daemon，可能阻止应用退出 | 设置 `t.setDaemon(true)` |
+| 4 | LOW | AgentClient.java:170-174 | `shutdown()` 后立即 `reload()`，旧 executor 可能未完全停止 | 添加 `awaitTermination` 或使用原子引用 |
+| 5 | LOW | FaceDetector.java:538,543,638-643 | `frontalFaces.close()` / `profileFaces.close()` 在 try 和 finally 中双重调用 | 仅在 finally 中关闭 |
+
+### 近期新增功能梳理（D4 后）
+
+| 功能 | 文件 | 说明 |
+|------|------|------|
+| 自适应 EAR 基线校准 | EarCalculator.java | 自动校准用户睁眼 EAR 基线，60 帧采样 + EMA 更新 |
+| 自适应 EAR 阈值 | EarCalculator.java | 基于 60 帧 EAR 范围自动计算闭眼阈值 |
+| 陈旧 EAR 回退 | MainController.java | 眼睛短暂不可见时回退到最近有效 EAR，30 帧超时 |
+| 置信度加权疲劳判定 | FatigueJudge.java | 低质量 EAR 帧（回退）权重 0.3，避免退化数据影响 |
+| 人脸质量评估 | FaceQuality.java + FaceDetector.java | HIGH/MEDIUM/LOW/INVALID 四级质量评估 |
+| 侧脸检测 | FaceDetector.java | Haar 侧面级联 + 正脸级联并行检测 + NMS 去重 |
+| 自动曝光 | AutoExposureService.java | P 控制器 + EMA 平滑，自动调节画面亮度 |
+| 右下角通知弹窗 | NotificationPopup.java | 严重疲劳时自动弹出通知，淡入淡出 |
+| 云端智能体集成 | AgentClient.java + OpenAiCompatibleProvider.java | OpenAI 兼容 API，异步调用，疲劳预警时触发 |
+| 网络状态监测 | MainController.java | 每 10 秒检测网络连通性，底部状态栏显示 |
+| 关闭行为配置 | AppConfig.java + App.java | 支持"每次询问/最小化到托盘/直接退出"三种模式 |
+| 报警音效截取 | SettingsDialog.java | 超过 7.5 秒的音频可截取片段使用 |
+| 多音效选择 | AppConfig.java + SettingsDialog.java | 内置 4 种音效 + 自定义文件 |
+
+### 编译验证
+
+```
+mvn clean compile    → 21 source files, 0 errors
+mvn test             → 4 tests, 0 failures
+```
+
+---
+
 ## 2026-07-10 · 全量文档同步：暖色调/薰衣草主题 + 设置面板 + 系统托盘
 
 **参与人**：designer 樊（QoderWork 辅助）
