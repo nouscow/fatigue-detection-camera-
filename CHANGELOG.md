@@ -5,6 +5,51 @@
 
 ---
 
+## 2026-07-13 · D7 编译修复 + 音频截取优化 + 视频切换修复
+
+**参与人**：coder 李、designer 樊（opencode 辅助）
+
+### 背景
+
+D6 提交后发现 MainController.java 存在多处代码拼接错误导致编译失败，同时 coder 李 完成了音频截取功能优化和视频切换修复。
+
+### Bug 修复
+
+| # | 严重性 | 文件 | 问题 | 修复 |
+|---|--------|------|------|------|
+| 1 | CRITICAL | MainController.java | `drawWaves()` 方法中 for 循环体被替换为演示模式 UI 更新代码，导致方法未正确闭合，`generateDemoFace()` 和 `drawEyeLandmarks()` 编译报错 `';' expected` | 删除损坏的旧 `initWaveAnimation()` + `drawWaves()` 方法，波纹绘制已在底部新版 `initWaveAnimation()` 中实现 |
+| 2 | CRITICAL | MainController.java | `processDemoFrame()` 末尾被误插入 shutdown 资源清理代码，缺少 `Platform.runLater` UI 更新 | 移除误插入的 shutdown 代码，恢复演示模式 UI 更新逻辑 |
+| 3 | HIGH | MainController.java | `drawEyeLandmarks()` 中混入了 `updateFaceList()` 的卡片构建代码（VBox/HBox/ProgressBar 等），引用不存在的变量 `stateStyleClass`、`faceFatigueIndex` | 移除误插入的卡片 UI 代码 |
+| 4 | HIGH | MainController.java | `drawEyeContour()` 中存在旧版边界框计算代码重复，引用不存在的 `xPoints`/`yPoints` 变量 | 移除旧版重复代码 |
+| 5 | MED | VideoFileService.java | 视频切换摄像头后无法正常切换 | 修复视频源切换逻辑 |
+
+### 功能优化
+
+| 文件 | 变更 |
+|------|------|
+| SettingsDialog.java | 音频截取功能优化 |
+| OcclusionHint.java | 遮挡提示文案优化 |
+| FrameSource.java | 帧源接口优化 |
+| VideoFileService.java | 视频文件服务优化 |
+| config.json | 配置项更新 |
+
+### 代码清理
+
+| 变更 | 说明 |
+|------|------|
+| 清理备份文件 | 移除非项目必要文件 |
+| 启用摄像头自动曝光 | AutoExposureService 默认启用 |
+| 修正目录结构 | 规范化项目目录 |
+
+### 编译验证
+
+```
+mvn clean compile    → BUILD SUCCESS
+mvn test             → 通过
+```
+
+---
+
 ## 2026-07-12 · D6 遮挡提示优化 + 离线演示模式
 
 **参与人**：designer 樊（opencode 辅助）
