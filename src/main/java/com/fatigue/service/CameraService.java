@@ -213,4 +213,48 @@ public class CameraService {
             return false;
         }
     }
+
+    /**
+     * 【Issue #5 修复】枚举系统中可用的摄像头设备。
+     *
+     * <p>通过尝试打开不同索引的摄像头来检测可用设备。
+     * 返回摄像头名称列表（格式："Camera 0", "Camera 1" 等）。</p>
+     *
+     * @return 可用摄像头的描述列表
+     */
+    public static java.util.List<String> enumerateCameras() {
+        java.util.List<String> cameras = new java.util.ArrayList<>();
+        
+        // 尝试索引 0-9 的摄像头
+        for (int i = 0; i <= 9; i++) {
+            OpenCVFrameGrabber testGrabber = null;
+            try {
+                testGrabber = new OpenCVFrameGrabber(i);
+                testGrabber.setImageWidth(640);
+                testGrabber.setImageHeight(480);
+                testGrabber.start();
+                
+                // 如果能成功打开，说明该摄像头可用
+                cameras.add("Camera " + i + " (index=" + i + ")");
+                
+                testGrabber.stop();
+                testGrabber.release();
+            } catch (Exception e) {
+                // 该索引不可用，跳过
+                if (testGrabber != null) {
+                    try {
+                        testGrabber.stop();
+                        testGrabber.release();
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        
+        if (cameras.isEmpty()) {
+            cameras.add("未检测到可用摄像头");
+        }
+        
+        System.out.println("[CameraService] 检测到 " + cameras.size() + " 个摄像头设备");
+        return cameras;
+    }
 }
