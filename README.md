@@ -191,6 +191,8 @@ opencv_project/
 
 ## 安装步骤
 
+> 📦 **v1 安装包**：可直接下载 [FatigueDetection-1.0.0.msi](relase/FatigueDetection-1.0.0.msi) 进行安装（仅限 Windows）。
+
 本节汇总从零搭建运行环境所需的全部依赖、环境要求与安装命令。项目使用 **Maven** 构建（已内置 Maven Wrapper，无需单独安装 Maven）；因是纯 Java 桌面项目，**npm / yarn 不适用**。
 
 ### 1. 环境要求
