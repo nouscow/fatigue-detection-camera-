@@ -401,6 +401,64 @@ public class MainController implements Initializable {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 重新加载报警音效
             loadAlarmSound();
+
+            // 根据新配置切换数据源
+            boolean wasRunning = activeSource.isRunning();
+            if (wasRunning) {
+                activeSource.stop();
+            }
+
+            String newSource = AppConfig.getInstance().getCameraSource();
+            FrameSource newActiveSource;
+            if ("video".equals(newSource)) {
+                newActiveSource = videoFileService;
+                String videoPath = AppConfig.getInstance().getVideoPath();
+                if (videoPath != null && !videoPath.isEmpty()) {
+                    File videoFile = new File(videoPath);
+                    if (videoFile.exists()) {
+                        try {
+                            videoFileService.loadFile(videoFile);
+                            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+                        } catch (Exception e) {
+                            System.err.println("[MainController] 切换到视频源失败: " + e.getMessage());
+                            newActiveSource = cameraService;
+                            AppConfig.getInstance().setCameraSource("camera");
+                            AppConfig.getInstance().save();
+                        }
+                    } else {
+                        System.err.println("[MainController] 视频文件不存在，回退到摄像头");
+                        newActiveSource = cameraService;
+                        AppConfig.getInstance().setCameraSource("camera");
+                        AppConfig.getInstance().save();
+                    }
+                } else {
+                    newActiveSource = cameraService;
+                    AppConfig.getInstance().setCameraSource("camera");
+                    AppConfig.getInstance().save();
+                }
+            } else {
+                newActiveSource = cameraService;
+            }
+
+            activeSource = newActiveSource;
+            updateSourceModeLabel();
+
+            if (wasRunning) {
+                try {
+                    activeSource.start();
+                } catch (Exception e) {
+                    System.err.println("[MainController] 切换数据源后启动失败: " + e.getMessage());
+                    // 如果视频源启动失败，回退到摄像头
+                    if (activeSource == videoFileService) {
+                        activeSource = cameraService;
+                        try {
+                            cameraService.start();
+                        } catch (Exception e2) {
+                            System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                        }
+                    }
+                }
+            }
         }
     }
 
