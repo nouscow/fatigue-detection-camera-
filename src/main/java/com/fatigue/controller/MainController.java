@@ -937,23 +937,100 @@ public class MainController implements Initializable {
         // 演示模式下的帧率计算
         frameCount++;
         long now = System.currentTimeMillis();
-        double fps = 0;
+        double displayFps = 0;
         if (now - lastFpsTime >= 1000) {
-            fps = frameCount * 1000.0 / (now - lastFpsTime);
+            displayFps = frameCount * 1000.0 / (now - lastFpsTime);
             frameCount = 0;
             lastFpsTime = now;
         }
-        if (waveTimeline != null) {
-            waveTimeline.stop();
-        }
-        if (alarmPlayer != null) {
-            alarmPlayer.stop();
-            alarmPlayer.dispose();
-        }
-        activeSource.stop();
-        faceDetector.release();
-        frameConverter.release();
-        System.out.println("[MainController] 已关闭");
+
+        final double finalDisplayFps = displayFps;
+        final boolean detected = faceDetected;
+        final FaceLandmarks finalPrimaryFace = primaryFace;
+        final FatigueState finalState = state;
+
+        // 演示模式下的 UI 更新
+        Platform.runLater(() -> {
+            // 更新视频画面为演示模式提示
+            if (fxImage != null) {
+                videoView.setImage(fxImage);
+            } else {
+                javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(640, 480);
+                javafx.scene.canvas.GraphicsContext gc = canvas.getGraphicsContext2D();
+                gc.setFill(javafx.scene.paint.Color.BLACK);
+                gc.fillRect(0, 0, 640, 480);
+                gc.setFill(javafx.scene.paint.Color.WHITE);
+                gc.fillText("演示模式", 300, 240);
+                gc.setFill(javafx.scene.paint.Color.GRAY);
+                gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
+                videoView.setImage(canvas.snapshot(null, null));
+            }
+
+            drawEyeLandmarks(faces);
+            updateFaceList(faces);
+
+            if (faceCountBadge != null) {
+                faceCountBadge.setText(String.valueOf(faces.size()));
+            }
+
+            if (finalDisplayFps > 0) {
+                fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
+            }
+
+            if (detected && finalPrimaryFace != null) {
+                resolutionLabel.setText(String.format("演示: %d×%d",
+                        finalPrimaryFace.getImageWidth(), finalPrimaryFace.getImageHeight()));
+            } else {
+                resolutionLabel.setText("演示: 模拟数据");
+            }
+
+            if (finalState == FatigueState.RED && lastAlertState != FatigueState.RED) {
+                if (alarmMedia != null) {
+                    if (alarmPlayer != null) {
+                        alarmPlayer.stop();
+                        alarmPlayer.dispose();
+                    }
+                    alarmPlayer = new MediaPlayer(alarmMedia);
+
+                    double trimStart = AppConfig.getInstance().getAlarmTrimStart();
+                    double trimEnd = AppConfig.getInstance().getAlarmTrimEnd();
+                    if (trimStart >= 0 && trimEnd > trimStart) {
+                        alarmPlayer.seek(javafx.util.Duration.seconds(trimStart));
+                        final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
+                            @Override
+                            public void handle(long now) {
+                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
+                                    alarmPlayer.stop();
+                                    this.stop();
+                                }
+                            }
+                        };
+                        trimTimer.start();
+                    }
+
+                    alarmPlayer.play();
+                }
+
+                if (AppConfig.getInstance().isNotificationEnabled()) {
+                    javafx.application.Platform.runLater(() -> {
+                        NotificationPopup.show(
+                                "演示模式 - 疲劳警告！",
+                                "检测到严重疲劳状态，请立即休息！",
+                                FatigueState.RED
+                        );
+                    });
+                }
+            }
+            lastAlertState = finalState;
+
+            if (detected) {
+                modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
+            } else {
+                modelLabel.setText("演示: FaceMesh (模拟)");
+            }
+
+            statusIndicator.setFill(Color.web("#FFFF00"));
+        });
     }
 
     // ========== 遮挡提示 UI ==========
@@ -1068,164 +1145,12 @@ public class MainController implements Initializable {
         }
     }
 
-    // ========== 水下波纹动画 ==========
-
-    /**
-     * 初始化水下波纹动画 — 在视频区域绘制缓慢漂移的靛蓝/紫色光纹。
-     */
-    private void initWaveAnimation() {
-        waveCanvas = new Canvas(640, 480);
-        waveCanvas.setMouseTransparent(true);
-        waveCanvas.setManaged(false);
-        waveCanvas.getStyleClass().add("wave-canvas");
-
-        // 插入为 StackPane 的最底层（在视频画面之前）
-        videoPane.getChildren().add(0, waveCanvas);
-
-        // 波纹动画：50ms/帧，约 20fps
-        waveTimeline = new Timeline(new KeyFrame(Duration.millis(50), e -> {
-            wavePhase += 0.03;
-            drawWaves();
-        }));
-        waveTimeline.setCycleCount(Animation.INDEFINITE);
-        waveTimeline.play();
-    }
-
-    /**
-     * 绘制水下波纹 — 多条正弦波光纹，靛蓝/紫/浅蓝三色交替。
-     */
-    private void drawWaves() {
-        GraphicsContext gc = waveCanvas.getGraphicsContext2D();
-        double w = waveCanvas.getWidth();
-        double h = waveCanvas.getHeight();
-        if (w <= 0 || h <= 0) return;
-
-        gc.clearRect(0, 0, w, h);
-
-        // 三层波纹：绿色 → 薰衣草紫 → 暖桃
-        double[][] waveConfigs = {
-            // {频率, 振幅, Y偏移比例, R, G, B, 透明度}
-            {0.015, 25, 0.3, 168, 230, 207, 0.4},   // 绿色光纹
-            {0.012, 18, 0.55, 195, 174, 214, 0.35},  // 薰衣草紫光纹
-            {0.018, 20, 0.75, 255, 211, 182, 0.3},   // 暖桃光纹
-        };
-
-        for (double[] cfg : waveConfigs) {
-            double freq = cfg[0];
-            double amp = cfg[1];
-            double yBase = h * cfg[2];
-            int r = (int) cfg[3], g = (int) cfg[4], b = (int) cfg[5];
-            double alpha = cfg[6];
-
-            gc.setStroke(Color.rgb(r, g, b, alpha));
-            gc.setLineWidth(1.5);
-
-        // 演示模式下的 UI 更新
-        final double displayFps = fps;
-        final boolean detected = faceDetected;
-        Platform.runLater(() -> {
-            // 更新视频画面为演示模式提示
-            if (fxImage != null) {
-                videoView.setImage(fxImage);
-            } else {
-                // 创建一个简单的演示图像
-                javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(640, 480);
-                javafx.scene.canvas.GraphicsContext gc = canvas.getGraphicsContext2D();
-                gc.setFill(javafx.scene.paint.Color.BLACK);
-                gc.fillRect(0, 0, 640, 480);
-                gc.setFill(javafx.scene.paint.Color.WHITE);
-                gc.fillText("演示模式", 300, 240);
-                gc.setFill(javafx.scene.paint.Color.GRAY);
-                gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
-                videoView.setImage(canvas.snapshot(null, null));
-            }
-
-            // 绘制模拟的人脸关键点
-            drawEyeLandmarks(faces);
-
-            // 更新多脸监测卡片列表（右侧面板）
-            updateFaceList(faces);
-
-            // 更新人脸计数徽标
-            if (faceCountBadge != null) {
-                faceCountBadge.setText(String.valueOf(faces.size()));
-            }
-
-            // 更新帧率
-            if (displayFps > 0) {
-                fpsLabel.setText(String.format("%.1f fps", displayFps));
-            }
-
-            // 更新底部分辨率
-            if (detected && primaryFace != null) {
-                resolutionLabel.setText(String.format("演示: %d×%d",
-                        primaryFace.getImageWidth(), primaryFace.getImageHeight()));
-            } else {
-                resolutionLabel.setText("演示: 模拟数据");
-            }
-
-            // 演示模式下的报警逻辑
-            if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
-                // 演示模式下也播放报警声音
-                if (alarmMedia != null) {
-                    if (alarmPlayer != null) {
-                        alarmPlayer.stop();
-                        alarmPlayer.dispose();
-                    }
-                    alarmPlayer = new MediaPlayer(alarmMedia);
-
-                    // 应用截取时间
-                    double trimStart = AppConfig.getInstance().getAlarmTrimStart();
-                    double trimEnd = AppConfig.getInstance().getAlarmTrimEnd();
-                    if (trimStart >= 0 && trimEnd > trimStart) {
-                        alarmPlayer.seek(javafx.util.Duration.seconds(trimStart));
-                        // 使用 AnimationTimer 在到达结束时间时停止
-                        final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
-                            @Override
-                            public void handle(long now) {
-                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
-                                    alarmPlayer.stop();
-                                    this.stop();
-                                }
-                            }
-                        };
-                        trimTimer.start();
-                    }
-
-                    alarmPlayer.play();
-                }
-
-                // 显示演示模式的通知弹窗
-                if (AppConfig.getInstance().isNotificationEnabled()) {
-                    javafx.application.Platform.runLater(() -> {
-                        NotificationPopup.show(
-                                "演示模式 - 疲劳警告！",
-                                "检测到严重疲劳状态，请立即休息！",
-                                FatigueState.RED
-                        );
-                    });
-                }
-            }
-            lastAlertState = state;
-
-            // 更新底部模型状态
-            if (detected) {
-                modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
-            } else {
-                modelLabel.setText("演示: FaceMesh (模拟)");
-            }
-
-            // 演示模式状态显示
-            statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
-        });
-    }
-
     /**
      * 【Issue #5 修复】生成演示模式下的模拟人脸数据
      *
      * @return 包含模拟人脸关键点的列表
      */
-    private List<FaceLandmarks> generateDemoFace() {
+    List<FaceLandmarks> generateDemoFace() {
         List<FaceLandmarks> faces = new LinkedList<>();
 
         // 创建模拟的人脸关键点
@@ -1361,106 +1286,6 @@ public class MainController implements Initializable {
                 }
             }
 
-            // ===== 构建卡片 VBox =====
-            VBox card = new VBox(8);
-            card.getStyleClass().addAll("face-card", stateStyleClass);
-
-            // --- 卡片头部：编号 + 状态 ---
-            HBox header = new HBox(8);
-            header.setAlignment(Pos.CENTER_LEFT);
-            header.getStyleClass().add("card-header");
-
-            Label idBadge = new Label("#" + faceNum);
-            idBadge.getStyleClass().add("face-id-badge");
-
-            Label spacer = new Label();
-            HBox.setHgrow(spacer, Priority.ALWAYS);
-
-            Label stateLabel = new Label(faceState.getLabel());
-            stateLabel.getStyleClass().add("card-state");
-            stateLabel.setTextFill(Color.web(faceState.getColor()));
-
-            header.getChildren().addAll(idBadge, spacer, stateLabel);
-
-            // --- EAR 指标行 ---
-            HBox earRow = new HBox(8);
-            earRow.setAlignment(Pos.CENTER_LEFT);
-            earRow.getStyleClass().add("metric-row");
-
-            Label earLabel = new Label("EAR");
-            earLabel.getStyleClass().add("metric-label");
-            earLabel.setTextFill(Color.web("#8A8AA0"));
-            earLabel.setMinWidth(26);
-
-            double safeEar = Math.max(0, displayEar); // 负值时按0处理
-            ProgressBar earBar = new ProgressBar(Math.max(0, Math.min(1, safeEar / 0.4)));
-            earBar.getStyleClass().add("metric-bar");
-            earBar.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(earBar, Priority.ALWAYS);
-
-            Label earValue = new Label(String.format("%.3f", safeEar));
-            earValue.getStyleClass().add("metric-value-text");
-            earValue.setTextFill(Color.web("#4A4A6A"));
-            earValue.setMinWidth(38);
-            earValue.setAlignment(Pos.CENTER_RIGHT);
-
-            earRow.getChildren().addAll(earLabel, earBar, earValue);
-
-            // --- 疲劳指标行 ---
-            HBox fatigueRow = new HBox(8);
-            fatigueRow.setAlignment(Pos.CENTER_LEFT);
-            fatigueRow.getStyleClass().add("metric-row");
-
-            Label fatigueLabel = new Label("疲劳");
-            fatigueLabel.getStyleClass().add("metric-label");
-            fatigueLabel.setTextFill(Color.web("#8A8AA0"));
-            fatigueLabel.setMinWidth(26);
-
-            ProgressBar fatigueBar = new ProgressBar(faceFatigueIndex / 100.0);
-            fatigueBar.getStyleClass().addAll("metric-bar",
-                    faceState == FatigueState.RED ? "metric-bar-severe" :
-                    faceState == FatigueState.YELLOW ? "metric-bar-mild" : "metric-bar");
-            fatigueBar.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(fatigueBar, Priority.ALWAYS);
-
-            Label fatigueValue = new Label(String.format("%.0f", faceFatigueIndex));
-            fatigueValue.getStyleClass().add("metric-value-text");
-            fatigueValue.setTextFill(Color.web("#4A4A6A"));
-            fatigueValue.setMinWidth(38);
-            fatigueValue.setAlignment(Pos.CENTER_RIGHT);
-
-            fatigueRow.getChildren().addAll(fatigueLabel, fatigueBar, fatigueValue);
-
-            // --- 仪表环 (ProgressIndicator 80x80) ---
-            StackPane gaugeContainer = new StackPane();
-            gaugeContainer.getStyleClass().add("gauge-container");
-            gaugeContainer.setPrefSize(80, 80);
-            gaugeContainer.setMaxSize(80, 80);
-
-            ProgressIndicator gaugeRing = new ProgressIndicator(faceFatigueIndex / 100.0);
-            gaugeRing.getStyleClass().addAll("gauge-ring",
-                    faceState == FatigueState.RED ? "gauge-ring-severe" :
-                    faceState == FatigueState.YELLOW ? "gauge-ring-mild" : "gauge-ring");
-            gaugeRing.setPrefSize(80, 80);
-
-            VBox gaugeLabels = new VBox(2);
-            gaugeLabels.setAlignment(Pos.CENTER);
-            gaugeLabels.setMouseTransparent(true);
-
-            Label gaugeValue = new Label(String.format("%.0f", faceFatigueIndex));
-            gaugeValue.getStyleClass().add("gauge-value");
-            gaugeValue.setTextFill(Color.web("#4A4A6A"));
-
-            Label gaugeUnit = new Label("FATIGUE");
-            gaugeUnit.getStyleClass().add("gauge-unit");
-            gaugeUnit.setTextFill(Color.web("#8A8AA0"));
-
-            gaugeLabels.getChildren().addAll(gaugeValue, gaugeUnit);
-            gaugeContainer.getChildren().addAll(gaugeRing, gaugeLabels);
-
-            // --- 组装卡片 ---
-            card.getChildren().addAll(header, earRow, fatigueRow, gaugeContainer);
-            faceListPane.getChildren().add(card);
         }
     }
 
@@ -1510,16 +1335,6 @@ public class MainController implements Initializable {
         }
 
         // ===== 矩形框 =====
-        double minX = xPoints[0], maxX = xPoints[0];
-        double minY = yPoints[0], maxY = yPoints[0];
-        for (int i = 1; i < n; i++) {
-            if (xPoints[i] < minX) minX = xPoints[i];
-            if (xPoints[i] > maxX) maxX = xPoints[i];
-            if (yPoints[i] < minY) minY = yPoints[i];
-            if (yPoints[i] > maxY) maxY = yPoints[i];
-        }
-
-        double padding = 5.0;
         double rectX = minX - padding;
         double rectY = minY - padding;
         double rectW = (maxX - minX) + padding * 2;
