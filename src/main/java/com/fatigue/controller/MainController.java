@@ -2,7 +2,9 @@ package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
+import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.*;
 import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
@@ -29,8 +31,10 @@ import javafx.scene.shape.Circle;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
+import java.io.File;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.LinkedList;
@@ -129,6 +133,8 @@ public class MainController implements Initializable {
     // ========== 服务实例 ==========
 
     private final CameraService cameraService = new CameraService();
+    private final VideoFileService videoFileService = new VideoFileService();
+    private FrameSource activeSource;  // 当前活跃数据源
     private final FaceDetector faceDetector = new FaceDetector();
     private final EarCalculator earCalculator = new EarCalculator();
     private final FatigueJudge fatigueJudge = new FatigueJudge();
@@ -183,6 +189,15 @@ public class MainController implements Initializable {
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
+    /** 遮挡提示状态 */
+    private OcclusionHint currentOcclusionHint = OcclusionHint.NONE;
+
+    /** 遮挡提示防抖计数器（连续帧计数，避免瞬时遮挡误报） */
+    private int occlusionFrameCount = 0;
+
+    /** 遮挡提示触发所需连续帧数（约 0.3 秒 @15fps） */
+    private static final int OCCLUSION_DEBOUNCE_FRAMES = 5;
+
     /** 水下波纹动画 */
     private Timeline waveTimeline;
     private Canvas waveCanvas;
@@ -194,6 +209,18 @@ public class MainController implements Initializable {
     /** 智能体建议显示标签 */
     @FXML
     private Label agentAdviceLabel;
+
+    /** 遮挡提示标签（视频区域叠加层） */
+    @FXML
+    private Label occlusionHintLabel;
+
+    /** 视频文件选择按钮 */
+    @FXML
+    private Button videoFileButton;
+
+    /** 底部状态栏数据源模式标签 */
+    @FXML
+    private Label sourceModeLabel;
 
     /**
      * FXML 初始化回调 — 在所有 @FXML 字段注入后自动调用。
@@ -222,8 +249,36 @@ public class MainController implements Initializable {
         // 显式确保 Canvas 在 ImageView 之上（防止高频 setImage 时硬件渲染穿透）
         landmarkCanvas.toFront();
 
-        // 6. 注册摄像头帧回调 — 这是整个数据流的入口
+        // 5.1 设置视频文件按钮 tooltip
+        if (videoFileButton != null) {
+            javafx.scene.control.Tooltip tip = new javafx.scene.control.Tooltip("选择视频文件进行离线演示");
+            javafx.scene.control.Tooltip.install(videoFileButton, tip);
+        }
+
+        // 6. 注册帧回调 — 这是整个数据流的入口
         cameraService.setFrameCallback(this::processFrame);
+        videoFileService.setFrameCallback(this::processFrame);
+
+        // 6.1 根据配置选择数据源
+        String source = AppConfig.getInstance().getCameraSource();
+        if ("video".equals(source)) {
+            activeSource = videoFileService;
+            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+            String videoPath = AppConfig.getInstance().getVideoPath();
+            if (videoPath != null && !videoPath.isEmpty()) {
+                File videoFile = new File(videoPath);
+                if (videoFile.exists()) {
+                    try {
+                        videoFileService.loadFile(videoFile);
+                    } catch (Exception e) {
+                        System.err.println("[MainController] 预加载视频失败: " + e.getMessage());
+                        activeSource = cameraService;
+                    }
+                }
+            }
+        } else {
+            activeSource = cameraService;
+        }
 
         // 7. 运行时长定时器 — 每秒更新 timeLabel
         timerTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
@@ -249,16 +304,31 @@ public class MainController implements Initializable {
             Platform.runLater(() -> showAgentError(error));
         });
 
-        // 10. 默认自动开启摄像头
+        // 10. 默认自动开启监测
         Platform.runLater(() -> {
             try {
-                cameraService.start();
+                activeSource.start();
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
+                updateSourceModeLabel();
             } catch (Exception e) {
-                System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+                System.err.println("[MainController] 自动启动失败: " + e.getMessage());
+                // 如果视频源启动失败，回退到摄像头
+                if (activeSource == videoFileService) {
+                    activeSource = cameraService;
+                    try {
+                        cameraService.start();
+                        monitorStartTime = System.currentTimeMillis();
+                        timerTimeline.play();
+                        toggleButton.setText("停止监测");
+                        statusIndicator.setFill(Color.web("#A8E6CF"));
+                        updateSourceModeLabel();
+                    } catch (Exception e2) {
+                        System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                    }
+                }
             }
         });
 
@@ -275,8 +345,8 @@ public class MainController implements Initializable {
      */
     @FXML
     public void onToggleMonitor() {
-        if (cameraService.isRunning()) {
-            cameraService.stop();
+        if (activeSource.isRunning()) {
+            activeSource.stop();
             timerTimeline.stop();
             toggleButton.setText("开始监测");
             statusIndicator.setFill(Color.web("#B0B0C8"));
@@ -297,15 +367,19 @@ public class MainController implements Initializable {
             if (faceCountBadge != null) {
                 faceCountBadge.setText("0");
             }
+            currentOcclusionHint = OcclusionHint.NONE;
+            occlusionFrameCount = 0;
+            updateOcclusionHintUI();
         } else {
             try {
-                cameraService.start();
+                activeSource.start();
                 monitorStartTime = System.currentTimeMillis();
                 timerTimeline.play();
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#A8E6CF"));
+                updateSourceModeLabel();
             } catch (Exception e) {
-                new Alert(Alert.AlertType.ERROR, "摄像头打开失败: " + e.getMessage()).showAndWait();
+                new Alert(Alert.AlertType.ERROR, "启动失败: " + e.getMessage()).showAndWait();
             }
         }
     }
@@ -449,6 +523,34 @@ public class MainController implements Initializable {
         currentSmoothedEar = smoothedEar;
         currentEarValid = earValid;
 
+        // Step 3.6: 遮挡提示判定（防抖：连续 N 帧才触发）
+        OcclusionHint frameHint;
+        if (!faceDetected) {
+            frameHint = OcclusionHint.NO_FACE;
+        } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
+            frameHint = OcclusionHint.NO_FACE;
+        } else if (primaryFace.getQuality() == FaceQuality.LOW) {
+            frameHint = OcclusionHint.LOW_QUALITY;
+        } else if (!earValid && staleEarFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
+            frameHint = OcclusionHint.EYES_OCCLUDED;
+        } else if (!earValid) {
+            frameHint = currentOcclusionHint; // 保持上一帧状态，等待防抖
+        } else {
+            frameHint = OcclusionHint.NONE;
+        }
+
+        // 防抖：状态变化时重置计数，连续 N 帧才切换
+        if (frameHint != OcclusionHint.NONE && frameHint != currentOcclusionHint) {
+            occlusionFrameCount++;
+            if (occlusionFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
+                currentOcclusionHint = frameHint;
+                occlusionFrameCount = 0;
+            }
+        } else if (frameHint == OcclusionHint.NONE) {
+            currentOcclusionHint = OcclusionHint.NONE;
+            occlusionFrameCount = 0;
+        }
+
         // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
         if (frameCount % 30 == 0) {
             double adaptiveThr = earCalculator.getAdaptiveThreshold(
@@ -504,6 +606,9 @@ public class MainController implements Initializable {
                 resolutionLabel.setText(String.format("画境: %d×%d",
                         primaryFace.getImageWidth(), primaryFace.getImageHeight()));
             }
+
+            // 更新遮挡提示叠加层
+            updateOcclusionHintUI();
 
             // 报警逻辑
             if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
@@ -570,10 +675,122 @@ public class MainController implements Initializable {
             alarmPlayer.stop();
             alarmPlayer.dispose();
         }
-        cameraService.stop();
+        activeSource.stop();
         faceDetector.release();
         frameConverter.release();
         System.out.println("[MainController] 已关闭");
+    }
+
+    // ========== 遮挡提示 UI ==========
+
+    /**
+     * 更新遮挡提示叠加层的显示/隐藏。
+     * 仅在 EYES_OCCLUDED 状态时显示提示横幅。
+     */
+    private void updateOcclusionHintUI() {
+        if (occlusionHintLabel == null) return;
+
+        if (currentOcclusionHint == OcclusionHint.EYES_OCCLUDED) {
+            occlusionHintLabel.setText(currentOcclusionHint.getMessage());
+            occlusionHintLabel.setVisible(true);
+            occlusionHintLabel.setManaged(true);
+        } else {
+            occlusionHintLabel.setVisible(false);
+            occlusionHintLabel.setManaged(false);
+        }
+    }
+
+    /**
+     * 更新右侧面板空状态提示文案。
+     * 在 updateFaceList 中根据遮挡状态显示不同提示。
+     */
+    private String getEmptyStateMessage() {
+        return currentOcclusionHint.getMessage().isEmpty()
+                ? "暂无检测到人脸"
+                : currentOcclusionHint.getMessage();
+    }
+
+    // ========== 离线演示模式 ==========
+
+    /**
+     * 底部状态栏数据源模式标签更新。
+     */
+    private void updateSourceModeLabel() {
+        if (sourceModeLabel == null) return;
+        if (activeSource == videoFileService) {
+            sourceModeLabel.setText("离线演示");
+            sourceModeLabel.setTextFill(Color.web("#C3AED6"));
+        } else {
+            sourceModeLabel.setText("实时");
+            sourceModeLabel.setTextFill(Color.web("#B0B0C8"));
+        }
+    }
+
+    /**
+     * 工具栏视频文件选择按钮点击事件。
+     * 弹出文件选择器，加载视频文件并切换到离线演示模式。
+     */
+    @FXML
+    private void onSelectVideoFile() {
+        FileChooser fc = new FileChooser();
+        fc.setTitle("选择演示视频文件");
+        fc.getExtensionFilters().addAll(
+                new FileChooser.ExtensionFilter("视频文件", "*.mp4", "*.avi", "*.mkv", "*.mov", "*.flv", "*.wmv"),
+                new FileChooser.ExtensionFilter("所有文件", "*.*"));
+
+        // 从上次选择的目录开始
+        String lastPath = AppConfig.getInstance().getVideoPath();
+        if (lastPath != null && !lastPath.isEmpty()) {
+            File lastFile = new File(lastPath);
+            if (lastFile.getParentFile() != null && lastFile.getParentFile().exists()) {
+                fc.setInitialDirectory(lastFile.getParentFile());
+            }
+        }
+
+        javafx.stage.Stage owner = null;
+        if (statusIndicator != null && statusIndicator.getScene() != null) {
+            owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
+        }
+        File selected = fc.showOpenDialog(owner);
+        if (selected == null) return;
+
+        // 停止当前数据源
+        boolean wasRunning = activeSource.isRunning();
+        if (wasRunning) {
+            activeSource.stop();
+        }
+
+        // 加载视频文件
+        try {
+            videoFileService.loadFile(selected);
+            videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
+            activeSource = videoFileService;
+
+            // 持久化配置
+            AppConfig.getInstance().setCameraSource("video");
+            AppConfig.getInstance().setVideoPath(selected.getAbsolutePath());
+            AppConfig.getInstance().save();
+
+            updateSourceModeLabel();
+
+            // 自动开始播放
+            if (wasRunning || !activeSource.isRunning()) {
+                activeSource.start();
+                monitorStartTime = System.currentTimeMillis();
+                timerTimeline.play();
+                toggleButton.setText("停止监测");
+                statusIndicator.setFill(Color.web("#A8E6CF"));
+            }
+
+            System.out.println("[MainController] 已切换到离线演示: " + selected.getName());
+        } catch (Exception e) {
+            new Alert(Alert.AlertType.ERROR, "视频加载失败: " + e.getMessage()).showAndWait();
+            // 回退到摄像头
+            activeSource = cameraService;
+            AppConfig.getInstance().setCameraSource("camera");
+            AppConfig.getInstance().save();
+            updateSourceModeLabel();
+        }
     }
 
     // ========== 水下波纹动画 ==========
@@ -654,7 +871,7 @@ public class MainController implements Initializable {
         faceListPane.getChildren().clear();
 
         if (faces == null || faces.isEmpty()) {
-            Label emptyLabel = new Label("暂无检测到人脸");
+            Label emptyLabel = new Label(getEmptyStateMessage());
             emptyLabel.getStyleClass().add("empty-state-label");
             emptyLabel.setTextFill(Color.web("#C0C0D0"));
             emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");

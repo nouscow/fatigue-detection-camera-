@@ -357,11 +357,13 @@ ProgressBar (metric-bar, 3px高)
             <Pane HBox.hgrow="ALWAYS"/>
             <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
                     styleClass="btn-monitor"/>
+            <Button fx:id="videoFileButton" text="选择文件" onAction="#onSelectVideoFile"
+                    styleClass="btn-video-file"/>
             <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
             <Label fx:id="fpsLabel" text="-- fps" styleClass="toolbar-fps"/>
             <Separator orientation="VERTICAL" styleClass="toolbar-divider"/>
             <Circle fx:id="statusIndicator" radius="4" styleClass="toolbar-status-dot"/>
-            <Label text="待机" styleClass="toolbar-status-text"/>
+            <Label fx:id="sourceModeLabel" text="📷 摄像头" styleClass="toolbar-status-text"/>
             <Button fx:id="settingsButton" text="⚙" onAction="#onOpenSettings"
                     styleClass="btn-settings" prefWidth="36" prefHeight="36"/>
         </HBox>
@@ -376,6 +378,9 @@ ProgressBar (metric-bar, 3px高)
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
                        preserveRatio="false" smooth="true"/>
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
+            <Label fx:id="occlusionHintLabel" styleClass="occlusion-hint"
+                   text="" visible="false" mouseTransparent="true"
+                   StackPane.alignment="CENTER"/>
         </StackPane>
     </center>
 
@@ -462,6 +467,14 @@ ProgressBar (metric-bar, 3px高)
 }
 .btn-monitor:hover { -fx-background-color: #F5F0FF; -fx-border-color: #C3AED6; }
 
+/* ── 视频文件选择按钮 ── */
+.btn-video-file {
+    -fx-background-color: #F0ECF5;
+    -fx-border-color: #E0DCE8; -fx-border-radius: 20; -fx-background-radius: 20;
+    -fx-text-fill: #5A5A7A; -fx-font-size: 12px; -fx-padding: 6 18 6 18;
+}
+.btn-video-file:hover { -fx-background-color: #F5F0FF; -fx-border-color: #C3AED6; }
+
 /* ── 齿轮设置按钮 ── */
 .btn-settings {
     -fx-background-color: transparent;
@@ -471,6 +484,16 @@ ProgressBar (metric-bar, 3px高)
 
 /* ── 视频区域 ── */
 .video-pane { -fx-background-color: #2A2540; }
+
+/* ── 遮挡提示浮层 ── */
+.occlusion-hint {
+    -fx-background-color: rgba(255,211,182,0.90);
+    -fx-background-radius: 8;
+    -fx-text-fill: #4A4A6A;
+    -fx-font-size: 16px; -fx-font-weight: 500;
+    -fx-padding: 12 32 12 32;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.10), 12, 0, 0, 4);
+}
 
 /* ── 右侧面板 ── */
 .face-list-panel { -fx-background-color: #FFFFFF; -fx-pref-width: 340; }
@@ -515,8 +538,10 @@ ProgressBar (metric-bar, 3px高)
 | `.toolbar-status-text` | 状态文字 Label | "待机" 等文字 |
 | `.toolbar-divider` | Separator 分隔线 | 薰衣草淡色 |
 | `.btn-monitor` | Button 监测按钮 | Pill 形状，雾薰衣草底 |
+| `.btn-video-file` | Button 视频文件选择 | Pill 形状，雾薰衣草底 |
 | `.btn-settings` | Button 齿轮按钮 | 透明底，薰衣草边框，18px |
 | `.video-pane` | StackPane 视频区 | 640x480 深紫背景 |
+| `.occlusion-hint` | Label 遮挡提示浮层 | 浅琥珀底半透明，16px 字号，居中覆盖在视频区 |
 | `.face-list-panel` | VBox 右侧面板 | 340px 宽，纯白底 |
 | `.face-list-header` | HBox 面板头部 | 人数徽标 + 标题 + 副标题 |
 | `.face-list-num` | Label 人数徽标 | 薰衣草圆底，紫色数字 |
@@ -579,11 +604,16 @@ Dialog (settings-dialog, bg: #FDF6F0)
        │    ├── 轻度阈值: Slider (10-80) + 实时数值 Label
        │    └── 重度阈值: Slider (30-100) + 实时数值 Label
        │
-       ├── ── 高级参数 ── (settings-section)
-       │    ├── 人脸丢失超时: Spinner (30-600) + "帧" 单位
-       │    └── 报警音效: ComboBox (内置音效) + "自定义..." Button + "试听" Button
-       │
-       └── 按钮: "保存" (OK_DONE) + "取消" (CANCEL_CLOSE)
+        ├── ── 高级参数 ── (settings-section)
+        │    ├── 人脸丢失超时: Spinner (30-600) + "帧" 单位
+        │    └── 报警音效: ComboBox (内置音效) + "自定义..." Button + "试听" Button
+        │
+        ├── ── 演示 ── (settings-section)
+        │    ├── 视频源: ComboBox (摄像头 / 视频文件)
+        │    ├── 视频文件: TextField + "浏览..." Button (FileChooser)
+        │    └── 循环播放: CheckBox
+        │
+        └── 按钮: "保存" (OK_DONE) + "取消" (CANCEL_CLOSE)
 ```
 
 ### 保存行为
@@ -609,5 +639,7 @@ Dialog (settings-dialog, bg: #FDF6F0)
 | P1 | 仪表环 ProgressIndicator + 状态色切换 | 卡片内仪表 |
 | P1 | 卡片样式类切换 (normal/mild/severe) | 状态视觉反馈 |
 | P1 | 状态指示点颜色动画 | 工具栏状态反馈 |
+| P1 | 遮挡提示浮层 (occlusion-hint) | 视频区空状态提示 |
+| P1 | 视频文件选择按钮 (btn-video-file) | 离线演示模式 |
 | P2 | 状态切换过渡动画 | 交互细节 |
 | P2 | 预警闪烁动画（珊瑚粉脉冲） | 预警视觉反馈 |
