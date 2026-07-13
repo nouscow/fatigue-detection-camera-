@@ -732,8 +732,8 @@ public class SettingsDialog {
                 if (durationSec > 7.5) {
                     player.stop();
                     player.dispose();
-                    // 弹出截取对话框
-                    showTrimDialog(audioFile, pathField, nameLabel, comboBox, owner);
+                    // 弹出截取对话框，传入已知的时长
+                    showTrimDialog(audioFile, pathField, nameLabel, comboBox, owner, durationSec);
                 } else {
                     // 时长符合要求，直接使用
                     player.dispose();
@@ -769,7 +769,8 @@ public class SettingsDialog {
      * 显示音频截取对话框。
      */
     private static void showTrimDialog(File audioFile, TextField pathField, Label nameLabel, 
-                                       ComboBox<String> comboBox, javafx.stage.Stage owner) {
+                                       ComboBox<String> comboBox, javafx.stage.Stage owner,
+                                       double totalDuration) {
         Dialog<ButtonType> trimDialog = new Dialog<>();
         trimDialog.setTitle("截取音频");
         trimDialog.setHeaderText("音频超过7.5秒，请截取需要的部分（最长7.5秒）");
@@ -786,59 +787,42 @@ public class SettingsDialog {
         content.setPadding(new Insets(16));
         content.getStyleClass().add("settings-dialog");
         
-        // 播放器
         String url = audioFile.toURI().toString();
-        javafx.scene.media.Media media = new javafx.scene.media.Media(url);
-        javafx.scene.media.MediaPlayer player = new javafx.scene.media.MediaPlayer(media);
         
-        // 总时长
-        double totalDuration = media.getDuration().toSeconds();
+        // 使用调用方传入的可靠时长，而非 media.getDuration()（可能返回 UNKNOWN/NaN）
         Label durationLabel = new Label(String.format("总时长: %.2f 秒", totalDuration));
         durationLabel.getStyleClass().add("settings-label");
         
-        // 滑块：起始时间和结束时间
+        // 滑块：起始时间和结束时间（无刻度线，保证拖动平滑）
         Slider startSlider = new Slider(0, totalDuration, 0);
-        startSlider.setShowTickLabels(true);
-        startSlider.setShowTickMarks(true);
-        startSlider.setMajorTickUnit(Math.max(1, totalDuration / 10));
+        startSlider.setShowTickLabels(false);
+        startSlider.setShowTickMarks(false);
         startSlider.setBlockIncrement(0.1);
         startSlider.setPrefWidth(300);
         startSlider.getStyleClass().add("trim-slider");
         
         Slider endSlider = new Slider(0, totalDuration, Math.min(7.5, totalDuration));
-        endSlider.setShowTickLabels(true);
-        endSlider.setShowTickMarks(true);
-        endSlider.setMajorTickUnit(Math.max(1, totalDuration / 10));
+        endSlider.setShowTickLabels(false);
+        endSlider.setShowTickMarks(false);
         endSlider.setBlockIncrement(0.1);
         endSlider.setPrefWidth(300);
         endSlider.getStyleClass().add("trim-slider");
         
         Label startLabel = new Label(String.format("开始: %.2f 秒", 0.0));
-        Label endLabel = new Label(String.format("结束: %.2f 秒", Math.min(7.5, totalDuration)));
+        Label endLabel = new Label(String.format("结束: %.2f 秒 (%.2f 秒)", Math.min(7.5, totalDuration), Math.min(7.5, totalDuration)));
         
-        // 限制截取长度不超过7.5秒
+        // 两个滑块完全独立移动，互不影响
         endSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
-            double start = startSlider.getValue();
             double end = newVal.doubleValue();
-            if (end - start > 7.5) {
-                endSlider.setValue(start + 7.5);
-            }
-            if (end <= start) {
-                endSlider.setValue(start + 0.5);
-            }
-            endLabel.setText(String.format("结束: %.2f 秒 (%.2f 秒)", end, end - start));
+            double start = startSlider.getValue();
+            endLabel.setText(String.format("结束: %.2f 秒 (%.2f 秒)", end, Math.max(0, end - start)));
         });
         
         startSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
-            double end = endSlider.getValue();
             double start = newVal.doubleValue();
-            if (end - start > 7.5) {
-                startSlider.setValue(end - 7.5);
-            }
-            if (start >= end) {
-                startSlider.setValue(end - 0.5);
-            }
+            double end = endSlider.getValue();
             startLabel.setText(String.format("开始: %.2f 秒", start));
+            endLabel.setText(String.format("结束: %.2f 秒 (%.2f 秒)", end, Math.max(0, end - start)));
         });
         
         // 播放/暂停按钮
@@ -867,7 +851,8 @@ public class SettingsDialog {
             javafx.animation.AnimationTimer timer = new javafx.animation.AnimationTimer() {
                 @Override
                 public void handle(long now) {
-                    if (trimPlayer.getCurrentTime().toSeconds() >= endTime) {
+                    if (trimPlayer != null && trimPlayer.getCurrentTime() != null
+                            && trimPlayer.getCurrentTime().toSeconds() >= endTime) {
                         trimPlayer.stop();
                         this.stop();
                     }
@@ -915,20 +900,33 @@ public class SettingsDialog {
         
         trimDialog.setResultConverter(btn -> {
             if (btn == confirmBtn) {
+                double startTime = startSlider.getValue();
+                double endTime = endSlider.getValue();
+                
+                // 校验截取范围
+                if (endTime <= startTime) {
+                    endTime = startTime + 0.5;
+                }
+                if (endTime - startTime > 7.5) {
+                    endTime = startTime + 7.5;
+                    javafx.scene.control.Alert warn = new javafx.scene.control.Alert(
+                            javafx.scene.control.Alert.AlertType.WARNING);
+                    warn.setHeaderText(null);
+                    warn.setContentText("截取范围超过 7.5 秒，已自动调整为 7.5 秒");
+                    warn.initOwner(trimDialog.getOwner());
+                    warn.showAndWait();
+                }
+                
                 // 保存原文件路径和截取信息
                 pathField.setText(audioFile.getAbsolutePath());
                 nameLabel.setText(audioFile.getName() + " (已截取)");
                 comboBox.setValue("自定义...");
                 
                 // 存储截取信息到 UserData，供保存时使用
-                double startTime = startSlider.getValue();
-                double endTime = endSlider.getValue();
                 pathField.setUserData(new double[]{startTime, endTime});
                 
-                player.dispose();
                 return confirmBtn;
             } else {
-                player.dispose();
                 return null;
             }
         });
