@@ -825,7 +825,8 @@ public class MainController implements Initializable {
                         final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
                             @Override
                             public void handle(long now) {
-                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
+                                if (alarmPlayer != null && alarmPlayer.getCurrentTime() != null
+                                        && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
                                     alarmPlayer.stop();
                                     this.stop();
                                 }
@@ -999,7 +1000,8 @@ public class MainController implements Initializable {
                         final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
                             @Override
                             public void handle(long now) {
-                                if (alarmPlayer != null && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
+                                if (alarmPlayer != null && alarmPlayer.getCurrentTime() != null
+                                        && alarmPlayer.getCurrentTime().toSeconds() >= trimEnd) {
                                     alarmPlayer.stop();
                                     this.stop();
                                 }
