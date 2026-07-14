@@ -28,11 +28,11 @@ public class EarBaselineManager {
     /** 基线校准采样计数 */
     private int baselineSamples = 0;
 
-    /** 基线校准所需的最少采样数（约 2 秒 @30fps） */
-    private static final int BASELINE_MIN_SAMPLES = 60;
+    /** 基线校准所需的最少采样数（约 1 秒 @30fps） */
+    private static final int BASELINE_MIN_SAMPLES = 30;
 
-    /** 基线更新的学习率 */
-    private static final double BASELINE_ALPHA = 0.02;
+    /** 基线更新的学习率（越大适应越快，但越不稳定） */
+    private static final double BASELINE_ALPHA = 0.05;
 
     /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
     private static final double BASELINE_MIN_EAR = 0.10;
@@ -41,7 +41,7 @@ public class EarBaselineManager {
     private final Deque<Double> earRangeHistory = new ArrayDeque<>();
 
     /** EAR 范围追踪窗口大小 */
-    private static final int EAR_RANGE_WINDOW = 60;
+    private static final int EAR_RANGE_WINDOW = 40;
 
     /**
      * 更新自适应 EAR 基线。
