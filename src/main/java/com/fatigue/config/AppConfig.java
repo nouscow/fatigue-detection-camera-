@@ -355,6 +355,38 @@ public class AppConfig {
         ensureGroup("agent").addProperty("model", val);
     }
 
+    // ========== 数据库配置 ==========
+
+    /** 是否启用数据库 */
+    public boolean isDatabaseEnabled() {
+        return getBoolean("database", "enabled", false);
+    }
+
+    /** 数据库 JDBC URL */
+    public String getDatabaseUrl() {
+        return getString("database", "url", "jdbc:postgresql://localhost:5432/fatigue");
+    }
+
+    /** 数据库用户名 */
+    public String getDatabaseUser() {
+        return getString("database", "user", "fatigue");
+    }
+
+    /** 数据库密码 */
+    public String getDatabasePassword() {
+        return getString("database", "password", "fatigue123");
+    }
+
+    /** 数据库连接池最大连接数 */
+    public int getDatabaseMaxPoolSize() {
+        return getInt("database", "maxPoolSize", 5);
+    }
+
+    /** 降级数据库 URL（H2 内存数据库） */
+    public String getDatabaseFallbackUrl() {
+        return getString("database", "fallbackUrl", "jdbc:h2:mem:fatigue;MODE=PostgreSQL");
+    }
+
     /**
      * 将当前内存中的配置写入 config.json 文件。
      * setter 只修改内存，调用 save() 后才持久化到磁盘。
