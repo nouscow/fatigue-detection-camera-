@@ -1,7 +1,7 @@
 {
   "camera": {
     "index": 0,
-    "brightness": 0,
+    "brightness": -1,
     "autoExposure": true,
     "source": "camera",
     "videoPath": "",
@@ -26,9 +26,9 @@
     "lostTimeout": 180
   },
   "alarm": {
-    "sound": "C:\\Users\\zhiwu\\Downloads\\はじめての、東京(初到东京)-33.mp3",
-    "trimStart": 20.777777194976807,
-    "trimEnd": 21.277777194976807
+    "sound": "D:\\CloudMusic\\电台节目\\RaphieI - 《云·原神》动画短片——第二篇.mp3",
+    "trimStart": 0.0,
+    "trimEnd": 7.5
   },
   "notification": {
     "enabled": true
@@ -37,5 +37,13 @@
     "enabled": false,
     "endpoint": "https://api.openai.com/v1/chat/completions",
     "model": "gpt-3.5-turbo"
+  },
+  "database": {
+    "enabled": true,
+    "url": "jdbc:postgresql://localhost:5432/fatigue",
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:mem:fatigue;MODE=PostgreSQL"
   }
 }
