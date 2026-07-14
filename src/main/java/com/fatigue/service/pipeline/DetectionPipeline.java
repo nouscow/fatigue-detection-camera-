@@ -125,8 +125,10 @@ public class DetectionPipeline {
      * @return 质量最高的人脸
      */
     private FaceLandmarks selectBestFace(List<FaceLandmarks> faces) {
+        // FaceQuality.ordinal(): HIGH=0, MEDIUM=1, LOW=2, INVALID=3
+        // 使用 min() 选择 ordinal 最小的（即质量最高的）
         return faces.stream()
-            .max(Comparator.comparingInt(f -> f.getQuality().ordinal()))
+            .min(Comparator.comparingInt(f -> f.getQuality().ordinal()))
             .orElse(faces.get(0));
     }
 

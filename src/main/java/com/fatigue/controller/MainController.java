@@ -146,9 +146,9 @@ public class MainController implements Initializable {
 
     // ========== 运行时状态 ==========
 
-    /** EAR 平滑用的历史队列（最近 5 帧） */
+    /** EAR 平滑用的历史队列（最近 3 帧） */
     private final Queue<Double> earHistory = new LinkedList<>();
-    private static final int EAR_SMOOTH_WINDOW = 5;
+    private static final int EAR_SMOOTH_WINDOW = 3;
 
     /** 帧率计算 */
     private long lastFpsTime = System.currentTimeMillis();
@@ -178,13 +178,13 @@ public class MainController implements Initializable {
     private double lastValidRawEar = -1;
 
     /** 【Issue #3 修复】EAR 跳跃阈值：如果 EAR 变化超过此值，认为是关键点跳跃而非真实闭眼 */
-    private static final double EAR_JUMP_THRESHOLD = 0.10;
+    private static final double EAR_JUMP_THRESHOLD = 0.18;
 
     /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
     private int staleEarFrameCount = 0;
 
-    /** C1: 最大回退帧数（约 2 秒 @15fps），超过后注入"不确定"状态 */
-    private static final int MAX_STALE_FRAMES = 30;
+    /** C1: 最大回退帧数（约 0.8 秒 @15fps），超过后注入"不确定"状态 */
+    private static final int MAX_STALE_FRAMES = 12;
 
     /** C2: 当前帧是否在使用回退 EAR（用于判断是否更新自适应系统） */
     private boolean usingFallbackEar = false;
