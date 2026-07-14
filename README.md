@@ -673,3 +673,4 @@ docs(readme): 补充安装步骤与使用示例
 ## 许可证
 
 本项目仅用于课程学习，不作商业用途。
+[点击跳转github仓库](https://github.com/nouscow/fatigue-detection-camera-)
