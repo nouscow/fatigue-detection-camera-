@@ -81,7 +81,9 @@
 
 ### 拓展三：数据库存储
 
-- [ ] ⬜ PostgreSQL 选型与依赖（designer 樊）
+- [x] ✅ PostgreSQL 选型与依赖（designer 樊）
+- [x] ✅ docker-compose 配置（designer 樊）
+- [x] ✅ H2 内存数据库降级方案（designer 樊）
 - [ ] ⬜ 表结构设计（persons/sessions/records）
 - [ ] ⬜ FaceDataRepository（DAO）
 - [ ] ⬜ 个人档案/历史记录面板
