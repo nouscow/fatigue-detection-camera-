@@ -1326,6 +1326,8 @@ public class MainController implements Initializable {
                                 double canvasWidth, double canvasHeight, String color,
                                 int faceNumber, double earValue) {
         if (points.length < 3) return;
+        // EAR < 0 表示无效，不显示眼睛轮廓
+        if (earValue < 0) return;
 
         double scaleX = canvasWidth;
         double scaleY = canvasHeight;
@@ -1354,23 +1356,6 @@ public class MainController implements Initializable {
             gc.setStroke(Color.web(color, 0.8));
             gc.setLineWidth(1.5);
             gc.strokeRect(rectX, rectY, rectW, rectH);
-
-            // EAR 标签
-            String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
-            double textX = rectX;
-            double textY = rectY - 2;
-            gc.setFill(Color.rgb(0, 0, 0, 0.6));
-            gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
-            gc.setFill(Color.web("#E8E0F0"));
-            gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
-            gc.fillText(earText, textX + 3, textY - 2);
-        } else {
-            // 虚线矩形框（表示轮廓不可用但 EAR 可用）
-            gc.setStroke(Color.web(color, 0.6));
-            gc.setLineWidth(1.0);
-            gc.setLineDashes(6, 4);
-            gc.strokeRect(rectX, rectY, rectW, rectH);
-            gc.setLineDashes(null);
 
             // EAR 标签
             String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
