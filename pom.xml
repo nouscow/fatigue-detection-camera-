@@ -118,6 +118,8 @@
                 <configuration>
                     <mainClass>com.fatigue.Launcher</mainClass>
                     <options>
+                        <!-- 消除 "Unsupported JavaFX configuration" 警告 -->
+                        <option>-Dprism.order=sw</option>
                         <!-- 如果需要更大堆内存，取消下面的注释 -->
                         <!-- <option>-Xmx512m</option> -->
                     </options>
