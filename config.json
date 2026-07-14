@@ -1,9 +1,7 @@
 {
   "camera": {
     "index": 0,
-
-    "brightness": -19,
-
+    "brightness": -1,
     "autoExposure": true,
     "source": "camera",
     "videoPath": "",
@@ -28,11 +26,9 @@
     "lostTimeout": 180
   },
   "alarm": {
-
-    "sound": "audio/beep.wav",
-    "trimStart": -1.0,
-    "trimEnd": -1.0
-
+    "sound": "D:\\CloudMusic\\电台节目\\RaphieI - 《云·原神》动画短片——第二篇.mp3",
+    "trimStart": 0.0,
+    "trimEnd": 7.5
   },
   "notification": {
     "enabled": true
