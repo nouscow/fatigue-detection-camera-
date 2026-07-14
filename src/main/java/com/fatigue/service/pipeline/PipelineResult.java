@@ -1,0 +1,172 @@
+package com.fatigue.service.pipeline;
+
+import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
+import com.fatigue.model.FatigueState;
+
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 检测流水线处理结果 - DetectionPipeline.processFrame() 的返回值
+ *
+ * <p>此类封装了从原始帧到疲劳判定的完整流程输出，
+ * 包含所有UI更新所需的数据，避免在Controller中分散访问多个Service。</p>
+ *
+ * <p>与 DetectionResult 的区别：
+ * <ul>
+ *   <li>DetectionResult: 纯数据模型，可用于报告、持久化等场景</li>
+ *   <li>PipelineResult: 面向UI更新的即时结果，包含更多调试信息</li>
+ * </ul>
+ */
+public class PipelineResult {
+
+    /** 检测到的人脸列表 */
+    private final List<FaceLandmarks> detectedFaces;
+
+    /** 平均EAR值（-1表示无效） */
+    private final double averageEar;
+
+    /** EAR值是否有效 */
+    private final boolean earValid;
+
+    /** 最佳人脸的质量等级 */
+    private final FaceQuality bestFaceQuality;
+
+    /** 当前疲劳指数（0-100） */
+    private final double fatigueIndex;
+
+    /** 当前疲劳状态 */
+    private final FatigueState fatigueState;
+
+    /** 使用的EAR阈值（用于调试） */
+    private final double usedThreshold;
+
+    /** 置信度（用于加权计算） */
+    private final double confidence;
+
+    /** 是否无人脸 */
+    private final boolean noFace;
+
+    /**
+     * 构造流水线结果。
+     *
+     * @param faces 检测到的人脸列表
+     * @param avgEar 平均EAR值
+     * @param valid EAR是否有效
+     * @param quality 最佳人脸质量
+     * @param fatigueIdx 疲劳指数
+     * @param state 疲劳状态
+     * @param threshold 使用的EAR阈值
+     * @param conf 置信度
+     */
+    public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
+                         FaceQuality quality, double fatigueIdx, FatigueState state,
+                         double threshold, double conf) {
+        this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
+        this.averageEar = avgEar;
+        this.earValid = valid;
+        this.bestFaceQuality = quality != null ? quality : FaceQuality.INVALID;
+        this.fatigueIndex = fatigueIdx;
+        this.fatigueState = state != null ? state : FatigueState.NORMAL;
+        this.usedThreshold = threshold;
+        this.confidence = conf;
+        this.noFace = faces == null || faces.isEmpty();
+    }
+
+    /**
+     * 创建无人脸的结果。
+     */
+    public static PipelineResult noFace() {
+        return new PipelineResult(
+            Collections.emptyList(),
+            -1.0,
+            false,
+            FaceQuality.INVALID,
+            0.0,
+            FatigueState.NORMAL,
+            0.0,
+            0.0
+        );
+    }
+
+    // ========== Getters ==========
+
+    public List<FaceLandmarks> getDetectedFaces() {
+        return detectedFaces;
+    }
+
+    public double getAverageEar() {
+        return averageEar;
+    }
+
+    public boolean isEarValid() {
+        return earValid;
+    }
+
+    public FaceQuality getBestFaceQuality() {
+        return bestFaceQuality;
+    }
+
+    public double getFatigueIndex() {
+        return fatigueIndex;
+    }
+
+    public FatigueState getFatigueState() {
+        return fatigueState;
+    }
+
+    public double getUsedThreshold() {
+        return usedThreshold;
+    }
+
+    public double getConfidence() {
+        return confidence;
+    }
+
+    public boolean isNoFace() {
+        return noFace;
+    }
+
+    /**
+     * 获取最佳质量的人脸（用于绘制）。
+     */
+    public FaceLandmarks getBestFace() {
+        if (detectedFaces.isEmpty()) {
+            return null;
+        }
+        return detectedFaces.stream()
+            .max((a, b) -> Integer.compare(b.getQuality().ordinal(), a.getQuality().ordinal()))
+            .orElse(detectedFaces.get(0));
+    }
+
+    /**
+     * 判断是否为重度疲劳状态。
+     */
+    public boolean isRedState() {
+        return fatigueState == FatigueState.RED;
+    }
+
+    /**
+     * 判断是否为轻度疲劳状态。
+     */
+    public boolean isYellowState() {
+        return fatigueState == FatigueState.YELLOW;
+    }
+
+    /**
+     * 判断是否为正常状态。
+     */
+    public boolean isNormalState() {
+        return fatigueState == FatigueState.NORMAL;
+    }
+
+    @Override
+    public String toString() {
+        return String.format(
+            "PipelineResult{faces=%d, ear=%.3f, quality=%s, fatigue=%.1f, state=%s, threshold=%.3f}",
+            detectedFaces.size(), averageEar, bestFaceQuality, fatigueIndex,
+            fatigueState.getLabel(), usedThreshold
+        );
+    }
+}
