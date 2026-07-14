@@ -6,6 +6,7 @@ import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.*;
+import com.fatigue.service.pipeline.DetectionPipeline;
 import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -140,12 +141,14 @@ public class MainController implements Initializable {
     private final FatigueJudge fatigueJudge = new FatigueJudge();
     private final FrameConverter frameConverter = new FrameConverter();
     private final AutoExposureService autoExposureService = new AutoExposureService();
+    private final EarBaselineManager baselineManager = new EarBaselineManager();
+    private DetectionPipeline detectionPipeline;  // 重构后的检测流水线编排器
 
     // ========== 运行时状态 ==========
 
-    /** EAR 平滑用的历史队列（最近 5 帧） */
+    /** EAR 平滑用的历史队列（最近 3 帧） */
     private final Queue<Double> earHistory = new LinkedList<>();
-    private static final int EAR_SMOOTH_WINDOW = 5;
+    private static final int EAR_SMOOTH_WINDOW = 3;
 
     /** 帧率计算 */
     private long lastFpsTime = System.currentTimeMillis();
@@ -175,13 +178,13 @@ public class MainController implements Initializable {
     private double lastValidRawEar = -1;
 
     /** 【Issue #3 修复】EAR 跳跃阈值：如果 EAR 变化超过此值，认为是关键点跳跃而非真实闭眼 */
-    private static final double EAR_JUMP_THRESHOLD = 0.10;
+    private static final double EAR_JUMP_THRESHOLD = 0.18;
 
     /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
     private int staleEarFrameCount = 0;
 
-    /** C1: 最大回退帧数（约 2 秒 @15fps），超过后注入"不确定"状态 */
-    private static final int MAX_STALE_FRAMES = 30;
+    /** C1: 最大回退帧数（约 0.8 秒 @15fps），超过后注入"不确定"状态 */
+    private static final int MAX_STALE_FRAMES = 12;
 
     /** C2: 当前帧是否在使用回退 EAR（用于判断是否更新自适应系统） */
     private boolean usingFallbackEar = false;
@@ -259,8 +262,21 @@ public class MainController implements Initializable {
         // 1. 加载配置
         AppConfig.getInstance().load();
 
-        // 2. 初始化人脸检测器
+        // 2. 初始化人脸检测器（保留旧实例用于向后兼容）
         faceDetector.init();
+
+        // 2.1 初始化新的 FaceDetectorService 并创建检测流水线编排器（重构核心）
+        FaceDetectorService faceDetectorService = new FaceDetectorService();
+        faceDetectorService.init();  // 加载 ONNX 模型和 Haar 级联
+        
+        detectionPipeline = new DetectionPipeline(
+                faceDetectorService,
+                earCalculator,
+                baselineManager,
+                fatigueJudge,
+                autoExposureService
+        );
+        System.out.println("[MainController] DetectionPipeline 已初始化");
 
         // 3. 加载报警音效（从配置路径加载，支持 MP3/MP4/WAV）
         loadAlarmSound();
@@ -599,40 +615,34 @@ public class MainController implements Initializable {
     private void processFrame(org.bytedeco.javacv.Frame frame) {
         // 【Issue #5 修复】演示模式：如果处于演示模式，则跳过摄像头帧处理，直接生成模拟数据
         if (demoMode) {
-            // 在演示模式下，我们仍然需要模拟一些基本的处理步骤
-            // 生成模拟的图像（黑色背景）
             javafx.scene.image.Image fxImage = null;
-
-            // 生成模拟人脸数据
             List<FaceLandmarks> faces = generateDemoFace();
-
-            // 模拟的帧处理逻辑
             processDemoFrame(faces, fxImage);
             return;
         }
 
-        // Step 0: 自动曝光 — 测量画面亮度并更新亮度补偿（在帧转换前执行，使后续处理使用最新亮度值）
-        autoExposureService.update(frame);
+        // 【重构核心】使用 DetectionPipeline 处理帧（自动曝光 → 人脸检测 → EAR计算 → 疲劳判定）
+        com.fatigue.service.pipeline.PipelineResult pipelineResult = detectionPipeline.processFrame(frame);
 
-        // Step 1: 帧格式转换
+        // 注意：frameConverter.convert() 仍需在 Pipeline 处理后调用，因为 Pipeline 不返回 JavaFX Image
         javafx.scene.image.Image fxImage = frameConverter.convert(frame);
 
-        // Step 2: 多人脸检测（返回所有人脸，按面积降序排列）
-        List<FaceLandmarks> faces = faceDetector.detectAll(frame);
-
-        // 释放克隆帧的原生内存（CameraService.clone() 分配的 buffer 必须手动释放）
-        frame.close();
-
-        // Step 3: EAR 计算（使用最大脸 = 列表第一张脸）
-        double rawEar = 0.0;
-        boolean faceDetected = !faces.isEmpty();
-        boolean earValid = false; // EAR 值是否有效（眼睛可见）
+        // 从 PipelineResult 提取数据供后续使用
+        List<FaceLandmarks> faces = pipelineResult.getDetectedFaces();
+        boolean faceDetected = !pipelineResult.isNoFace();
+        double rawEar = pipelineResult.getAverageEar();
+        boolean earValid = pipelineResult.isEarValid();
         FaceLandmarks primaryFace = faceDetected ? faces.get(0) : null;
+        FatigueState state = pipelineResult.getFatigueState();
+
+        // 【旧代码已迁移到 Pipeline】Step 0-2 由 Pipeline 内部执行，此处不再重复调用
+        // autoExposureService.update(frame);  // ← Pipeline Step 1
+        // List<FaceLandmarks> faces = faceDetector.detectAll(frame);  // ← Pipeline Step 2
+        
+        // C1: EAR 回退机制（Pipeline 不处理此逻辑，由 Controller 层决定）
         if (faceDetected) {
             noFaceFrameCount = 0; // 有人脸时重置计数
-            rawEar = earCalculator.calculateAverageEar(primaryFace);
-            earValid = (rawEar >= 0); // -1 表示双眼都不可见
-
+            
             // 【Issue #3 修复】EAR 跳跃检测：如果 EAR 变化过大，认为是关键点跳跃而非真实闭眼
             if (earValid && lastValidRawEar >= 0) {
                 double earDelta = Math.abs(rawEar - lastValidRawEar);
@@ -697,24 +707,17 @@ public class MainController implements Initializable {
                 noFaceFrameCount = 0;
             }
         }
+        
+        // 【重构】平滑 EAR 计算（用于 UI 显示，Controller 层维护平滑队列）
         double smoothedEar = earCalculator.smoothEar(
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // Step 3.5: 自适应 EAR 基线校准 + EAR 范围追踪（仅真实有效 EAR 参与，C2: 回退 EAR 不更新自适应系统）
-        if (earValid && !usingFallbackEar) {
-            earCalculator.updateBaseline(smoothedEar);
-            earCalculator.updateEarRange(rawEar);
-        }
-
-        // Step 4: 疲劳判定（使用自适应范围阈值，C2: 回退 EAR 使用低置信度）
-        if (earValid) {
-            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(
-                    AppConfig.getInstance().getEarThreshold());
-            double confidence = usingFallbackEar ? 0.3 : 1.0;
-            fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
-        }
-        FatigueState state = fatigueJudge.getCurrentState();
+        // 【重构】基线更新和疲劳判定已由 Pipeline 执行（Step 6 & 8），此处不再重复调用
+        // earCalculator.updateBaseline(smoothedEar);  // ← Pipeline Step 6
+        // earCalculator.updateEarRange(rawEar);        // ← Pipeline 内部处理
+        // fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);  // ← Pipeline Step 8
+        // FatigueState state = fatigueJudge.getCurrentState();  // ← 从 PipelineResult 获取
 
         // 存储当前帧状态供 updateFaceList 使用
         currentSmoothedEar = smoothedEar;
@@ -750,13 +753,13 @@ public class MainController implements Initializable {
 
         // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
         if (frameCount % 30 == 0) {
-            double adaptiveThr = earCalculator.getAdaptiveThreshold(
+            double adaptiveThr = baselineManager.getCalibratedThreshold(
                     AppConfig.getInstance().getEarThreshold());
             System.out.printf("[DEBUG] 帧#%d | 人脸:%s | EAR原始:%.4f | EAR平滑:%.4f | " +
                             "earValid:%s | 基线:%.4f | 自适应阈值:%.4f | 疲劳:%.1f | 状态:%s | " +
                             "亮度:%.1f | 曝光调整:%d%n",
                     frameCount, faceDetected, rawEar, smoothedEar, earValid,
-                    earCalculator.getBaselineEar(),
+                    baselineManager.getBaselineEar(),
                     adaptiveThr,
                     fatigueJudge.getFatigueIndex(), state,
                     autoExposureService.getSmoothedBrightness(),
@@ -869,6 +872,10 @@ public class MainController implements Initializable {
             // 更新网络状态（仅在有网络检测功能时）
             // 网络状态更新已在 startNetworkMonitor() 中处理
         });
+
+        // 释放克隆帧的原生内存（CameraService.clone() 分配的 buffer 必须手动释放）
+        // 必须在所有 frame 使用完成后才能释放（包括 frameConverter.convert）
+        frame.close();
     }
 
     /**
