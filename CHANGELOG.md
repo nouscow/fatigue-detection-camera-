@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-07-14 · D6 任务调整：PostgreSQL 转交 + 新增 coder 李 任务
+
+**参与人**：designer 樊
+
+### 任务变更
+
+| 变更 | 说明 |
+|------|------|
+| PostgreSQL 选型；JDBC 依赖 | 负责人由 coder 李 → designer 樊（D10） |
+| 新增：软件单体式重构 | coder 李（D7） |
+| 新增：config 首次启动生成 | coder 李（D7） |
+
+---
+
 ## 2026-07-14 · D6 眼部关键点误跳 Bug 修复
 
 **参与人**：coder 李
