@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-07-14 · D6 交互问题修复验证（designer 樊 逐项确认）
+
+**参与人**：designer 樊
+
+### 验证结果
+
+D5 端到端测试发现的 5 个交互问题已由 coder 李（#1/#2/#3）和 designer 樊（#4/#5）完成修复，designer 樊 逐项回归验证通过。
+
+| # | 问题 | 修复人 | 验证结论 |
+|---|------|--------|----------|
+| 1 | 自动曝光默认未启用 | 李 | ✅ config.json / AppConfig getter / 默认生成三层一致为 true |
+| 2 | 半手遮脸错误猜测眼部位置 | 李 | ✅ FaceDetector 空间验证 + EarCalculator EAR 范围过滤，多层防御 |
+| 3 | 抬头/低头关键点误跳 | 李 | ✅ 眼鼻距离空间检测 + EAR 跳变时序检测，双重机制 |
+| 4 | 摄像头前遮挡物无提示 | 樊 | ✅ OcclusionHint 枚举 + 5帧防抖 + UI浮层显示"请勿遮挡人脸" |
+| 5 | 无摄像头无法演示 | 樊 | ✅ FrameSource 抽象 + VideoFileService + 演示模式 + 设置面板UI |
+
+---
+
 ## 2026-07-14 · D6 任务调整：PostgreSQL 转交 + 新增 coder 李 任务
 
 **参与人**：designer 樊

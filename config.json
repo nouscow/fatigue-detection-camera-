@@ -1,7 +1,9 @@
 {
   "camera": {
     "index": 0,
+
     "brightness": -19,
+
     "autoExposure": true,
     "source": "camera",
     "videoPath": "",
@@ -26,9 +28,11 @@
     "lostTimeout": 180
   },
   "alarm": {
+
     "sound": "audio/beep.wav",
     "trimStart": -1.0,
     "trimEnd": -1.0
+
   },
   "notification": {
     "enabled": true
@@ -37,5 +41,13 @@
     "enabled": false,
     "endpoint": "https://api.openai.com/v1/chat/completions",
     "model": "gpt-3.5-turbo"
+  },
+  "database": {
+    "enabled": true,
+    "url": "jdbc:postgresql://localhost:5432/fatigue",
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:mem:fatigue;MODE=PostgreSQL"
   }
 }
