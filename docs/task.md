@@ -62,6 +62,8 @@
 - [ ] ⬜ 阶段审查：确认 D6 修复的 Bug 均已验证通过
 - [ ] ⬜ 回归测试：光照/角度/遮挡场景全面复测
 - [ ] ⬜ 拓展功能技术方案设计
+- [ ] ⬜ 软件单体式重构（coder 李）
+- [ ] ⬜ config 首次启动生成（coder 李）
 - [ ] ⬜ 整理用户手册反馈
 
 ---
@@ -79,7 +81,7 @@
 
 ### 拓展三：数据库存储
 
-- [ ] ⬜ PostgreSQL 选型与依赖
+- [ ] ⬜ PostgreSQL 选型与依赖（designer 樊）
 - [ ] ⬜ 表结构设计（persons/sessions/records）
 - [ ] ⬜ FaceDataRepository（DAO）
 - [ ] ⬜ 个人档案/历史记录面板
