@@ -1,7 +1,7 @@
 {
   "camera": {
     "index": 0,
-    "brightness": -11,
+    "brightness": -13,
     "autoExposure": true,
     "source": "camera",
     "videoPath": "",
