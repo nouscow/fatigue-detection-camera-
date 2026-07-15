@@ -60,7 +60,7 @@ public class SettingsDialog {
 
         // ===== 构建各分类面板 =====
         // 用 LinkedHashMap 保持插入顺序
-        Map<String, GridPane> panels = new LinkedHashMap<>();
+        Map<String, javafx.scene.Node> panels = new LinkedHashMap<>();
         Map<String, Label> categoryLabels = new LinkedHashMap<>();
         String[] selectedCategory = {null};
 
@@ -567,6 +567,327 @@ public class SettingsDialog {
         demoGrid.add(resetDemoBtn, 0, row);
         panels.put("演示", demoGrid);
 
+        // ---------- 6. 个人档案 ----------
+        VBox profilePanel = new VBox(0);
+        profilePanel.setPadding(new Insets(0));
+
+        // 顶部标题栏
+        Label profileTitle = new Label("个人档案与历史记录");
+        profileTitle.getStyleClass().add("settings-section");
+        profileTitle.setPadding(new Insets(12, 16, 8, 16));
+
+        // 工具栏：新增人员、搜索框
+        TextField searchField = new TextField();
+        searchField.setPromptText("搜索姓名/工号...");
+        searchField.setPrefWidth(160);
+        searchField.getStyleClass().add("settings-hint");
+        Button addPersonBtn = new Button("+ 新增人员");
+        addPersonBtn.getStyleClass().add("btn-settings");
+        HBox toolBar = new HBox(8, addPersonBtn, searchField);
+        toolBar.setAlignment(Pos.CENTER_LEFT);
+        toolBar.setPadding(new Insets(0, 16, 8, 16));
+
+        // 主体：左右分栏
+        SplitPane splitPane = new SplitPane();
+        splitPane.setDividerPositions(0.35);
+
+        // -- 左侧：人员列表 --
+        VBox leftBox = new VBox(4);
+        leftBox.setPadding(new Insets(0, 8, 0, 8));
+
+        Label personListLabel = new Label("人员列表");
+        personListLabel.getStyleClass().add("settings-label");
+
+        ListView<com.fatigue.db.entity.Person> personListView = new ListView<>();
+        personListView.setPrefHeight(320);
+        personListView.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(com.fatigue.db.entity.Person item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    String name = item.getName() != null ? item.getName() : "";
+                    String dept = item.getDepartment() != null ? item.getDepartment() : "";
+                    String eid = item.getEmployeeId() != null ? item.getEmployeeId() : "";
+                    Label nameLabel = new Label(name);
+                    nameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13;");
+                    Label detailLabel = new Label(eid + (dept.isEmpty() ? "" : " · " + dept));
+                    detailLabel.setStyle("-fx-text-fill: #888; -fx-font-size: 11;");
+                    VBox cell = new VBox(2, nameLabel, detailLabel);
+                    setGraphic(cell);
+                    setText(null);
+                }
+            }
+        });
+
+        HBox personBtnBox = new HBox(6);
+        personBtnBox.setPadding(new Insets(6, 0, 0, 0));
+        Button editPersonBtn = new Button("编辑");
+        editPersonBtn.getStyleClass().add("btn-settings");
+        Button deletePersonBtn = new Button("删除");
+        deletePersonBtn.getStyleClass().add("btn-settings");
+        personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn);
+
+        leftBox.getChildren().addAll(personListLabel, personListView, personBtnBox);
+        leftBox.setMinWidth(180);
+
+        // -- 右侧：会话记录列表 --
+        VBox rightBox = new VBox(4);
+        rightBox.setPadding(new Insets(0, 8, 0, 8));
+
+        Label sessionListLabel = new Label("历史会话记录");
+        sessionListLabel.getStyleClass().add("settings-label");
+
+        ListView<com.fatigue.db.entity.Session> sessionListView = new ListView<>();
+        sessionListView.setPrefHeight(320);
+        sessionListView.setCellFactory(lv -> new ListCell<>() {
+            @Override
+            protected void updateItem(com.fatigue.db.entity.Session item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    String time = item.getStartTime() != null ? item.getStartTime().toString().replace("T", " ").substring(0, 16) : "--";
+                    long dur = item.getDurationSeconds() != null ? item.getDurationSeconds() : 0;
+                    String state = item.getFinalState() != null ? item.getFinalState() : "NORMAL";
+                    String stateText = switch (state) {
+                        case "RED" -> "重度疲劳";
+                        case "YELLOW" -> "轻度疲劳";
+                        default -> "正常";
+                    };
+                    String stateColor = switch (state) {
+                        case "RED" -> "#FF8B94";
+                        case "YELLOW" -> "#FFD3B6";
+                        default -> "#A8E6CF";
+                    };
+                    Label timeLabel = new Label(time);
+                    timeLabel.setStyle("-fx-font-size: 12;");
+                    Label infoLabel = new Label(String.format("时长: %d分%d秒  状态: %s", dur / 60, dur % 60, stateText));
+                    infoLabel.setStyle("-fx-text-fill: #666; -fx-font-size: 11;");
+                    Label stateIndicator = new Label("●");
+                    stateIndicator.setStyle("-fx-text-fill: " + stateColor + "; -fx-font-size: 14;");
+                    HBox topRow = new HBox(6, stateIndicator, timeLabel);
+                    topRow.setAlignment(Pos.CENTER_LEFT);
+                    VBox cell = new VBox(2, topRow, infoLabel);
+                    setGraphic(cell);
+                    setText(null);
+                }
+            }
+        });
+
+        HBox sessionBtnBox = new HBox(6);
+        sessionBtnBox.setPadding(new Insets(6, 0, 0, 0));
+        Button viewDetailBtn = new Button("查看详情");
+        viewDetailBtn.getStyleClass().add("btn-settings");
+        Button deleteSessionBtn = new Button("删除");
+        deleteSessionBtn.getStyleClass().add("btn-settings");
+        Button exportCsvBtn = new Button("导出CSV");
+        exportCsvBtn.getStyleClass().add("btn-settings");
+        sessionBtnBox.getChildren().addAll(viewDetailBtn, deleteSessionBtn, exportCsvBtn);
+
+        rightBox.getChildren().addAll(sessionListLabel, sessionListView, sessionBtnBox);
+
+        splitPane.getItems().addAll(leftBox, rightBox);
+
+        // 底部统计信息
+        Label profileStats = new Label("共 0 人 | 0 次会话 | 总监测 0 小时");
+        profileStats.getStyleClass().add("settings-hint");
+        profileStats.setPadding(new Insets(8, 16, 8, 16));
+
+        profilePanel.getChildren().addAll(profileTitle, toolBar, splitPane, profileStats);
+
+        // 加载数据
+        com.fatigue.db.FaceDataRepository profileRepo = new com.fatigue.db.FaceDataRepository();
+        java.util.concurrent.atomic.AtomicReference<com.fatigue.db.entity.Person> selectedPerson = new java.util.concurrent.atomic.AtomicReference<>();
+
+        Runnable refreshPersons = () -> {
+            java.util.List<com.fatigue.db.entity.Person> persons = profileRepo.getAllPersons();
+            personListView.getItems().setAll(persons);
+            selectedPerson.set(null);
+            sessionListView.getItems().clear();
+            profileStats.setText(String.format("共 %d 人 | 0 次会话 | 总监测 0 小时", persons.size()));
+        };
+        refreshPersons.run();
+
+        personListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
+            selectedPerson.set(newVal);
+            if (newVal != null) {
+                java.util.List<com.fatigue.db.entity.Session> sessions = profileRepo.getSessionsByPerson(newVal.getId());
+                sessionListView.getItems().setAll(sessions);
+                long totalSeconds = sessions.stream().mapToLong(s -> s.getDurationSeconds() != null ? s.getDurationSeconds() : 0).sum();
+                profileStats.setText(String.format("共 %d 人 | %d 次会话 | 总监测 %.1f 小时",
+                        personListView.getItems().size(), sessions.size(), totalSeconds / 3600.0));
+            } else {
+                sessionListView.getItems().clear();
+            }
+        });
+
+        // 搜索过滤
+        searchField.textProperty().addListener((obs, oldVal, newVal) -> {
+            String query = newVal == null ? "" : newVal.trim().toLowerCase();
+            if (query.isEmpty()) {
+                personListView.getItems().setAll(profileRepo.getAllPersons());
+            } else {
+                personListView.getItems().setAll(
+                    profileRepo.getAllPersons().stream()
+                        .filter(p -> (p.getName() != null && p.getName().toLowerCase().contains(query))
+                                || (p.getEmployeeId() != null && p.getEmployeeId().toLowerCase().contains(query)))
+                        .toList()
+                );
+            }
+        });
+
+        // 新增人员
+        addPersonBtn.setOnAction(e -> {
+            Dialog<com.fatigue.db.entity.Person> personDialog = new Dialog<>();
+            personDialog.setTitle("新增人员");
+            personDialog.setHeaderText(null);
+            if (dialog.getOwner() != null) personDialog.initOwner(dialog.getOwner());
+            personDialog.getDialogPane().getStylesheets().add(
+                    SettingsDialog.class.getResource("/css/style.css").toExternalForm());
+            ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+            ButtonType cancelBtn2 = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+            personDialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn2);
+
+            GridPane g = createGrid();
+            TextField nameF = new TextField(); nameF.setPromptText("必填"); nameF.setPrefWidth(180);
+            TextField eidF = new TextField(); eidF.setPromptText("如 EMP001"); eidF.setPrefWidth(180);
+            TextField deptF = new TextField(); deptF.setPromptText("如 技术部"); deptF.setPrefWidth(180);
+            TextArea notesF = new TextArea(); notesF.setPrefRowCount(2); notesF.setPrefWidth(180);
+            addRow(g, 0, "姓名", nameF, "必填");
+            addRow(g, 1, "工号", eidF, "可选");
+            addRow(g, 2, "部门", deptF, "可选");
+            addRow(g, 3, "备注", notesF, "可选");
+            g.getColumnConstraints().addAll(col(80), col(200), col(160));
+            personDialog.getDialogPane().setContent(g);
+
+            personDialog.setResultConverter(btn -> {
+                if (btn == okBtn) {
+                    String name = nameF.getText().trim();
+                    if (name.isEmpty()) return null;
+                    com.fatigue.db.entity.Person p = new com.fatigue.db.entity.Person(name, eidF.getText().trim(), deptF.getText().trim());
+                    p.setNotes(notesF.getText().trim());
+                    return p;
+                }
+                return null;
+            });
+            personDialog.showAndWait().ifPresent(p -> {
+                profileRepo.insertPerson(p);
+                refreshPersons.run();
+            });
+        });
+
+        // 编辑人员
+        editPersonBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Person p = personListView.getSelectionModel().getSelectedItem();
+            if (p == null) { return; }
+            Dialog<com.fatigue.db.entity.Person> personDialog = new Dialog<>();
+            personDialog.setTitle("编辑人员");
+            personDialog.setHeaderText(null);
+            if (dialog.getOwner() != null) personDialog.initOwner(dialog.getOwner());
+            personDialog.getDialogPane().getStylesheets().add(
+                    SettingsDialog.class.getResource("/css/style.css").toExternalForm());
+            ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+            ButtonType cancelBtn2 = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+            personDialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn2);
+
+            GridPane g = createGrid();
+            TextField nameF = new TextField(p.getName() != null ? p.getName() : ""); nameF.setPrefWidth(180);
+            TextField eidF = new TextField(p.getEmployeeId() != null ? p.getEmployeeId() : ""); eidF.setPrefWidth(180);
+            TextField deptF = new TextField(p.getDepartment() != null ? p.getDepartment() : ""); deptF.setPrefWidth(180);
+            TextArea notesF = new TextArea(); notesF.setPrefRowCount(2); notesF.setPrefWidth(180);
+            notesF.setText(p.getNotes() != null ? p.getNotes() : "");
+            addRow(g, 0, "姓名", nameF, "必填");
+            addRow(g, 1, "工号", eidF, "可选");
+            addRow(g, 2, "部门", deptF, "可选");
+            addRow(g, 3, "备注", notesF, "可选");
+            g.getColumnConstraints().addAll(col(80), col(200), col(160));
+            personDialog.getDialogPane().setContent(g);
+
+            personDialog.setResultConverter(btn -> {
+                if (btn == okBtn) {
+                    String name = nameF.getText().trim();
+                    if (name.isEmpty()) return null;
+                    p.setName(name);
+                    p.setEmployeeId(eidF.getText().trim());
+                    p.setDepartment(deptF.getText().trim());
+                    p.setNotes(notesF.getText().trim());
+                    return p;
+                }
+                return null;
+            });
+            personDialog.showAndWait().ifPresent(pp -> {
+                profileRepo.updatePerson(pp);
+                refreshPersons.run();
+            });
+        });
+
+        // 删除人员
+        deletePersonBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Person p = personListView.getSelectionModel().getSelectedItem();
+            if (p == null) return;
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要删除人员「" + p.getName() + "」及其所有会话记录吗？\n此操作不可撤销。",
+                    ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    profileRepo.deletePerson(p.getId());
+                    refreshPersons.run();
+                }
+            });
+        });
+
+        // 查看会话详情
+        viewDetailBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Session s = sessionListView.getSelectionModel().getSelectedItem();
+            if (s == null) return;
+            com.fatigue.db.entity.Person p = selectedPerson.get();
+            javafx.stage.Stage detailOwner = (dialog.getOwner() instanceof javafx.stage.Stage) ? (javafx.stage.Stage) dialog.getOwner() : null;
+            SessionDetailDialog.show(detailOwner, s, p, profileRepo);
+        });
+
+        // 删除会话
+        deleteSessionBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Session s = sessionListView.getSelectionModel().getSelectedItem();
+            if (s == null) return;
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要删除此会话记录吗？\n此操作不可撤销。",
+                    ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    profileRepo.deleteSession(s.getId());
+                    if (selectedPerson.get() != null) {
+                        sessionListView.getItems().setAll(profileRepo.getSessionsByPerson(selectedPerson.get().getId()));
+                    }
+                }
+            });
+        });
+
+        // 导出CSV（脱敏）
+        exportCsvBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Person p = selectedPerson.get();
+            if (p == null) { return; }
+            java.util.List<com.fatigue.db.entity.Session> sessions = profileRepo.getSessionsByPerson(p.getId());
+            if (sessions.isEmpty()) {
+                new Alert(Alert.AlertType.INFORMATION, "该人员暂无会话记录可导出。").showAndWait();
+                return;
+            }
+            javafx.stage.FileChooser fc = new javafx.stage.FileChooser();
+            fc.setTitle("导出CSV（脱敏）");
+            fc.setInitialFileName("fatigue_export_" + System.currentTimeMillis() + ".csv");
+            fc.getExtensionFilters().add(new javafx.stage.FileChooser.ExtensionFilter("CSV文件", "*.csv"));
+            File file = fc.showSaveDialog(dialog.getOwner());
+            if (file != null) {
+                com.fatigue.service.DataExportService.exportSessionsCsv(file, sessions);
+                new Alert(Alert.AlertType.INFORMATION, "已导出 " + sessions.size() + " 条记录到:\n" + file.getAbsolutePath()).showAndWait();
+            }
+        });
+
         // ===== 组装侧边栏 + 内容切换 =====
         for (String category : panels.keySet()) {
             Label catLabel = new Label(category);
@@ -677,20 +998,24 @@ public class SettingsDialog {
     /**
      * 切换分类面板：隐藏所有面板，显示选中面板，更新侧边栏高亮。
      */
-    private static void selectCategory(String category, Map<String, GridPane> panels,
+    private static void selectCategory(String category, Map<String, javafx.scene.Node> panels,
                                        StackPane contentArea, Map<String, Label> categoryLabels) {
         // 隐藏所有面板
-        for (GridPane panel : panels.values()) {
-            panel.setVisible(false);
-            panel.setManaged(false);
+        for (javafx.scene.Node panel : panels.values()) {
+            if (panel != null) {
+                panel.setVisible(false);
+                panel.setManaged(false);
+            }
         }
         // 显示选中面板
-        GridPane target = panels.get(category);
-        if (!contentArea.getChildren().contains(target)) {
-            contentArea.getChildren().add(target);
+        javafx.scene.Node target = panels.get(category);
+        if (target != null) {
+            if (!contentArea.getChildren().contains(target)) {
+                contentArea.getChildren().add(target);
+            }
+            target.setVisible(true);
+            target.setManaged(true);
         }
-        target.setVisible(true);
-        target.setManaged(true);
 
         // 更新侧边栏高亮
         for (Map.Entry<String, Label> entry : categoryLabels.entrySet()) {
