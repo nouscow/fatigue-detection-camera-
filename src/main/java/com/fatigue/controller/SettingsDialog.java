@@ -707,22 +707,32 @@ public class SettingsDialog {
         java.util.concurrent.atomic.AtomicReference<com.fatigue.db.entity.Person> selectedPerson = new java.util.concurrent.atomic.AtomicReference<>();
 
         Runnable refreshPersons = () -> {
-            java.util.List<com.fatigue.db.entity.Person> persons = profileRepo.getAllPersons();
-            personListView.getItems().setAll(persons);
-            selectedPerson.set(null);
-            sessionListView.getItems().clear();
-            profileStats.setText(String.format("共 %d 人 | 0 次会话 | 总监测 0 小时", persons.size()));
+            try {
+                java.util.List<com.fatigue.db.entity.Person> persons = profileRepo.getAllPersons();
+                personListView.getItems().setAll(persons);
+                selectedPerson.set(null);
+                sessionListView.getItems().clear();
+                profileStats.setText(String.format("共 %d 人 | 0 次会话 | 总监测 0 小时", persons.size()));
+            } catch (Exception ex) {
+                System.err.println("[SettingsDialog] 加载人员列表失败: " + ex.getMessage());
+                profileStats.setText("数据库连接失败: " + ex.getMessage());
+            }
         };
         refreshPersons.run();
 
         personListView.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
             selectedPerson.set(newVal);
             if (newVal != null) {
-                java.util.List<com.fatigue.db.entity.Session> sessions = profileRepo.getSessionsByPerson(newVal.getId());
-                sessionListView.getItems().setAll(sessions);
-                long totalSeconds = sessions.stream().mapToLong(s -> s.getDurationSeconds() != null ? s.getDurationSeconds() : 0).sum();
-                profileStats.setText(String.format("共 %d 人 | %d 次会话 | 总监测 %.1f 小时",
-                        personListView.getItems().size(), sessions.size(), totalSeconds / 3600.0));
+                try {
+                    java.util.List<com.fatigue.db.entity.Session> sessions = profileRepo.getSessionsByPerson(newVal.getId());
+                    sessionListView.getItems().setAll(sessions);
+                    long totalSeconds = sessions.stream().mapToLong(s -> s.getDurationSeconds() != null ? s.getDurationSeconds() : 0).sum();
+                    profileStats.setText(String.format("共 %d 人 | %d 次会话 | 总监测 %.1f 小时",
+                            personListView.getItems().size(), sessions.size(), totalSeconds / 3600.0));
+                } catch (Exception ex) {
+                    sessionListView.getItems().clear();
+                    profileStats.setText("加载会话失败: " + ex.getMessage());
+                }
             } else {
                 sessionListView.getItems().clear();
             }
@@ -731,15 +741,19 @@ public class SettingsDialog {
         // 搜索过滤
         searchField.textProperty().addListener((obs, oldVal, newVal) -> {
             String query = newVal == null ? "" : newVal.trim().toLowerCase();
-            if (query.isEmpty()) {
-                personListView.getItems().setAll(profileRepo.getAllPersons());
-            } else {
-                personListView.getItems().setAll(
-                    profileRepo.getAllPersons().stream()
-                        .filter(p -> (p.getName() != null && p.getName().toLowerCase().contains(query))
-                                || (p.getEmployeeId() != null && p.getEmployeeId().toLowerCase().contains(query)))
-                        .toList()
-                );
+            try {
+                if (query.isEmpty()) {
+                    personListView.getItems().setAll(profileRepo.getAllPersons());
+                } else {
+                    personListView.getItems().setAll(
+                        profileRepo.getAllPersons().stream()
+                            .filter(p -> (p.getName() != null && p.getName().toLowerCase().contains(query))
+                                    || (p.getEmployeeId() != null && p.getEmployeeId().toLowerCase().contains(query)))
+                            .toList()
+                    );
+                }
+            } catch (Exception ex) {
+                System.err.println("[SettingsDialog] 搜索失败: " + ex.getMessage());
             }
         });
 
@@ -778,8 +792,16 @@ public class SettingsDialog {
                 return null;
             });
             personDialog.showAndWait().ifPresent(p -> {
-                profileRepo.insertPerson(p);
-                refreshPersons.run();
+                try {
+                    long id = profileRepo.insertPerson(p);
+                    if (id > 0) {
+                        refreshPersons.run();
+                    } else {
+                        new Alert(Alert.AlertType.ERROR, "新增人员失败，请重试。").showAndWait();
+                    }
+                } catch (Exception ex) {
+                    new Alert(Alert.AlertType.ERROR, "数据库错误: " + ex.getMessage()).showAndWait();
+                }
             });
         });
 
@@ -823,8 +845,12 @@ public class SettingsDialog {
                 return null;
             });
             personDialog.showAndWait().ifPresent(pp -> {
-                profileRepo.updatePerson(pp);
-                refreshPersons.run();
+                try {
+                    profileRepo.updatePerson(pp);
+                    refreshPersons.run();
+                } catch (Exception ex) {
+                    new Alert(Alert.AlertType.ERROR, "更新失败: " + ex.getMessage()).showAndWait();
+                }
             });
         });
 
@@ -838,8 +864,12 @@ public class SettingsDialog {
             confirm.initOwner(dialog.getOwner());
             confirm.showAndWait().ifPresent(result -> {
                 if (result == ButtonType.YES) {
-                    profileRepo.deletePerson(p.getId());
-                    refreshPersons.run();
+                    try {
+                        profileRepo.deletePerson(p.getId());
+                        refreshPersons.run();
+                    } catch (Exception ex) {
+                        new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
+                    }
                 }
             });
         });
@@ -863,9 +893,13 @@ public class SettingsDialog {
             confirm.initOwner(dialog.getOwner());
             confirm.showAndWait().ifPresent(result -> {
                 if (result == ButtonType.YES) {
-                    profileRepo.deleteSession(s.getId());
-                    if (selectedPerson.get() != null) {
-                        sessionListView.getItems().setAll(profileRepo.getSessionsByPerson(selectedPerson.get().getId()));
+                    try {
+                        profileRepo.deleteSession(s.getId());
+                        if (selectedPerson.get() != null) {
+                            sessionListView.getItems().setAll(profileRepo.getSessionsByPerson(selectedPerson.get().getId()));
+                        }
+                    } catch (Exception ex) {
+                        new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
                     }
                 }
             });
