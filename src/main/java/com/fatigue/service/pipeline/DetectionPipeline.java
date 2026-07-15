@@ -81,7 +81,8 @@ public class DetectionPipeline {
 
         // Step 3: 无人脸处理
         if (faces == null || faces.isEmpty()) {
-            fatigueJudge.onNoFaceDetected();
+            // 注意：不再在此处调用 fatigueJudge.onNoFaceDetected()
+            // 由 MainController 统一管理疲劳判定，避免双重调用
             return PipelineResult.noFace();
         }
 
@@ -102,8 +103,8 @@ public class DetectionPipeline {
         // Step 7: 确定置信度
         double confidence = determineConfidence(bestFace.getQuality());
 
-        // Step 8: 疲劳判定
-        fatigueJudge.update(avgEar, threshold, confidence);
+        // Step 8: 疲劳判定 — 已由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
+        // Pipeline 不再直接调用 fatigueJudge，避免绕过 Controller 的 EAR 平滑/回退逻辑
 
         // Step 9: 构建结果
         return new PipelineResult(

@@ -135,11 +135,11 @@ class D6EyeLockingTest {
         }
 
         @Test
-        @DisplayName("俯视跳点到额头：eyeCenterY 远低于 noseY，dist < -0.30 → 拒绝")
+        @DisplayName("俯视跳点到额头：eyeCenterY 远低于 noseY，dist < -0.40 → 拒绝")
         void eyeJumpedToForehead_shouldFail() {
             List<Point> points = createNormalFaceWithEyes();
-            // 鼻尖在 Y=0.55，把左眼移到 Y=0.20（远高于鼻子，dist = -0.35 < -0.30）
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.20, 0.03);
+            // 鼻尖在 Y=0.55，把左眼移到 Y=0.10（远高于鼻子，dist = -0.45 < -0.40）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.10, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
@@ -160,16 +160,27 @@ class D6EyeLockingTest {
         }
 
         @Test
-        @DisplayName("边界值：dist ≈ -0.29 → 通过（接近下限但不触发拒绝）")
+        @DisplayName("边界值：dist ≈ -0.29 → 通过（接近下限但不触发拒绝，阈值 < -0.40）")
         void boundaryDistNeg030_shouldPass() {
             List<Point> points = createNormalFaceWithEyes();
-            // noseY=0.55, eyeY=0.26 → dist=-0.29，应通过
-            // 注：0.25-0.55 在 IEEE 754 下 = -0.30000000000000004 < -0.30，会触发拒绝
+            // noseY=0.55, eyeY=0.26 → dist=-0.29，应通过（条件是 < -0.40 才拒绝）
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.26, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "dist=-0.29 应通过（阈值 < -0.30 才拒绝）");
+                    "dist=-0.29 应通过（阈值 < -0.40 才拒绝）");
+        }
+
+        @Test
+        @DisplayName("边界值：dist ≈ -0.39 → 通过（正常低头范围，不应误拒）")
+        void boundaryDistNeg039_shouldPass() {
+            List<Point> points = createNormalFaceWithEyes();
+            // noseY=0.55, eyeY=0.16 → dist=-0.39，应通过（< -0.40 才拒绝）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.16, 0.03);
+            FaceLandmarks lm = buildLandmarks(points);
+
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
+                    "dist=-0.39 应通过（正常低头可达此值，阈值 < -0.40 才拒绝）");
         }
 
         @Test
@@ -375,8 +386,8 @@ class D6EyeLockingTest {
         @DisplayName("左眼跳到额头：左眼被 checkEyeNoseRelationship 拒绝")
         void leftEyeOnForehead_rejected() {
             List<Point> points = createNormalFaceWithEyes();
-            // 把左眼移到额头（Y=0.15，鼻尖 Y=0.55，dist=-0.40 < -0.30）
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.15, 0.03);
+            // 把左眼移到额头（Y=0.10，鼻尖 Y=0.55，dist=-0.45 < -0.40）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.10, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             // 验证 checkEyeNoseRelationship 确实拒绝
