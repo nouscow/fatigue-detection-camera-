@@ -91,9 +91,9 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D11** | — | ✅ FaceNet/ArcFace ONNX 选型；✅ 实现 embedding 提取 | — |
-| **D12** | — | ✅ detectAndRecognize()：embedding + 余弦相似度比对 | — |
-| **D13** | 监测卡片用「人名」替代 #N | ✅ PersonRegistry：未知脸提示命名并保存 embedding | — |
+| **D11** | ✅ FaceNet/ArcFace ONNX 选型；✅ 实现 embedding 提取 | — | — |
+| **D12** | ✅ detectAndRecognize()：embedding + 余弦相似度比对 | — | — |
+| **D13** | ✅ PersonRegistry：未知脸提示命名并保存 embedding；监测卡片用「人名」替代 #N | — | — |
 | **D14** | 设置面板「人脸库管理」 | embedding 比对阈值实测标定 | ✅ 用户手册人脸识别章节 |
 
 ### D15–D16：拓展联调 + 收尾

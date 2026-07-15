@@ -95,10 +95,10 @@
 
 ### 拓展二：人脸识别
 
-- [x] ✅ FaceNet/ArcFace ONNX 选型（coder 李，D11）
-- [x] ✅ embedding 提取（coder 李，D11）
-- [x] ✅ detectAndRecognize() + 余弦相似度比对（coder 李，D12）
-- [x] ✅ PersonRegistry 人脸注册管理（coder 李，D13）
+- [x] ✅ FaceNet/ArcFace ONNX 选型（designer 樊，D11）
+- [x] ✅ embedding 提取（designer 樊，D11）
+- [x] ✅ detectAndRecognize() + 余弦相似度比对（designer 樊，D12）
+- [x] ✅ PersonRegistry 人脸注册管理（designer 樊，D13）
 - [ ] ⬜ 设置面板人脸库管理 UI
 - [x] ✅ 用户手册人脸识别章节（ppter 沈，D14）
 
