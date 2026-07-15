@@ -146,7 +146,7 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | [spec.md](spec.md) | 技术规范：架构、算法、配置、UI 规范 |
 | [task.md](task.md) | 任务清单：当前任务与进度追踪 |
 | [plan.md](plan.md) | 迭代计划：20 天开发排期 |
-| [CHANGELOG.md](CHANGELOG.md) | 变更日志：团队协作记录 |
+| [CHANGELOG.md](docs/CHANGELOG.md) | 变更日志：团队协作记录 |
 | [原计划.md](原计划.md) | 项目企划书（已裁剪） |
 
 ## 目录结构
