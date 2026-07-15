@@ -699,6 +699,9 @@ public class SettingsDialog {
 
         profilePanel.getChildren().addAll(profileTitle, toolBar, splitPane, profileStats);
 
+        // 确保数据库已初始化
+        com.fatigue.db.DatabaseManager.getInstance().init();
+
         // 加载数据
         com.fatigue.db.FaceDataRepository profileRepo = new com.fatigue.db.FaceDataRepository();
         java.util.concurrent.atomic.AtomicReference<com.fatigue.db.entity.Person> selectedPerson = new java.util.concurrent.atomic.AtomicReference<>();
