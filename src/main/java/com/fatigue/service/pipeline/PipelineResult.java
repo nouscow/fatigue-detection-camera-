@@ -1,5 +1,6 @@
 package com.fatigue.service.pipeline;
 
+import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
@@ -48,8 +49,20 @@ public class PipelineResult {
     /** 是否无人脸 */
     private final boolean noFace;
 
+    /** 识别到的人员（人脸识别结果） */
+    private final Person identifiedPerson;
+
     /**
-     * 构造流水线结果。
+     * 构造流水线结果（兼容旧代码，无人脸识别）。
+     */
+    public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
+                         FaceQuality quality, double fatigueIdx, FatigueState state,
+                         double threshold, double conf) {
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, null);
+    }
+
+    /**
+     * 构造流水线结果（含人脸识别）。
      *
      * @param faces 检测到的人脸列表
      * @param avgEar 平均EAR值
@@ -59,10 +72,11 @@ public class PipelineResult {
      * @param state 疲劳状态
      * @param threshold 使用的EAR阈值
      * @param conf 置信度
+     * @param person 识别到的人员（可为 null）
      */
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
-                         double threshold, double conf) {
+                         double threshold, double conf, Person person) {
         this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
@@ -72,6 +86,7 @@ public class PipelineResult {
         this.usedThreshold = threshold;
         this.confidence = conf;
         this.noFace = faces == null || faces.isEmpty();
+        this.identifiedPerson = person;
     }
 
     /**
@@ -126,6 +141,10 @@ public class PipelineResult {
 
     public boolean isNoFace() {
         return noFace;
+    }
+
+    public Person getIdentifiedPerson() {
+        return identifiedPerson;
     }
 
     /**

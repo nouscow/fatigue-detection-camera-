@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS persons (
     employee_id VARCHAR(50)     UNIQUE,           -- 工号（可选）
     department  VARCHAR(100),                     -- 部门（可选）
     notes       TEXT,                             -- 备注
+    embedding   BLOB,                             -- 人脸特征向量（512维 float32）
     created_at  TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at  TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
