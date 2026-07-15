@@ -30,8 +30,11 @@ module com.fatigue {
     requires org.postgresql.jdbc;
     requires com.h2database;
 
+    // App 类（JavaFX LauncherImpl 需要反射构造 Application 实例）
+    exports com.fatigue to javafx.graphics, javafx.fxml;
+    opens com.fatigue to javafx.graphics, javafx.fxml;
+
     // FXML 控制器注入需要反射访问
-    opens com.fatigue to javafx.fxml;
     opens com.fatigue.controller to javafx.fxml;
 
     // Gson 序列化/反序列化需要反射访问私有字段
