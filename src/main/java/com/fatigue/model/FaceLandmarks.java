@@ -315,8 +315,8 @@ public class FaceLandmarks {
         }
 
         // 俯视跳点到额头：dist 绝对值过大（眼睛中心远高于鼻子）
-        // 阈值放宽到 -0.30，适应不同脸型/拍摄距离
-        if (dist < -0.30) {
+        // 阈值放宽到 -0.40，适应正常低头姿态（dist 可达 -0.35）并留足余量
+        if (dist < -0.40) {
             System.out.printf("[FaceLandmarks] 眼-鼻关系异常(俯视跳点): dist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
                     dist, eyeCenterY, noseY);
             return false;

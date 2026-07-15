@@ -763,7 +763,8 @@ public class FaceDetector {
             // 仰视跳点到鼻孔：eyeNoseDist ≈ 0 或正值
             // 俯视跳点到额头：eyeNoseDist 绝对值过大
             // 阈值与 FaceLandmarks.checkEyeNoseRelationship() 保持一致
-            if (eyeNoseDist > 0.03 || eyeNoseDist < -0.30) {
+            // 下限 -0.40：正常低头 dist 可达 -0.35，需留足余量避免误拒
+            if (eyeNoseDist > 0.03 || eyeNoseDist < -0.40) {
                 return FaceQuality.INVALID;
             }
         }
