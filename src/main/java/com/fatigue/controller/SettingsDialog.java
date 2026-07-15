@@ -581,7 +581,7 @@ public class SettingsDialog {
         TextField searchField = new TextField();
         searchField.setPromptText("搜索姓名/工号...");
         searchField.setPrefWidth(160);
-        searchField.getStyleClass().add("settings-hint");
+        searchField.getStyleClass().addAll("settings-hint", "profile-search-field");
         Button addPersonBtn = new Button("+ 新增人员");
         addPersonBtn.getStyleClass().add("btn-settings");
         Button exportCsvBtn = new Button("导出CSV");
@@ -595,6 +595,7 @@ public class SettingsDialog {
         TabPane tabPane = new TabPane();
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabPane.setPrefHeight(380);
+        tabPane.getStyleClass().add("profile-tab-pane");
 
         // ===== Tab 1: 人员管理 =====
         VBox personsTabContent = new VBox(6);
@@ -602,6 +603,7 @@ public class SettingsDialog {
 
         ListView<com.fatigue.db.entity.Person> personListView = new ListView<>();
         personListView.setPrefHeight(300);
+        personListView.getStyleClass().add("profile-list-view");
         personListView.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(com.fatigue.db.entity.Person item, boolean empty) {
@@ -614,9 +616,9 @@ public class SettingsDialog {
                     String dept = item.getDepartment() != null ? item.getDepartment() : "";
                     String eid = item.getEmployeeId() != null ? item.getEmployeeId() : "";
                     Label nameLabel = new Label(name);
-                    nameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13;");
+                    nameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #4A4A6A;");
                     Label detailLabel = new Label(eid + (dept.isEmpty() ? "" : " · " + dept));
-                    detailLabel.setStyle("-fx-text-fill: #888; -fx-font-size: 11;");
+                    detailLabel.setStyle("-fx-text-fill: #8A8AA0; -fx-font-size: 11px;");
                     VBox cell = new VBox(2, nameLabel, detailLabel);
                     setGraphic(cell);
                     setText(null);
@@ -640,11 +642,12 @@ public class SettingsDialog {
         sessionsTabContent.setPadding(new Insets(8));
 
         Label sessionHintLabel = new Label("请先在「人员管理」中选择人员");
-        sessionHintLabel.setStyle("-fx-text-fill: #999; -fx-font-size: 12;");
+        sessionHintLabel.getStyleClass().add("profile-hint-label");
         sessionHintLabel.setPadding(new Insets(8));
 
         ListView<com.fatigue.db.entity.Session> sessionListView = new ListView<>();
         sessionListView.setPrefHeight(300);
+        sessionListView.getStyleClass().add("profile-list-view");
         sessionListView.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(com.fatigue.db.entity.Session item, boolean empty) {
@@ -667,9 +670,9 @@ public class SettingsDialog {
                         default -> "#A8E6CF";
                     };
                     Label timeLabel = new Label(time);
-                    timeLabel.setStyle("-fx-font-size: 12;");
+                    timeLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #4A4A6A;");
                     Label infoLabel = new Label(String.format("时长: %d分%d秒  状态: %s", dur / 60, dur % 60, stateText));
-                    infoLabel.setStyle("-fx-text-fill: #666; -fx-font-size: 11;");
+                    infoLabel.setStyle("-fx-text-fill: #8A8AA0; -fx-font-size: 11px;");
                     Label stateIndicator = new Label("●");
                     stateIndicator.setStyle("-fx-text-fill: " + stateColor + "; -fx-font-size: 14;");
                     HBox topRow = new HBox(6, stateIndicator, timeLabel);
@@ -696,8 +699,7 @@ public class SettingsDialog {
 
         // 底部统计信息
         Label profileStats = new Label("共 0 人 | 0 次会话 | 总监测 0 小时");
-        profileStats.getStyleClass().add("settings-hint");
-        profileStats.setPadding(new Insets(8, 16, 8, 16));
+        profileStats.getStyleClass().add("profile-stats-label");
 
         profilePanel.getChildren().addAll(profileTitle, toolBar, tabPane, profileStats);
 
