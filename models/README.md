@@ -28,6 +28,32 @@ MediaPipe Face Mesh 的 ONNX 格式模型，用于 478 个面部关键点检测�
 > 历史备注：早期尝试过 OpenCV DNN 方案，但 OpenCV DNN 内部强制以 NCHW 解读所有
 > tensor 数据，无法正确运行 NHWC 模型。已于 2026-07-08 切换到 ONNX Runtime。
 
+## arcface.onnx（可选 — 人脸识别）
+
+ArcFace ResNet100 (int8 量化) ONNX 格式模型，用于人脸特征向量提取（512 维 embedding）。
+
+下载地址：
+https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx
+
+```bash
+# 在项目根目录执行
+wget https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx -O models/arcface.onnx
+```
+
+模型参数：
+- 输入：**112×112** NCHW `[1, 3, 112, 112]` RGB 图像，归一化到 [-1, 1]
+- 输出：512 维 L2 归一化特征向量
+- 文件大小：约 63 MB（int8 量化）
+- 推理引擎：**ONNX Runtime Java**
+- 相似度度量：余弦相似度（L2 归一化后等价于点积）
+- 默认阈值：0.6
+
+### 使用说明
+
+1. 下载模型文件到 `models/arcface.onnx`
+2. 启用人脸识别功能后，系统会自动加载模型
+3. 在设置面板中可调整相似度阈值
+
 ## haarcascade_frontalface_default.xml（必需 — 多人脸检测）
 
 OpenCV 内置的 Haar 级联人脸检测器，用于多人脸检测的第一步：快速定位人脸区域。
@@ -36,3 +62,12 @@ OpenCV 内置的 Haar 级联人脸检测器，用于多人脸检测的第一步�
 
 OpenCV 源码自带，也可从以下地址下载：
 https://github.com/opencv/opencv/blob/master/data/haarcascades/haarcascade_frontalface_default.xml
+
+## haarcascade_profileface.xml（可选 — 侧面人脸检测）
+
+OpenCV 内置的 Haar 级联侧面人脸检测器，用于提升侧脸检出率。
+
+与正脸级联并行检测，取并集后 NMS 去重。
+
+OpenCV 源码自带，也可从以下地址下载：
+https://github.com/opencv/opencv/blob/master/data/haarcascades/haarcascade_profileface.xml

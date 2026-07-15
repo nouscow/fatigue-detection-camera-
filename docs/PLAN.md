@@ -83,17 +83,17 @@
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | **D10** | ✅ PostgreSQL 选型；✅ JDBC 依赖（HikariCP）；✅ docker-compose；✅ H2 降级方案；✅ PostgreSQL 容器启动验证 | — | — |
-| **D11** | — | 表结构设计：persons/sessions/records | — |
-| **D12** | 新增「个人档案/历史记录」面板 | FaceDataRepository（DAO） | — |
+| **D11** | — | ✅ 表结构设计：persons/sessions/records | — |
+| **D12** | ✅ 新增「个人档案/历史记录」面板 | ✅ FaceDataRepository（DAO） | — |
 | **D13** | 与拓展二联动：识别到的人 → 自动关联历史记录 | 批量写入优化 | ✅ 数据隐私与导出说明文档 |
 
 ### D11–D14：拓展二 — 人脸识别
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D11** | — | FaceNet/ArcFace ONNX 选型；实现 embedding 提取 | — |
-| **D12** | — | detectAndRecognize()：embedding + 余弦相似度比对 | — |
-| **D13** | 监测卡片用「人名」替代 #N | PersonRegistry：未知脸提示命名并保存 embedding | — |
+| **D11** | — | ✅ FaceNet/ArcFace ONNX 选型；✅ 实现 embedding 提取 | — |
+| **D12** | — | ✅ detectAndRecognize()：embedding + 余弦相似度比对 | — |
+| **D13** | 监测卡片用「人名」替代 #N | ✅ PersonRegistry：未知脸提示命名并保存 embedding | — |
 | **D14** | 设置面板「人脸库管理」 | embedding 比对阈值实测标定 | ✅ 用户手册人脸识别章节 |
 
 ### D15–D16：拓展联调 + 收尾

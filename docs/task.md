@@ -87,19 +87,19 @@
 - [x] ✅ docker-compose 配置（designer 樊）
 - [x] ✅ H2 内存数据库降级方案（designer 樊）
 - [x] ✅ PostgreSQL 容器启动验证（designer 樊，D10）
-- [ ] ⬜ 表结构设计（persons/sessions/records）
-- [ ] ⬜ FaceDataRepository（DAO）
-- [ ] ⬜ 个人档案/历史记录面板
+- [x] ✅ 表结构设计 persons/sessions/records（coder 李，D11）
+- [x] ✅ FaceDataRepository DAO（coder 李，D12）
+- [x] ✅ 个人档案/历史记录面板（designer 樊，D12）
 - [ ] ⬜ 批量写入优化
 - [x] ✅ 数据隐私与导出说明文档（ppter 沈，D13）
 
 ### 拓展二：人脸识别
 
-- [ ] ⬜ FaceNet/ArcFace ONNX 选型
-- [ ] ⬜ embedding 提取
-- [ ] ⬜ detectAndRecognize()
-- [ ] ⬜ PersonRegistry
-- [ ] ⬜ 设置面板人脸库管理
+- [x] ✅ FaceNet/ArcFace ONNX 选型（coder 李，D11）
+- [x] ✅ embedding 提取（coder 李，D11）
+- [x] ✅ detectAndRecognize() + 余弦相似度比对（coder 李，D12）
+- [x] ✅ PersonRegistry 人脸注册管理（coder 李，D13）
+- [ ] ⬜ 设置面板人脸库管理 UI
 - [x] ✅ 用户手册人脸识别章节（ppter 沈，D14）
 
 ### D15-D16 联调收尾
