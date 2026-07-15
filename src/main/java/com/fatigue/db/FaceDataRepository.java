@@ -256,6 +256,21 @@ public class FaceDataRepository {
         return list;
     }
 
+    /**
+     * 删除会话（级联删除关联的 records）。
+     */
+    public boolean deleteSession(long sessionId) {
+        String sql = "DELETE FROM sessions WHERE id = ?";
+        try (Connection conn = DatabaseManager.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, sessionId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("[FaceDataRepository] deleteSession 失败: " + e.getMessage());
+        }
+        return false;
+    }
+
     // ========== Record 操作（含批量写入） ==========
 
     /**
