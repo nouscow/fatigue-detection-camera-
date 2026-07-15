@@ -8,6 +8,7 @@ import javafx.scene.control.*;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -576,30 +577,31 @@ public class SettingsDialog {
         profileTitle.getStyleClass().add("settings-section");
         profileTitle.setPadding(new Insets(12, 16, 8, 16));
 
-        // 工具栏：新增人员、搜索框
+        // 工具栏：搜索框、新增人员、导出CSV
         TextField searchField = new TextField();
         searchField.setPromptText("搜索姓名/工号...");
         searchField.setPrefWidth(160);
         searchField.getStyleClass().add("settings-hint");
         Button addPersonBtn = new Button("+ 新增人员");
         addPersonBtn.getStyleClass().add("btn-settings");
-        HBox toolBar = new HBox(8, addPersonBtn, searchField);
+        Button exportCsvBtn = new Button("导出CSV");
+        exportCsvBtn.getStyleClass().add("btn-settings");
+        HBox toolBar = new HBox(8, addPersonBtn, searchField, new Pane(), exportCsvBtn);
+        HBox.setHgrow(toolBar.getChildren().get(2), Priority.ALWAYS);
         toolBar.setAlignment(Pos.CENTER_LEFT);
         toolBar.setPadding(new Insets(0, 16, 8, 16));
 
-        // 主体：左右分栏
-        SplitPane splitPane = new SplitPane();
-        splitPane.setDividerPositions(0.35);
+        // TabPane：人员管理 + 历史会话
+        TabPane tabPane = new TabPane();
+        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        tabPane.setPrefHeight(380);
 
-        // -- 左侧：人员列表 --
-        VBox leftBox = new VBox(4);
-        leftBox.setPadding(new Insets(0, 8, 0, 8));
-
-        Label personListLabel = new Label("人员列表");
-        personListLabel.getStyleClass().add("settings-label");
+        // ===== Tab 1: 人员管理 =====
+        VBox personsTabContent = new VBox(6);
+        personsTabContent.setPadding(new Insets(8));
 
         ListView<com.fatigue.db.entity.Person> personListView = new ListView<>();
-        personListView.setPrefHeight(320);
+        personListView.setPrefHeight(300);
         personListView.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(com.fatigue.db.entity.Person item, boolean empty) {
@@ -630,18 +632,19 @@ public class SettingsDialog {
         deletePersonBtn.getStyleClass().add("btn-settings");
         personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn);
 
-        leftBox.getChildren().addAll(personListLabel, personListView, personBtnBox);
-        leftBox.setMinWidth(180);
+        personsTabContent.getChildren().addAll(personListView, personBtnBox);
+        Tab personsTab = new Tab("人员管理", personsTabContent);
 
-        // -- 右侧：会话记录列表 --
-        VBox rightBox = new VBox(4);
-        rightBox.setPadding(new Insets(0, 8, 0, 8));
+        // ===== Tab 2: 历史会话 =====
+        VBox sessionsTabContent = new VBox(6);
+        sessionsTabContent.setPadding(new Insets(8));
 
-        Label sessionListLabel = new Label("历史会话记录");
-        sessionListLabel.getStyleClass().add("settings-label");
+        Label sessionHintLabel = new Label("请先在「人员管理」中选择人员");
+        sessionHintLabel.setStyle("-fx-text-fill: #999; -fx-font-size: 12;");
+        sessionHintLabel.setPadding(new Insets(8));
 
         ListView<com.fatigue.db.entity.Session> sessionListView = new ListView<>();
-        sessionListView.setPrefHeight(320);
+        sessionListView.setPrefHeight(300);
         sessionListView.setCellFactory(lv -> new ListCell<>() {
             @Override
             protected void updateItem(com.fatigue.db.entity.Session item, boolean empty) {
@@ -684,20 +687,19 @@ public class SettingsDialog {
         viewDetailBtn.getStyleClass().add("btn-settings");
         Button deleteSessionBtn = new Button("删除");
         deleteSessionBtn.getStyleClass().add("btn-settings");
-        Button exportCsvBtn = new Button("导出CSV");
-        exportCsvBtn.getStyleClass().add("btn-settings");
-        sessionBtnBox.getChildren().addAll(viewDetailBtn, deleteSessionBtn, exportCsvBtn);
+        sessionBtnBox.getChildren().addAll(viewDetailBtn, deleteSessionBtn);
 
-        rightBox.getChildren().addAll(sessionListLabel, sessionListView, sessionBtnBox);
+        sessionsTabContent.getChildren().addAll(sessionListView, sessionBtnBox);
+        Tab sessionsTab = new Tab("历史会话", sessionsTabContent);
 
-        splitPane.getItems().addAll(leftBox, rightBox);
+        tabPane.getTabs().addAll(personsTab, sessionsTab);
 
         // 底部统计信息
         Label profileStats = new Label("共 0 人 | 0 次会话 | 总监测 0 小时");
         profileStats.getStyleClass().add("settings-hint");
         profileStats.setPadding(new Insets(8, 16, 8, 16));
 
-        profilePanel.getChildren().addAll(profileTitle, toolBar, splitPane, profileStats);
+        profilePanel.getChildren().addAll(profileTitle, toolBar, tabPane, profileStats);
 
         // 确保数据库已初始化
         com.fatigue.db.DatabaseManager.getInstance().init();
@@ -729,12 +731,18 @@ public class SettingsDialog {
                     long totalSeconds = sessions.stream().mapToLong(s -> s.getDurationSeconds() != null ? s.getDurationSeconds() : 0).sum();
                     profileStats.setText(String.format("共 %d 人 | %d 次会话 | 总监测 %.1f 小时",
                             personListView.getItems().size(), sessions.size(), totalSeconds / 3600.0));
+                    sessionHintLabel.setVisible(false);
+                    sessionHintLabel.setManaged(false);
+                    // 自动切换到历史会话标签
+                    tabPane.getSelectionModel().select(sessionsTab);
                 } catch (Exception ex) {
                     sessionListView.getItems().clear();
                     profileStats.setText("加载会话失败: " + ex.getMessage());
                 }
             } else {
                 sessionListView.getItems().clear();
+                sessionHintLabel.setVisible(true);
+                sessionHintLabel.setManaged(true);
             }
         });
 
