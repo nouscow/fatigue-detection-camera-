@@ -1,14 +1,22 @@
 package com.fatigue.service.pipeline;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.service.AutoExposureService;
 import com.fatigue.service.EarBaselineManager;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FaceDetectorService;
+import com.fatigue.service.FaceRecognitionService;
 import com.fatigue.service.FatigueJudge;
+import com.fatigue.service.PersonRegistry;
 import org.bytedeco.javacv.Frame;
+import org.bytedeco.javacv.OpenCVFrameConverter;
+import org.bytedeco.opencv.global.opencv_imgproc;
+import org.bytedeco.opencv.opencv_core.Mat;
+import org.bytedeco.opencv.opencv_core.Rect;
+import org.bytedeco.opencv.opencv_core.Size;
 
 import java.util.Comparator;
 import java.util.List;
@@ -39,26 +47,48 @@ public class DetectionPipeline {
     private final EarBaselineManager baselineManager;
     private final FatigueJudge fatigueJudge;
     private final AutoExposureService exposureService;
+    private final FaceRecognitionService faceRecognition;
+    private final PersonRegistry personRegistry;
+
+    /** Frame ↔ Mat 转换器（用于提取人脸裁剪区域） */
+    private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
     /**
-     * 构造检测流水线。
-     *
-     * @param detector 人脸检测服务
-     * @param earCalc EAR计算器
-     * @param baselineMgr EAR基线管理器
-     * @param judge 疲劳判定器
-     * @param exposure 自动曝光服务
+     * 构造检测流水线（兼容旧代码，无人脸识别）。
      */
     public DetectionPipeline(FaceDetectorService detector,
                             EarCalculator earCalc,
                             EarBaselineManager baselineMgr,
                             FatigueJudge judge,
                             AutoExposureService exposure) {
+        this(detector, earCalc, baselineMgr, judge, exposure, null, null);
+    }
+
+    /**
+     * 构造检测流水线（含人脸识别）。
+     *
+     * @param detector 人脸检测服务
+     * @param earCalc EAR计算器
+     * @param baselineMgr EAR基线管理器
+     * @param judge 疲劳判定器
+     * @param exposure 自动曝光服务
+     * @param recognition 人脸识别服务（可为 null，启用人脸识别）
+     * @param registry 人脸注册管理器（可为 null）
+     */
+    public DetectionPipeline(FaceDetectorService detector,
+                            EarCalculator earCalc,
+                            EarBaselineManager baselineMgr,
+                            FatigueJudge judge,
+                            AutoExposureService exposure,
+                            FaceRecognitionService recognition,
+                            PersonRegistry registry) {
         this.faceDetector = detector;
         this.earCalculator = earCalc;
         this.baselineManager = baselineMgr;
         this.fatigueJudge = judge;
         this.exposureService = exposure;
+        this.faceRecognition = recognition;
+        this.personRegistry = registry;
     }
 
     /**
@@ -106,7 +136,13 @@ public class DetectionPipeline {
         // Step 8: 疲劳判定 — 已由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
         // Pipeline 不再直接调用 fatigueJudge，避免绕过 Controller 的 EAR 平滑/回退逻辑
 
-        // Step 9: 构建结果
+        // Step 9: 人脸识别（如果可用）
+        Person identifiedPerson = null;
+        if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
+            identifiedPerson = identifyFace(frame, bestFace);
+        }
+
+        // Step 10: 构建结果
         return new PipelineResult(
             faces,
             avgEar,
@@ -115,7 +151,8 @@ public class DetectionPipeline {
             fatigueJudge.getFatigueIndex(),
             fatigueJudge.getCurrentState(),
             threshold,
-            confidence
+            confidence,
+            identifiedPerson
         );
     }
 
@@ -154,6 +191,93 @@ public class DetectionPipeline {
     }
 
     /**
+     * 人脸识别：从帧中提取人脸裁剪区域，计算 embedding 并与数据库比对。
+     *
+     * @param frame 原始帧
+     * @param faceLandmarks 人脸关键点
+     * @return 识别到的人员，未识别返回 null
+     */
+    private Person identifyFace(Frame frame, FaceLandmarks faceLandmarks) {
+        try {
+            // 1. 将 Frame 转为 Mat
+            Mat bgr = converter.convert(frame);
+            if (bgr == null || bgr.empty()) {
+                return null;
+            }
+
+            // 2. 从关键点计算人脸边界框
+            int[] bbox = computeFaceBBox(faceLandmarks, bgr.cols(), bgr.rows());
+            if (bbox == null) {
+                return null;
+            }
+
+            int x = bbox[0], y = bbox[1], w = bbox[2], h = bbox[3];
+
+            // 3. 裁剪人脸区域
+            Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
+            Mat faceCrop = new Mat();
+            opencv_imgproc.resize(faceROI, faceCrop, new Size(112, 112));
+            faceROI.release();
+
+            // 4. 提取 embedding
+            float[] embedding = faceRecognition.extractEmbedding(faceCrop);
+            faceCrop.release();
+
+            if (embedding == null) {
+                return null;
+            }
+
+            // 5. 识别
+            return personRegistry.identify(embedding);
+        } catch (Exception e) {
+            System.err.println("[DetectionPipeline] 人脸识别失败: " + e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 从人脸关键点计算边界框（像素坐标）。
+     *
+     * @param faceLandmarks 人脸关键点
+     * @param imgW 图像宽度
+     * @param imgH 图像高度
+     * @return [x, y, width, height]，失败返回 null
+     */
+    private int[] computeFaceBBox(FaceLandmarks faceLandmarks, int imgW, int imgH) {
+        List<FaceLandmarks.Point> points = faceLandmarks.getAllPoints();
+        if (points == null || points.isEmpty()) {
+            return null;
+        }
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (FaceLandmarks.Point p : points) {
+            double px = p.x() * imgW;
+            double py = p.y() * imgH;
+            if (px < minX) minX = px;
+            if (px > maxX) maxX = px;
+            if (py < minY) minY = py;
+            if (py > maxY) maxY = py;
+        }
+
+        // 扩大边界框 20%
+        double expandX = (maxX - minX) * 0.1;
+        double expandY = (maxY - minY) * 0.1;
+
+        int x = Math.max(0, (int) (minX - expandX));
+        int y = Math.max(0, (int) (minY - expandY));
+        int w = Math.min(imgW - x, (int) (maxX - minX + expandX * 2));
+        int h = Math.min(imgH - y, (int) (maxY - minY + expandY * 2));
+
+        if (w < 40 || h < 40) {
+            return null;
+        }
+
+        return new int[]{x, y, w, h};
+    }
+
+    /**
      * 重置所有状态（切换摄像头或重新校准时调用）。
      */
     public void reset() {
@@ -180,5 +304,19 @@ public class DetectionPipeline {
      */
     public EarBaselineManager getBaselineManager() {
         return baselineManager;
+    }
+
+    /**
+     * 获取人脸识别服务引用。
+     */
+    public FaceRecognitionService getFaceRecognition() {
+        return faceRecognition;
+    }
+
+    /**
+     * 获取人脸注册管理器引用。
+     */
+    public PersonRegistry getPersonRegistry() {
+        return personRegistry;
     }
 }
