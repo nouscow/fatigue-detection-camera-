@@ -1,0 +1,901 @@
+# 团队协作日志（CHANGELOG）
+
+> 本文件记录项目的重要变更、团队决策和技术踩坑，供三人协作时参考。
+> 每次提交代码前请在此追加一条记录。
+
+---
+
+## 2026-07-15 · 团队分工调整：答辩核心明确
+
+**参与人**：designer 樊
+
+### 背景
+
+明确答辩阶段的分工，确定 ppter 沈为答辩核心上台人，重新划分文档职责。
+
+### 分工调整
+
+| 角色 | 调整前 | 调整后 |
+|------|--------|--------|
+| designer 樊 | 项目规划、UI 实现、模块集成、打包部署、答辩主讲 | 项目规划、UI 实现、模块集成、打包部署、**技术文档（task/spec/plan）** |
+| ppter 沈 | UI 设计方案、答辩 PPT、演示视频、用户手册、测试验收 | **上台答辩**、与班级文档交互、PPT 制作、演示视频、用户手册、其他文档更新 |
+
+### 文档职责划分
+
+| 文档类型 | 负责人 |
+|----------|--------|
+| 技术文档（task/spec/plan） | designer 樊 |
+| 班级下发文档 | ppter 沈 |
+| 其他文档（UI设计/用户手册/PPT/竞品/配色/数据隐私） | ppter 沈 |
+| CHANGELOG | 全员 |
+
+### 答辩冲刺阶段（D17-D20）调整
+
+- D20 终验：沈作为上台答辩人，樊负责技术问题解答，李负责现场演示
+
+---
+
+## 2026-07-15 · 数据库基础设施检测与验证
+
+**参与人**：designer 樊
+
+### 背景
+
+对项目数据库配置进行全面检测，验证 PostgreSQL 容器化部署是否就绪。
+
+### 检测结果
+
+| 层面 | 状态 | 说明 |
+|------|------|------|
+| Maven 依赖 | ✅ 已声明 | PostgreSQL JDBC 42.7.3、HikariCP 5.1.0、H2 2.2.224 |
+| 配置文件 | ✅ 已就绪 | config.json 中 database 配置完整 |
+| Docker 部署 | ✅ 已验证 | docker-compose.yml 配置正确 |
+| 容器启动 | ✅ 成功 | fatigue-postgres 容器运行正常，端口 5432:5432 |
+| Java 代码 | ❌ 未实现 | 无 JDBC 连接、无 DAO 层、无 SQL 操作 |
+
+### 数据库配置详情
+
+| 配置项 | 值 |
+|--------|-----|
+| 数据库类型 | PostgreSQL 16 |
+| 连接地址 | jdbc:postgresql://localhost:5432/fatigue |
+| 用户名/密码 | fatigue / fatigue123 |
+| 最大连接池 | 5 |
+| 降级方案 | H2 内存数据库 (MODE=PostgreSQL) |
+
+### 状态总结
+
+数据库属于项目"拓展三"阶段（D10-D13），当前状态：
+- ✅ 依赖声明完成
+- ✅ 配置文件就绪
+- ✅ Docker 容器已启动并验证
+- ❌ Java 数据库访问层（DAO/Repository）尚未实现
+- ❌ AppConfig.java 中无数据库配置的 getter/setter
+- ❌ 无 SQL 语句（建表/增删改查）
+
+### 文档更新
+
+| 文档 | 更新内容 |
+|------|----------|
+| PLAN.md | D10 数据库基础设施标记已完成（含容器启动验证） |
+| task.md | 新增"PostgreSQL 容器启动验证"任务标记为已完成 |
+## 2026-07-14 · D7 回归测试：发现问题与修复建议
+
+**参与人**：designer 樊
+
+### 回归测试概况
+
+在 `regression-test/D6-fix-lighting-angle-occlusion` 分支执行光照/角度/遮挡场景全面复测。
+
+| 场景 | 测试项数 | 通过 | 未通过 |
+|------|---------|------|--------|
+| 光照场景 | 5 | 待测 | 0 |
+| 角度场景 | 5 | 待测 | 3（A4俯视、A5仰视） |
+| 遮挡场景 | 6 | 待测 | 2（O5半边脸、O6半眼遮挡） |
+| D6 专项 | 3 | 待测 | 0 |
+
+### 发现的问题
+
+| # | 问题 | 现象 | 优先级 |
+|---|------|------|--------|
+| 1 | 仰视关键点误跳 | 眼睛检测跳到鼻孔 | P1 |
+| 2 | 俯视关键点误跳 | 眼睛检测跳到脑门 | P1 |
+| 3 | 眼睛轮廓脱离 | 半边脸移出窗口 + 仰视时，眼睛关键点与轮廓拟合脱离 | P2 |
+| 4 | 鼻孔误检为眼睛 | 半只眼睛被遮挡时，鼻孔被误认为第二只眼睛 | P1 |
+
+### 修复建议
+
+| 问题 | 修复方案 |
+|------|----------|
+| 仰视/俯视误跳 | 增加 Z 轴深度约束；利用眼睛轮廓椭圆长短轴比例过滤；增加俯仰角检测 |
+| 眼睛轮廓脱离 | 人脸部分遮挡时切换轮廓优先模式；增加眼睛关键点与轮廓中心距离约束；人脸置信度低时暂停轮廓显示 |
+| 鼻孔误检 | 增加左右眼配对约束（对称性、水平线）；排除鼻孔区域；增加眼睛区域大小约束；单眼模式 |
+
+### 文档更新
+
+| 文档 | 变更 |
+|------|------|
+| docs/regression-test-checklist.md | 新建，含完整测试清单与修复建议 |
+| docs/task.md | D7 回归测试状态更新为进行中 |
+| docs/PLAN.md | D7 designer 樊任务状态更新为进行中 |
+
+---
+
+## 2026-07-14 · JavaFX 警告 Bug 修复完成
+
+**参与人**：coder 李
+
+### Bug 修复
+
+| Bug | 状态 | 说明 |
+|-----|------|------|
+| JavaFX "Unsupported JavaFX configuration" 警告 | ✅ 已修复 | 启动时控制台警告已消除 |
+
+### 修复说明
+
+该警告为 P2 级别问题，不影响功能但影响部署专业度。coder 李 已完成修复，启动时不再输出模块加载警告。
+
+---
+
+## 2026-07-14 · D7 任务进展更新
+
+**参与人**：designer 樊
+
+### 任务变更
+
+| 任务 | 负责人 | 状态 | 说明 |
+|------|--------|------|------|
+| 软件单体式重构 | coder 李 | ✅ 已完成 | D7 核心重构任务完成 |
+| 第一阶段录制视频 | ppter 沈 | 🔄 调整 | 改为提交进度报告（非演示视频） |
+
+### 调整说明
+
+1. **coder 李 单例重构完成**：完成了 D7 计划中的软件单体式重构任务，提升了代码结构的可维护性。
+2. **ppter 沈 工作内容调整**：根据项目实际进展，将 D6 计划中的"录制第一阶段演示视频"调整为"提交进度报告"，更符合当前阶段需求。
+
+---
+
+## 2026-07-14 · D6 交互问题修复验证（designer 樊 逐项确认）
+
+**参与人**：designer 樊
+
+### 验证结果
+
+D5 端到端测试发现的 5 个交互问题已由 coder 李（#1/#2/#3）和 designer 樊（#4/#5）完成修复，designer 樊 逐项回归验证通过。
+
+| # | 问题 | 修复人 | 验证结论 |
+|---|------|--------|----------|
+| 1 | 自动曝光默认未启用 | 李 | ✅ config.json / AppConfig getter / 默认生成三层一致为 true |
+| 2 | 半手遮脸错误猜测眼部位置 | 李 | ✅ FaceDetector 空间验证 + EarCalculator EAR 范围过滤，多层防御 |
+| 3 | 抬头/低头关键点误跳 | 李 | ✅ 眼鼻距离空间检测 + EAR 跳变时序检测，双重机制 |
+| 4 | 摄像头前遮挡物无提示 | 樊 | ✅ OcclusionHint 枚举 + 5帧防抖 + UI浮层显示"请勿遮挡人脸" |
+| 5 | 无摄像头无法演示 | 樊 | ✅ FrameSource 抽象 + VideoFileService + 演示模式 + 设置面板UI |
+
+---
+
+## 2026-07-14 · D6 任务调整：PostgreSQL 转交 + 新增 coder 李 任务
+
+**参与人**：designer 樊
+
+### 任务变更
+
+| 变更 | 说明 |
+|------|------|
+| PostgreSQL 选型；JDBC 依赖 | 负责人由 coder 李 → designer 樊（D10） |
+| 新增：软件单体式重构 | coder 李（D7） |
+| 新增：config 首次启动生成 | coder 李（D7） |
+
+---
+
+## 2026-07-14 · D6 眼部关键点误跳 Bug 修复
+
+**参与人**：coder 李
+
+### 背景
+
+D5 端到端测试发现两个 P1 级 Bug：半手遮脸时模型错误猜测眼部位置产生错误 EAR，以及抬头/低头时关键点跳到鼻孔/额头。coder 李 在 D6 完成了修复。
+
+### Bug 修复
+
+| # | 严重性 | 问题 | 修复方式 |
+|---|--------|------|----------|
+| 1 | P1 | 半手遮脸时模型错误猜测眼部位置（产生错误 EAR） | 增加眼部关键点置信度过滤 |
+| 2 | P1 | 抬头关键点跳到鼻孔，低头跳到额头 | 增加 Z 值/关键点索引验证 |
+
+### 编译验证
+
+```
+mvn clean compile    → BUILD SUCCESS
+mvn test             → 通过
+```
+
+---
+
+## 2026-07-13 · D7 编译修复 + 音频截取优化 + 视频切换修复
+
+**参与人**：coder 李、designer 樊（opencode 辅助）
+
+### 背景
+
+D6 提交后发现 MainController.java 存在多处代码拼接错误导致编译失败，同时 coder 李 完成了音频截取功能优化和视频切换修复。
+
+### Bug 修复
+
+| # | 严重性 | 文件 | 问题 | 修复 |
+|---|--------|------|------|------|
+| 1 | CRITICAL | MainController.java | `drawWaves()` 方法中 for 循环体被替换为演示模式 UI 更新代码，导致方法未正确闭合，`generateDemoFace()` 和 `drawEyeLandmarks()` 编译报错 `';' expected` | 删除损坏的旧 `initWaveAnimation()` + `drawWaves()` 方法，波纹绘制已在底部新版 `initWaveAnimation()` 中实现 |
+| 2 | CRITICAL | MainController.java | `processDemoFrame()` 末尾被误插入 shutdown 资源清理代码，缺少 `Platform.runLater` UI 更新 | 移除误插入的 shutdown 代码，恢复演示模式 UI 更新逻辑 |
+| 3 | HIGH | MainController.java | `drawEyeLandmarks()` 中混入了 `updateFaceList()` 的卡片构建代码（VBox/HBox/ProgressBar 等），引用不存在的变量 `stateStyleClass`、`faceFatigueIndex` | 移除误插入的卡片 UI 代码 |
+| 4 | HIGH | MainController.java | `drawEyeContour()` 中存在旧版边界框计算代码重复，引用不存在的 `xPoints`/`yPoints` 变量 | 移除旧版重复代码 |
+| 5 | MED | VideoFileService.java | 视频切换摄像头后无法正常切换 | 修复视频源切换逻辑 |
+
+### 功能优化
+
+| 文件 | 变更 |
+|------|------|
+| SettingsDialog.java | 音频截取功能优化 |
+| OcclusionHint.java | 遮挡提示文案优化 |
+| FrameSource.java | 帧源接口优化 |
+| VideoFileService.java | 视频文件服务优化 |
+| config.json | 配置项更新 |
+
+### 代码清理
+
+| 变更 | 说明 |
+|------|------|
+| 清理备份文件 | 移除非项目必要文件 |
+| 启用摄像头自动曝光 | AutoExposureService 默认启用 |
+| 修正目录结构 | 规范化项目目录 |
+
+### 编译验证
+
+```
+mvn clean compile    → BUILD SUCCESS
+mvn test             → 通过
+```
+
+---
+
+## 2026-07-12 · D6 遮挡提示优化 + 离线演示模式
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+D5 代码审查发现摄像头前有遮挡物时无任何提示（仅显示"暂无检测到人脸"），且答辩时摄像头可能不可用需离线演示模式。本次实现两项 P2/P1 功能。
+
+### 新增文件
+
+| 文件 | 说明 |
+|------|------|
+| `OcclusionHint.java` | 遮挡提示枚举（NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY），附带中文消息 |
+| `FrameSource.java` | 帧源抽象接口（setFrameCallback / start / stop / isRunning），摄像头和视频文件统一抽象 |
+| `VideoFileService.java` | 视频文件帧源，FFmpegFrameGrabber 逐帧读取，支持循环播放，按原始帧率播放 |
+
+### 重大修改
+
+| 文件 | 变更 |
+|------|------|
+| `CameraService.java` | 实现 `FrameSource` 接口，所有方法添加 `@Override` |
+| `AppConfig.java` | 新增 `getCameraSource/setCameraSource`、`getVideoPath/setVideoPath`、`getVideoLoop/setVideoLoop` |
+| `config.json` | 新增 `"source": "camera"`、`"videoPath": ""`、`"videoLoop": true` |
+| `MainController.java` | `CameraService` → `FrameSource activeSource` 多态切换；新增遮挡检测逻辑（5 帧防抖）；新增 `onSelectVideoFile()`、`updateSourceModeLabel()`、`updateOcclusionHintUI()`、`getEmptyStateMessage()` |
+| `SettingsDialog.java` | 新增"演示"分类：视频源下拉框、视频文件浏览、循环播放复选框 |
+| `main.fxml` | 工具栏新增 `videoFileButton`；视频区新增 `occlusionHintLabel`（StackPane 覆盖层）；状态栏新增 `sourceModeLabel` |
+| `style.css` | 新增 `.occlusion-hint`（琥珀色背景半透明浮层）、`.btn-video-file`（薰衣草风格按钮） |
+
+### Bug 修复
+
+| 问题 | 修复 |
+|------|------|
+| FXML 中 Button 不支持 `toolTipText` 属性（编译警告 + 无效果） | 移除 FXML 属性，改用 `Tooltip.install(button, new Tooltip(...))` 在 `initialize()` 中程序化设置 |
+
+### 遮挡检测算法
+
+```
+FaceQuality=INVALID && !earValid && staleEarFrameCount >= 5 → EYES_OCCLUDED ("请勿遮挡摄像头")
+FaceQuality=INVALID && !earValid && staleEarFrameCount <  5 → NO_FACE      ("未检测到人脸")
+FaceQuality=LOW    && !earValid                              → LOW_QUALITY  ("画面质量较差")
+```
+
+### 编译验证
+
+```
+mvn clean compile    → 21 source files, 0 errors
+mvn test             → 4 tests, 0 failures
+mvn javafx:run       → BUILD SUCCESS，遮挡提示和视频文件切换正常工作
+```
+
+---
+
+## 2026-07-11 · D5 端到端测试准备：代码审查 + 功能梳理
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+项目自 D4 发布 v1 后，coder 李 在此前会话中继续推进了多项功能，包括自适应 EAR、人脸质量评估、自动曝光、通知弹窗、云端智能体集成等。但这些变更未记录到 CHANGELOG 中。
+
+### D5 代码审查发现的潜在问题
+
+| # | 严重性 | 文件 | 问题 | 建议 |
+|---|--------|------|------|------|
+| 1 | MED | AutoExposureService.java:100 | `measureBrightness()` 每帧创建新的 `OpenCVFrameConverter.ToMat()`，浪费资源 | 复用 FaceDetector 的 converter 或使用共享实例 |
+| 2 | MED | FaceDetector.java:626-633 | `detectAll()` 排序使用 `imageWidth × imageHeight`（全图尺寸），所有脸相同，面积排序无效 | 应使用 face ROI 的宽×高 |
+| 3 | LOW | MainController.java:1080,1087 | 网络监测线程非 daemon，可能阻止应用退出 | 设置 `t.setDaemon(true)` |
+| 4 | LOW | AgentClient.java:170-174 | `shutdown()` 后立即 `reload()`，旧 executor 可能未完全停止 | 添加 `awaitTermination` 或使用原子引用 |
+| 5 | LOW | FaceDetector.java:538,543,638-643 | `frontalFaces.close()` / `profileFaces.close()` 在 try 和 finally 中双重调用 | 仅在 finally 中关闭 |
+
+### 近期新增功能梳理（D4 后）
+
+| 功能 | 文件 | 说明 |
+|------|------|------|
+| 自适应 EAR 基线校准 | EarCalculator.java | 自动校准用户睁眼 EAR 基线，60 帧采样 + EMA 更新 |
+| 自适应 EAR 阈值 | EarCalculator.java | 基于 60 帧 EAR 范围自动计算闭眼阈值 |
+| 陈旧 EAR 回退 | MainController.java | 眼睛短暂不可见时回退到最近有效 EAR，30 帧超时 |
+| 置信度加权疲劳判定 | FatigueJudge.java | 低质量 EAR 帧（回退）权重 0.3，避免退化数据影响 |
+| 人脸质量评估 | FaceQuality.java + FaceDetector.java | HIGH/MEDIUM/LOW/INVALID 四级质量评估 |
+| 侧脸检测 | FaceDetector.java | Haar 侧面级联 + 正脸级联并行检测 + NMS 去重 |
+| 自动曝光 | AutoExposureService.java | P 控制器 + EMA 平滑，自动调节画面亮度 |
+| 右下角通知弹窗 | NotificationPopup.java | 严重疲劳时自动弹出通知，淡入淡出 |
+| 云端智能体集成 | AgentClient.java + OpenAiCompatibleProvider.java | OpenAI 兼容 API，异步调用，疲劳预警时触发 |
+| 网络状态监测 | MainController.java | 每 10 秒检测网络连通性，底部状态栏显示 |
+| 关闭行为配置 | AppConfig.java + App.java | 支持"每次询问/最小化到托盘/直接退出"三种模式 |
+| 报警音效截取 | SettingsDialog.java | 超过 7.5 秒的音频可截取片段使用 |
+| 多音效选择 | AppConfig.java + SettingsDialog.java | 内置 4 种音效 + 自定义文件 |
+
+### 编译验证
+
+```
+mvn clean compile    → 21 source files, 0 errors
+mvn test             → 4 tests, 0 failures
+```
+
+---
+
+## 2026-07-10 · 全量文档同步：暖色调/薰衣草主题 + 设置面板 + 系统托盘
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 背景
+
+coder 李 在此前会话中独立完成了以下重大改动：
+- CSS 主题从 浅色/靛蓝 → 暖色调/薰衣草（#FDF6F0 暖白霜 + #C3AED6 薰衣草紫 + 薄荷/浅琥珀/珊瑚粉三态）
+- 新增 SettingsDialog.java（齿轮设置面板，运行时调参，读写 config.json）
+- 新增 SystemTrayManager.java（系统托盘后台运行，AWT + Swing JPopupMenu）
+- 配置格式从 config.properties → config.json（Gson 序列化）
+- 新增 4 个 WAV 音效文件（alert.wav / beep.wav / chime.wav / ding.wav）
+- App.java 集成 SystemTrayManager
+
+但 MD 文档仍停留在旧版（浅色/靛蓝主题 + config.properties），导致文档与代码严重脱节。
+
+### 文档更新清单
+
+| 文档 | 主要更新 |
+|------|----------|
+| UI设计方案 | 全量重写：暖色调/薰衣草主题色板、实际 FXML 骨架、实际 CSS 类名、设置面板文档、系统托盘交互 |
+| 用户手册 | 配色改为薄荷/浅琥珀/珊瑚粉、config.json 格式、设置面板使用说明、系统托盘使用说明、FAQ 更新 |
+| 答辩PPT大纲 | 视觉风格改为暖色调/薰衣草、新增设置面板和系统托盘为已完成功能、多脸独立追踪标记为已完成 |
+| README.md | 目录结构新增 SettingsDialog/SystemTrayManager/config.json/audio、Maven 依赖新增 Gson、疲劳指数表配色更新、TODO 标记齿轮设置和后台运行为已完成 |
+| PLAN.md | 已完成工作配色描述更新、TODO 标记齿轮设置和后台运行为已完成 |
+| 配色方案 | 验证与 CSS 一致（薄荷/浅琥珀/珊瑚粉色值准确） |
+| 竞品参考 | 配色方案列更新 |
+
+### 代码修复
+
+| 文件 | 变更 |
+|------|------|
+| FatigueState.java | 枚举颜色从 #3A7BD5/#7B5CB8/#D44060 → #A8E6CF/#FFD3B6/#FF8B94，Javadoc config.properties → config.json |
+| main.fxml | 注释从"浅色/靛蓝主题"改为"暖色调/薰衣草主题" |
+
+---
+
+## 2026-07-09 · 任务分配：齿轮设置面板 + 后台运行 → coder 李
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 1. 齿轮设置面板（P1）
+
+- 工具栏添加齿轮图标按钮，点击弹出设置面板
+- 设置面板支持运行时修改参数：EAR 阈值、滑窗大小、疲劳黄色/红色阈值、人脸丢失超时等
+- 修改后实时写入 config.json，AppConfig 热加载生效
+- 负责人：coder 李
+
+### 2. 后台运行（P2）
+
+- 窗口最小化时缩至系统托盘（SystemTray），摄像头继续采集
+- 托盘右键菜单：恢复窗口 / 暂停监测 / 退出
+- JavaFX Stage 配合 AWT SystemTray 实现（JavaFX 原生不支持托盘）
+- 负责人：coder 李
+
+### 3. 文档同步更新
+
+- `PLAN.md`：当前阻塞项新增两条任务行；D9 行 coder 李列添加齿轮设置和后台运行标记
+- `README.md`：TODO P2 列表新增两条待办
+
+---
+
+## 2026-07-09 · UI 改版：浅色/靛蓝主题 + 卡片式多脸监测
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 1. UI 改版：运行时长移至底部状态栏
+
+- timeLabel 从右侧仪表盘 "③ 状态·枫钟" 区域移至底部状态栏右侧
+- 底部状态栏布局：`[⚗ 观测已启] [画境] [模型在线] [--- 弹性间距 ---] [⏳ 运行时长: mm:ss] [|] [水仙十字结社·司巡察]`
+
+### 2. 多人脸编号标注
+
+- drawEyeContour() 新增 faceNumber 参数，标签格式从 "EAR: x.xxx" 改为 "#N EAR: x.xxx"
+- N 为人脸编号（按面积降序，#1 = 最大脸/主脸）
+- 矩形框左上角标签背景宽度从 70px 增加到 95px 以容纳编号
+
+### 3. 多脸监测列表（④ 区域）
+
+- 右侧仪表盘新增 "④ 多脸监测" 区块，含 ScrollPane + VBox(faceListPane)
+- updateFaceList() 方法：每帧动态构建人脸行，每行显示编号(#N)、EAR 值、疲劳状态
+- 疲劳状态颜色跟随三态：柔翡翠(≥0.25)/金琥珀(0.2-0.25)/珊瑚红(<0.2)
+- 无人脸时显示 "未检测到人脸" 提示
+
+### 4. style.css 新增多脸列表样式
+
+- `.face-list-scroll`: 透明背景 + 隐藏滚动条
+- `.face-list-pane`: 透明容器
+- `.face-item`: 浅海青底卡片 + 柔金边框 + hover 波光蓝高亮
+- `.face-id`: 柔金色编号
+- `.face-ear`: 米白暖光 EAR 值
+- `.face-state`: 三态色状态文字
+
+### 5. FaceDetector 原生内存修复
+
+| 严重性 | 问题 | 修复 |
+|--------|------|------|
+| CRITICAL | detectAll() 中 RectVector.get() 返回内部数组指针，RectVector 被 GC 后指针悬挂导致 JVM EXCEPTION_ACCESS_VIOLATION 崩溃 | 改用 `List<int[]>` 立即提取 Rect 原始值(x,y,w,h)，随后 faces.close() |
+| HIGH | RectVector 和 Size 对象从未释放（原生内存泄漏） | 添加 finally 块，所有 native 对象(gray/faces/minSize/maxSize/resized/inputSize)统一 close()/release() |
+
+### 6. 编译验证
+
+```
+mvn compile → 11 source files, 0 errors
+mvn javafx:run → BUILD SUCCESS，多人脸编号正常显示，列表实时更新
+```
+
+---
+
+## 2026-07-09 · 眼部轮廓不可见 Bug 修复 + 多人脸检测 + 波纹动画
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 严重 Bug 修复：眼部轮廓始终不可见
+
+**根因**：`isValidEye()` 的阈值基于归一化坐标 (0-1) 设计（`spreadX < 0.005`、`p.x() > 1.1`），但 `drawEyeLandmarks()` 传入的是 `FaceLandmarks.getLeftEyeContourPoints()` 的**像素坐标**。
+
+**影响**：对于 640×480 的摄像头，眼睛像素坐标 spreadX ≈ 30px，远超阈值 1.1 → **所有眼睛被判定为不可见，一帧都不画**。
+
+**修复**：
+| 文件 | 变更 |
+|------|------|
+| MainController.java | 新增 `normalizePoints()` 辅助方法，将像素坐标除以 imageWidth/imageHeight 归一化到 0-1 后再传给 `isValidEye()`；复用已获取的 `leftContour`/`rightContour` 变量避免重复调用 |
+
+### preserveRatio 修复：Canvas 坐标与视频画面不对齐
+
+**根因**：FXML 中 ImageView 的 `preserveRatio="true"` 在摄像头宽高比非精确 4:3 时（如 16:9），图像会在 640×480 的 ImageView 内 letterbox，但 Canvas 始终以满幅 640×480 坐标绘制，导致轮廓线和实际眼睛位置错位。
+
+**修复**：
+| 文件 | 变更 |
+|------|------|
+| main.fxml | ImageView `preserveRatio="true"` → `preserveRatio="false"`，确保图像始终拉满 640×480 与 Canvas 坐标系一致 |
+
+### landmarkCanvas 层级加固
+
+**修复**：在 `initialize()` 中添加 `landmarkCanvas.toFront()`，显式确保 Canvas 在硬件加速渲染的 ImageView 之上。
+
+### .gitignore 更新
+
+添加 `!models/*.onnx` 和 `!models/*.xml` 反向规则，确保 face_mesh.onnx 和 haarcascade XML 不被意外忽略。
+
+### 多人脸检测（detectAll）— 前次会话实现
+
+**流程**：Haar cascade 检测人脸区域 → 按面积降序 → 逐脸裁剪 expand 30% → resize 256×256 → ONNX 推理 → 坐标映射回原图。主脸柔翡翠色 #68C3A0，其他脸海雾紫 #7B6E9E。
+
+### 水下波纹动画（initWaveAnimation）— 前次会话实现
+
+Canvas(640×480) + Timeline(50ms) 驱动 3 层正弦波光纹：柔金(0.5α)、柔翡翠(0.35α)、沧澜蓝(0.25α)，mouseTransparent + managed=false 插入 videoPane 最底层。
+
+### 编译验证
+
+```
+mvn compile        → 11 source files, 0 errors
+mvn javafx:run     → BUILD SUCCESS，眼部轮廓正常叠加在视频之上
+```
+
+---
+
+## 2026-07-09 · 璃月星夜 → 枫丹潮汐 UI 主题迁移
+
+**参与人**：designer 樊（QoderWork 辅助实现）
+
+### 背景
+
+基于 `UI设计方案_疲劳监测系统.md` 枫丹潮汐设计方案，将原璃月星夜主题全量迁移至枫丹潮汐主题。涉及 5 个源文件的全局配色替换、文字标签更新和注释同步。
+
+### 设计差异
+
+| 元素 | 旧（璃月星夜） | 新（枫丹潮汐） |
+|------|--------------|--------------|
+| 背景 | `#0B1A2E` 渊海蓝 | `#0C1828` 深海青 |
+| 金色 | `#D4AF37` 琥珀金 | `#C9B78A` 柔金 |
+| 正常色 | `#7BE0AD` 翠青 | `#68C3A0` 柔翡翠 |
+| 轻度色 | `#F5D742` 明黄 | `#CEA85E` 金琥珀 |
+| 重度色 | `#FF6B35` 焰红 | `#D5634A` 珊瑚红 |
+| 主文字 | `#F5E6C8` 琉璃白 | `#E4D7C3` 米白暖光 |
+| 次文字 | `#908A70` | `#A09780` 灰褐 |
+
+### 文件变更
+
+| 文件 | 主要变更 |
+|------|----------|
+| `FatigueState.java` | 三态颜色值更新：NORMAL `#68C3A0`（柔翡翠）、YELLOW `#CEA85E`（金琥珀）、RED `#D5634A`（珊瑚红）；注释从翠青/明黄/焰红改为柔翡翠/金琥珀/珊瑚红，元素对应从风/岩/火改为水/金/火 |
+| `style.css` | 全量重写为枫丹潮汐主题：新增 CSS 变量声明（`.root` 下）；背景渐变 `#0C1828→#112236→#1A2D46`；工具栏渐变 `#0F1E32→#1C3255→#0F1E32`；金色装饰 `#C9B78A`；进度条轨道改为 `rgba(255,255,255,0.1)` 半透亮；fatigue-ring 添加 `dropshadow` 辉光效果；按钮 hover 背景 `rgba(201,183,138,0.2)`；所有注释从"璃月"改为"枫丹潮汐" |
+| `main.fxml` | 工具栏标题添加副标题"枫丹·水仙庭 \| 潮汐"；区块标题改为 ①水文·实时EAR、②潮汐·疲劳指数、③状态·「枫钟」；底部状态栏："⚗ 观测已启"、"模型在线"、"水仙十字结社·司巡察"；字体改为 Noto Sans CJK SC |
+| `MainController.java` | 硬编码颜色替换：`#908A70`→`#A09780`（2处状态指示灯）、`#7BE0AD`→`#68C3A0`（轮廓绘制色）、`#F5D742`→`#CEA85E`（EAR虚线色）；注释同步：翠青→柔翡翠、璃月→枫丹、明黄→金琥珀；恢复丢失的 `drawEyeLandmarks`/`drawEyeContour`/`drawEARPoints` 三个眼部绘制方法 |
+| `App.java` | 窗口标题："人物疲劳监测摄像头 · 璃月星夜" → "人物疲劳监测摄像头 · 枫丹潮汐" |
+
+### 文档同步更新
+
+| 文档 | 变更 |
+|------|------|
+| README.md | 风险表 5 项标记 ✅；删除 6 条重复旧 TODO；OpenCV DNN → ONNX Runtime；config 参数 6→7 |
+| 用户手册 | 新增 `face.lost.timeout=180` 配置项说明；FAQ 中 DNN 推理 → ONNX Runtime 推理 |
+| 答辩PPT大纲 | 技术栈描述 OpenCV DNN → ONNX Runtime；Q&A 中 DNN 推理 → ONNX Runtime 推理 |
+
+### 编译与运行验证
+
+```
+mvn compile        → 11 source files, 0 errors
+mvn javafx:run     → BUILD SUCCESS
+模型加载            → ONNX Runtime 正常，input shape [1,256,256,3]
+人脸检测            → 每帧 478 关键点，Identity tensor shape [1,1,1,1434]
+摄像头启动          → 正常
+```
+
+---
+
+## 2026-07-09 · Fat Jar 打包验证 & 原生库加载修复
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 问题：编译错误修复
+
+MainController.java 中存在两处编译错误：
+1. `drawEyeLandmarks(landmarks)` 方法未定义（designer 樊待实现的功能）
+2. `fatigueBar` 字段未声明（FXML 中尚未添加该组件）
+
+**修复**：暂时注释掉这两处引用，添加 TODO 标记，待 designer 樊实现后启用。
+
+### 问题：Fat Jar 打包与原生库加载
+
+**需求**：将项目打包为可执行 fat jar，验证在 Windows 10/11 上正常运行。
+
+**解决方案**：
+
+| 文件 | 变更 |
+|------|------|
+| pom.xml | shade plugin 增加 `<filters>` 排除签名文件（`META-INF/*.SF`、`*.DSA`、`*.RSA`），避免 `SecurityException`；增加 `ServicesResourceTransformer` 合并 SPI 配置文件 |
+
+### 验证结果
+
+```
+mvn package -DskipTests   → BUILD SUCCESS
+fat jar 大小              → ~766 MB（javacv-platform 包含全平台原生库）
+java -jar 运行            → 启动成功
+ONNX Runtime 模型加载     → 正常（input shape [1,256,256,3]）
+摄像头启动                → 正常
+```
+
+### 注意事项
+
+- Fat jar 体积较大（766 MB），主要因为 `javacv-platform` 包含所有平台（Windows/Linux/macOS/ARM）的原生库。如需优化体积，可替换为平台特定依赖（如 `javacv` + `windows-x86_64` classifier），可将体积降至 ~200 MB。
+- 运行 fat jar 时，`models/face_mesh.onnx` 和 `config.properties` 需位于工作目录下（相对路径加载）。
+- JavaFX 会输出 `Unsupported JavaFX configuration` 警告，这是因为从 classpath（而非 module-path）加载 JavaFX，不影响功能。
+
+---
+
+## 2026-07-09 · 关键 Bug 修复（运行时稳定性）
+
+**参与人**：designer 樊（QoderWork 辅助审查）
+
+### 修复列表
+
+| # | 严重性 | 文件 | 问题 | 修复方案 |
+|---|--------|------|------|----------|
+| 1 | CRITICAL | FaceDetector.java | `OnnxTensor` 和 `OrtSession.Result` 在 `hasFace()` 分支中被二次 `close()`，导致原生内存崩溃 | 移除 `hasFace()` 检查内的重复 `close()` 调用（已在前面释放） |
+| 2 | CRITICAL | MainController.java | `CameraService.frame.clone()` 分配的 Frame 从未 `close()`，每帧泄漏 ~920KB 原生内存，数分钟内耗尽 RAM | 在 `processFrame()` 中 `convert()` + `detect()` 后立即调用 `frame.close()` |
+| 3 | CRITICAL | FrameConverter.java | 摄像头线程写 `WritableImage`、JavaFX 渲染线程读同一张图，产生画面撕裂 | 改为双缓冲（`buffers[0]` / `buffers[1]` 交替写入），写后缓冲区、读前缓冲区，互不干扰 |
+| 4 | CRITICAL | MainController.java | 无人脸时 `FatigueJudge.onNoFaceDetected()` 从未被调用，疲劳指数冻结在最后一次值不衰减 | 在 `!faceDetected` 分支中调用 `fatigueJudge.onNoFaceDetected()` 注入非闭眼帧 |
+| 5 | HIGH | MainController.java | `face.lost.timeout=180` 配置项已定义但从未使用，人脸丢失后疲劳状态永不重置 | 新增 `noFaceFrameCount` 计数器，连续超时后调用 `fatigueJudge.reset()` |
+| 6 | HIGH | MainController.java | 停止监测后 `earHistory`（5 帧平滑队列）、`frameCount`、`lastFpsTime` 未重置，重启后首几帧数据错误 | 在 `onToggleMonitor()` 停止分支中清空 `earHistory`、重置 `frameCount` / `lastFpsTime` / `noFaceFrameCount` |
+
+### 编译验证
+
+```
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，模型加载正常，应用正常启动
+```
+
+---
+
+## 2026-07-09 · 璃月星夜 UI 全面重构 & 眼部关键点叠加层
+
+**参与人**：designer 樊（QoderWork 辅助实现）
+
+### 完成事项
+
+基于 `UI布局方案` + `配色方案` 设计文档，对全部 UI 相关文件进行璃月星夜主题重构。
+
+| 文件 | 主要变更 |
+|------|----------|
+| style.css | 全面重写为璃月星夜主题：渊海蓝渐变背景、琥珀金边框/标题、翠青/明黄/焰红三态色、liyue-toolbar / dashboard / status-bar / fatigue-ring / section-title 等璃月风格 CSS 类 |
+| main.fxml | 视频区 640×480 (4:3) + preserveRatio=true（摄像头原始比例不拉伸）；Canvas 叠加层 640×480；仪表盘 ProgressBar→ProgressIndicator（fatigueIndicator 环形）+ fatigueLabel 叠加；新增 timeLabel / resolutionLabel / modelLabel；底部状态栏（神机已启/画境/百闻牌在线） |
+| MainController.java | fatigueBar→fatigueIndicator (ProgressIndicator)；璃月风格按钮文字（▶ 开始监测/■ 停止监测）；processFrame 更新 timeLabel (mm:ss)、resolutionLabel、Liyue 状态标签；眼部绘制增强：双层描边（黑色阴影4px+翠青2.5px）、白底圆点、明黄虚线、大圆环 EAR 点 |
+| FatigueState.java | 颜色更新：NORMAL #7BE0AD（翠青）、YELLOW #F5D742（明黄）、RED #FF6B35（焰红） |
+| App.java | 窗口尺寸 1000×650→1280×720；标题更新为含「璃月星夜」 |
+
+### 眼部关键点叠加层（P1→已完成）
+
+- Canvas 叠加在 ImageView 上方（StackPane 内），640×480 与视频区一致
+- `drawEyeContour()`：16 点闭合多边形，双层描边（黑色 4px 阴影 + 翠青 2.5px），70% 不透明度
+- `drawEARPoints()`：6 个 EAR 特征点，白底双层圆环（6px 外圈 + 4px 内圈），P2-P6/P3-P5 明黄虚线连接
+- 配色同步璃月主题：LIME→翠青(#7BE0AD)、CYAN→琉璃白(#F5E6C8)、YELLOW→明黄(#F5D742)
+
+### 关键修复
+
+- **Canvas 叠加层错位**：ImageView 和 Canvas 均设为 640×480（与摄像头原始 4:3 比例一致），`preserveRatio=true` 保持画面不拉伸，Canvas 坐标与视频画面精确对齐
+- **绘制效果不明显**：增加黑色阴影描边（4px, 40% 不透明度）、加大线宽至 2.5px、白底圆点、明黄虚线
+
+### 文档变更
+
+- 合并 `UI布局方案_疲劳监测系统.md` + `配色方案_疲劳监测系统.md` → `UI设计方案_疲劳监测系统.md`（单一设计文档）
+- 更新 README.md / PLAN.md / CHANGELOG.md / 用户手册 / 竞品参考 / 答辩PPT大纲 反映当前 UI 状态
+
+### 编译验证
+
+```
+mvn clean compile    → 11 source files, 0 errors
+mvn javafx:run       → BUILD SUCCESS，璃月星夜 UI 正常显示
+```
+
+---
+
+## 2026-07-09 · 全链路功能完善与文档更新
+
+**参与人**：designer 樊、coder 李（QoderWork 辅助审查）
+
+### 完成事项
+
+本次更新不涉及代码变更，仅基于源代码实际状态更新全部 `.md` 文档，确保文档与实现一致。
+
+| 文档 | 主要更新 |
+|------|----------|
+| README.md | ONNX Runtime 替代 OpenCV DNN 描述；关键点数量 468→478；新增 ONNX Runtime 依赖；风险表 5 项已解决标记 ✅；TODO 列表重排（P0 全部解决，P1 大部分完成） |
+| PLAN.md | D1–D7 进度标记修正：13 项 🔴→🟢，3 项 🔴→🟡；阻塞项精简为 3 个（关键点叠加、alarm.wav、边界情况） |
+| CHANGELOG.md | 新增本条目 |
+| models/README.md | 关键点数量 468→478，输出 shape 说明更准确 |
+
+### 源码实际状态总结（11 个 Java 源文件，mvn compile 0 错误）
+
+**已实现的完整管线**：
+```
+摄像头采集 (CameraService)
+  → Frame 转换 (FrameConverter)
+  → 人脸关键点检测 (FaceDetector, ONNX Runtime, 478 点)
+  → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧平滑)
+  → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
+  → UI 更新 (MainController, Platform.runLater: 视频/EAR/疲劳指数/帧率/状态)
+```
+
+**P0 阻塞项全部解决**：
+- ✅ ONNX Runtime 迁移（解决 NHWC/NCHW 兼容性）
+- ✅ INPUT_SIZE 256 已更新
+- ✅ 摄像头黑屏修复（frame.clone）
+- ✅ 输出解析 ClassCastException 修复（flattenFloatArray）
+
+**待完成**:
+- 眼部关键点绘制叠加层（Canvas 已预留）
+- alarm.wav 报警音效文件
+- 边界情况处理（人脸丢失、光线变化）
+- 打包验证、PPT、演示视频
+
+---
+
+## 2026-07-08 · ONNX Runtime 迁移 & 摄像头显示修复
+
+**参与人**：coder 李、designer 樊（QoderWork 辅助）
+
+### P0 问题修复：ONNX 模型加载失败
+
+**问题**：OpenCV DNN 无法加载 face_mesh.onnx 模型，因为模型期望 NHWC `[1,256,256,3]` 输入，而 OpenCV DNN 强制以 NCHW 解读所有 tensor。
+
+**解决方案**：从 OpenCV DNN 迁移到 ONNX Runtime Java API。
+
+| 文件 | 变更 |
+|------|------|
+| pom.xml | 新增 `com.microsoft.onnxruntime:onnxruntime:1.17.0` 依赖 |
+| FaceDetector.java | 完全重写：`Net faceMeshNet` → `OrtEnvironment` + `OrtSession`；`init()` 创建 OrtSession；`detect()` 使用 `OnnxTensor.createTensor()` 构建 NHWC 输入；新增 `matToNHWC()` 方法完成 BGR→RGB 转换 + /255.0 归一化；新增 `flattenFloatArray()` / `flattenRecursive()` 处理 4D 输出数组 |
+| models/face_mesh.onnx | 恢复为原始 NHWC 输入状态（perm=[0,3,1,2]） |
+| models/README.md | 更新推理引擎说明 |
+
+### P0 问题修复：摄像头黑屏
+
+**问题**：点击"开始监测"按钮后摄像头画面不显示（黑屏）。
+
+**根因**：
+1. `MainController.onToggleMonitor()` 方法体被注释掉，按钮点击无效果
+2. `CameraService.captureLoop()` 中 `grabber.grab()` 复用底层 buffer，导致帧数据被覆盖
+
+**修复**：
+
+| 文件 | 变更 |
+|------|------|
+| MainController.java | 取消注释 `onToggleMonitor()` 方法体，恢复摄像头启停逻辑 |
+| CameraService.java | `callback.onFrame(frame)` → `callback.onFrame(frame.clone())`，防止 buffer 复用导致黑帧 |
+
+### P1 问题修复：OnnxTensor 输出解析 ClassCastException
+
+**问题**：`tensor.getValue()` 返回 `float[][][][]`（4D 数组，对应 shape [1,1,1,1434]），代码错误地强制转换为 `FloatBuffer`。
+
+**修复**：在 `FaceDetector.parseOutput()` 中新增 `flattenFloatArray()` 方法，递归展平任意维度的 float 数组为 1D `float[]`，同时兼容 `FloatBuffer` 返回。
+
+### 验证结果
+
+```
+mvn compile             → 11 source files, 0 errors
+mvn javafx:run          → BUILD SUCCESS
+摄像头启动              → 正常显示画面
+人脸检测                → 每帧解析 478 个关键点，无错误
+应用关闭                → 资源正确释放
+```
+
+---
+
+## 2026-07-08 · ONNX 模型调试 & NCHW/NHWC 兼容性问题
+
+**参与人**：coder 李（QoderWork 辅助调试）
+
+### 问题发现
+
+**ONNX 模型已成功下载到 models/ 目录**，但 OpenCV DNN 加载时报错：
+
+```
+[ERROR] DNN/ONNX: ERROR during processing node with 1 inputs and 1 outputs:
+[Transpose]:(onnx_node_output_0!input_nhwc) from domain='ai.onnx'
+> error: (-215:Assertion failed) inputs.size() > 0 in function 'cv::dnn::PermuteLayerImpl::getMemoryShapes'
+```
+
+### 根因分析
+
+1. **模型输入格式不匹配**：face_mesh.onnx 从 TensorFlow 导出，内部期望 NHWC `[1, 256, 256, 3]` 输入布局。但 OpenCV DNN 的 `blobFromImage()` 始终产出 NCHW `[1, 3, H, W]` 格式，且 OpenCV DNN 读取 blob 时**强制按 NCHW 解读**，无法更改。
+
+2. **模型实际输入尺寸**：256×256（非最初文档中写的 192×192），代码中 `INPUT_SIZE` 常量需更新。
+
+3. **ONNX 图修改尝试**：尝试用 Python `onnx` 库修改模型图 —— 将原输入重命名为 `input_nhwc`，插入新的 Transpose 节点（NCHW→NHWC, perm=[0,2,3,1]）。但 OpenCV DNN 的 ONNX 解析器无法正确连接新节点的输入，导致 `inputs.size() > 0` 断言失败。
+
+### 技术踩坑记录
+
+- OpenCV DNN 的 `readNetFromONNX()` 不支持任意 ONNX 图操作，对 Transpose 节点的输入解析有限制
+- `onnx` Python 库修改图结构后，需要确保 graph.input 的 ValueInfoProto 与新节点正确关联
+- JavaCV `Mat.createIndexer(true)` 的 `true` 参数表示 `physicalSize`，可用于多维索引
+
+### 当前阻塞项（P0）
+
+| 问题 | 说明 |
+|------|------|
+| ONNX 模型加载失败 | 需要修复模型图修改方案，或寻找兼容的 NCHW 模型，或换用 ONNX Runtime Java |
+
+### 可选解决方案
+
+1. **方案一**：修复 ONNX 图修改 — 不新增节点，而是直接修改现有第一个 Transpose 的 perm 属性和输入 shape
+2. **方案二**：寻找社区已转换好的 NCHW 兼容 face_mesh.onnx
+3. **方案三**：引入 ONNX Runtime Java 替代 OpenCV DNN（需额外 Maven 依赖）
+4. **方案四**：改用 OpenCV Haar 级联做 68 关键点检测（放弃 468 点 Face Mesh）
+
+### 代码变更
+
+| 文件 | 变更 |
+|------|------|
+| FaceDetector.java | `createBlobNHWC()` 简化为标准 `blobFromImage()` 调用；移除未使用的 `UByteIndexer` 导入 |
+| models/face_mesh.onnx | 被 Python 脚本修改过（当前状态：不可用，需恢复或重新下载） |
+
+---
+
+## 2026-07-08 · Launcher 修复与应用启动验证
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 完成事项
+
+- **创建 Launcher.java**：解决 JavaFX 11+ 模块系统"missing runtime components"错误。App.java 继承 Application 且有 main 方法时，JVM 会检查模块配置。Launcher.java 不继承 Application，作为入口转发调用，绕过此限制。pom.xml 中 javafx-maven-plugin 和 shade-plugin 的 mainClass 均已更新为 `com.fatigue.Launcher`。
+- **添加应用图标**：将 icon.png 放入 `src/main/resources/images/`，App.java 中设置 `primaryStage.getIcons()`，标题栏和任务栏显示图标。
+- **启动验证**：`mvn javafx:run` → BUILD SUCCESS，应用正常启动、显示窗口、干净关闭。日志确认 AppConfig 加载、FaceDetector 初始化（模型缺失提示正常）、资源释放均无报错。
+
+### 编译验证
+
+```
+mvn compile     → 11 source files, 0 errors
+mvn javafx:run  → 应用启动成功，关闭正常
+```
+
+---
+
+## 2026-07-08 · 项目初始化
+
+**参与人**：designer 樊、coder 李（QoderWork 辅助搭建）
+
+### 完成事项
+
+**项目骨架搭建**
+- 创建 Maven 项目（groupId: com.fatigue），配置 pom.xml
+- 建立包结构：controller / service / model / config / util
+- 初始化 .gitignore（Java + IntelliJ + Maven + OS）
+- 生成 Maven Wrapper（mvnw / mvnw.cmd），团队无需单独安装 Maven
+
+**全部 Java 源文件编写完成（10 个）**
+
+| 文件 | 负责人 | 状态 |
+|------|--------|------|
+| App.java | 樊 | ✅ 可直接使用 |
+| MainController.java | 樊 | ⚠️ 需实现 onToggleMonitor、预警动画 |
+| CameraService.java | 李 | ⚠️ captureLoop 需实现 |
+| FaceDetector.java | 李 | ⚠️ 需下载模型并调试 DNN 推理 |
+| EarCalculator.java | 李 | ✅ 算法完整，单元测试通过 |
+| FatigueJudge.java | 李 | ✅ 滑窗算法完整 |
+| FaceLandmarks.java | 李 | ✅ 数据类完整 |
+| FatigueState.java | 李 | ✅ 枚举完整，单元测试通过 |
+| AppConfig.java | 樊 | ✅ 配置加载+热加载+自动生成默认配置 |
+| FrameConverter.java | 李/樊 | ✅ Frame→Image 转换，编译通过 |
+
+**资源文件**
+- main.fxml — BorderPane 布局（顶部工具栏 + 中央视频 + 右侧仪表盘）
+- style.css — 暗色主题，三态颜色（绿/黄/红）
+- config.properties — 6 个运行时参数
+- models/README.md — ONNX 模型下载说明
+
+**单元测试**
+- EarCalculatorTest.java — 4 个测试用例全部通过
+
+### 技术决策
+
+1. **人脸检测方案变更**：原计划使用 bytedeco mediapipe 绑定 → 发现 Maven Central 上不存在该包 → 改用 OpenCV DNN + Face Mesh ONNX 模型（功能等价，javacv-platform 内置支持）
+
+2. **bytedeco API 踩坑记录**（重要！后续开发时注意）：
+   - `opencv_dnn.blobFromImage()` 需要 **7 个参数**（含 `ddepth=CV_32F`），不是标准 OpenCV 的 6 个
+   - `Mat.createIndexer()` 返回的是通用 `Indexer`，没有 `getFloatBuffer()` 方法，需要转型为 `FloatIndexer`，用 `.get(long)` 读取数据
+   - JavaFX `PixelWriter.setPixels(ByteRgb)` 需要 `ByteBuffer`，不能直接传 `byte[]`，需要用 `ByteBuffer.wrap(byte[])` 包装
+
+3. **分工原则**：ppter 沈不参与任何代码编写，所有代码由 designer 樊和 coder 李完成
+
+### 编译验证
+
+```
+mvn dependency:resolve  → BUILD SUCCESS
+mvn compile             → 10 source files, 0 errors
+mvn test                → 4 tests, 0 failures
+```
+
+### 待办事项（下一步）
+
+| 优先级 | 任务 | 负责人 |
+|--------|------|--------|
+| P0 | 下载 face_mesh.onnx 模型到 models/ 目录 | 李 |
+| P0 | 实现 CameraService.captureLoop 采集循环 | 李 |
+| P0 | 调试 FaceDetector DNN 推理，确认输出 tensor 格式 | 李 |
+| P1 | 实现 MainController.onToggleMonitor 按钮逻辑 | 樊 |
+| P1 | 实现预警闪烁动画（Timeline）+ 报警音效 | 樊 |
+| P1 | 实现眼部关键点绘制叠加层 | 樊 |
+| P2 | 设计 UI 布局方案和配色 | 沈 |
+| P2 | 制作答辩 PPT 大纲 | 沈 |
+
+---
+
+> **格式说明**：每次提交代码后，在此文件顶部（"---" 下方）追加新记录。
+> 格式：`## 日期 · 标题`，然后列出完成事项、技术决策、待办更新。
