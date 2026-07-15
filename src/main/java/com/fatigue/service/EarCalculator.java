@@ -105,6 +105,22 @@ public class EarCalculator {
         boolean leftUsable = leftSpread > 0.008;  // 比 isValidEye 更保守
         boolean rightUsable = rightSpread > 0.008;
 
+        // D6 修复：增加位置校验 — 排除鼻孔/额头误检
+        if (leftUsable) {
+            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
+                    || landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
+                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES)) {
+                leftUsable = false;
+            }
+        }
+        if (rightUsable) {
+            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
+                    || landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
+                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES)) {
+                rightUsable = false;
+            }
+        }
+
         if (!leftUsable && !rightUsable) return -1;
 
         // 只对可用的眼睛计算 EAR
