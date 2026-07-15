@@ -888,6 +888,8 @@ public class SettingsDialog {
             }
         });
 
+        panels.put("个人档案", profilePanel);
+
         // ===== 组装侧边栏 + 内容切换 =====
         for (String category : panels.keySet()) {
             Label catLabel = new Label(category);
