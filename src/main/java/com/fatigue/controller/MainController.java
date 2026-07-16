@@ -1653,19 +1653,7 @@ public class MainController implements Initializable {
     }
 
     private boolean checkNetwork() {
-        // 使用 TCP 连接检测代替 ICMP ping，避免 Windows 防火墙拦截 ICMP 导致误判
-        try (java.net.Socket socket = new java.net.Socket()) {
-            socket.connect(new java.net.InetSocketAddress("114.114.114.114", 53), 3000);
-            return true;
-        } catch (Exception e) {
-            // 如果第一个 DNS 不通，再试一个备用
-            try (java.net.Socket socket = new java.net.Socket()) {
-                socket.connect(new java.net.InetSocketAddress("223.5.5.5", 53), 3000);
-                return true;
-            } catch (Exception e2) {
-                return false;
-            }
-        }
+        return com.fatigue.util.NetworkUtils.isNetworkAvailable();
     }
 
     private void updateNetworkStatus(boolean online) {

@@ -7,6 +7,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -278,16 +279,11 @@ public class ModelFileManager {
     }
 
     /**
-     * 检测网络连通性（通过 DNS 解析 + TCP 连接测试）。
-     * 超时 3 秒，避免阻塞启动流程。
+     * 检测网络连通性。
+     * 委托给 {@link NetworkUtils#isNetworkAvailable()}（TCP Socket 连接 DNS，避免 ICMP 被防火墙拦截）。
      */
     private boolean isNetworkAvailable() {
-        try {
-            InetAddress inet = InetAddress.getByName("www.baidu.com");
-            return inet.isReachable(3000);
-        } catch (Exception e) {
-            return false;
-        }
+        return NetworkUtils.isNetworkAvailable();
     }
 
     // ========== 数据类 ==========
