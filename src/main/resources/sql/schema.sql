@@ -56,3 +56,11 @@ CREATE INDEX IF NOT EXISTS idx_sessions_person_id ON sessions(person_id);
 CREATE INDEX IF NOT EXISTS idx_sessions_start_time ON sessions(start_time DESC);
 CREATE INDEX IF NOT EXISTS idx_records_session_id ON records(session_id);
 CREATE INDEX IF NOT EXISTS idx_records_timestamp ON records(timestamp DESC);
+
+-- 4. app_config 表：存储应用配置（敏感信息如 API Key 仅在此表加密存储）
+CREATE TABLE IF NOT EXISTS app_config (
+    config_key  VARCHAR(100)    PRIMARY KEY,
+    config_value TEXT,
+    encrypted   BOOLEAN         DEFAULT FALSE,
+    updated_at  TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
