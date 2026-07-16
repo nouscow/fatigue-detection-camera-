@@ -757,13 +757,15 @@ public class FaceDetector {
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
             double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
             double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
-            double eyeNoseDist = avgEyeY - noseY; // 正值=眼睛在鼻子下方(正常)
+            double eyeNoseDist = avgEyeY - noseY; // 负值=眼睛在鼻子上方(正常)
 
-            // 眼睛应在鼻子下方（正脸时 eyeNoseDist > 0）
-            // 抬头时关键点跳到鼻孔 → eyeNoseDist ≈ 0 或负值
-            // 低头时关键点跳到额头 → 眼睛与鼻子的距离异常大
-            if (eyeNoseDist < -0.01 || eyeNoseDist > 0.20) {
-                return FaceQuality.LOW;
+            // D6 修复：升级为硬拒绝（INVALID），不再仅降级为 LOW
+            // 仰视跳点到鼻孔：eyeNoseDist ≈ 0 或正值
+            // 俯视跳点到额头：eyeNoseDist 绝对值过大
+            // 阈值与 FaceLandmarks.checkEyeNoseRelationship() 保持一致
+            // 下限 -0.40：正常低头 dist 可达 -0.35，需留足余量避免误拒
+            if (eyeNoseDist > 0.03 || eyeNoseDist < -0.40) {
+                return FaceQuality.INVALID;
             }
         }
 

@@ -114,12 +114,12 @@
             <plugin>
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-maven-plugin</artifactId>
-                <version>0.0.8</version>
+                <version>0.0.13</version>
                 <configuration>
                     <mainClass>com.fatigue.Launcher</mainClass>
                     <options>
-                        <!-- 消除 "Unsupported JavaFX configuration" 警告 -->
-                        <option>-Dprism.order=sw</option>
+                        <!-- 消除 Java 17+ 原生访问限制警告 (System::load by NativeLibLoader) -->
+                        <option>--enable-native-access=ALL-UNNAMED</option>
                         <!-- 如果需要更大堆内存，取消下面的注释 -->
                         <!-- <option>-Xmx512m</option> -->
                     </options>

@@ -633,7 +633,7 @@ public class MainController implements Initializable {
         double rawEar = pipelineResult.getAverageEar();
         boolean earValid = pipelineResult.isEarValid();
         FaceLandmarks primaryFace = faceDetected ? faces.get(0) : null;
-        FatigueState state = pipelineResult.getFatigueState();
+        FatigueState state = FatigueState.NORMAL; // 将在 EAR 平滑后由 FatigueJudge 更新
 
         // 【旧代码已迁移到 Pipeline】Step 0-2 由 Pipeline 内部执行，此处不再重复调用
         // autoExposureService.update(frame);  // ← Pipeline Step 1
@@ -713,11 +713,21 @@ public class MainController implements Initializable {
                 earHistory.stream().mapToDouble(Double::doubleValue).toArray()
         );
 
-        // 【重构】基线更新和疲劳判定已由 Pipeline 执行（Step 6 & 8），此处不再重复调用
-        // earCalculator.updateBaseline(smoothedEar);  // ← Pipeline Step 6
-        // earCalculator.updateEarRange(rawEar);        // ← Pipeline 内部处理
-        // fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);  // ← Pipeline Step 8
-        // FatigueState state = fatigueJudge.getCurrentState();  // ← 从 PipelineResult 获取
+        // 【修复】疲劳判定由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
+        // Pipeline 不再直接调用 FatigueJudge，避免绕过平滑/回退逻辑以及 EAR 无效时误判闭眼
+        if (faceDetected && earValid) {
+            double adaptiveThreshold = baselineManager.getCalibratedThreshold(
+                    AppConfig.getInstance().getEarThreshold());
+            double confidence;
+            switch (primaryFace.getQuality()) {
+                case HIGH: confidence = 1.0; break;
+                case MEDIUM: confidence = 0.6; break;
+                case LOW: confidence = 0.3; break;
+                default: confidence = 0.1; break;
+            }
+            fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
+            state = fatigueJudge.getCurrentState();
+        }
 
         // 存储当前帧状态供 updateFaceList 使用
         currentSmoothedEar = smoothedEar;
@@ -779,6 +789,7 @@ public class MainController implements Initializable {
         // Step 6: 在 UI 线程更新界面
         final double displayFps = fps;
         final boolean detected = faceDetected;
+        final FatigueState finalState = state;
         Platform.runLater(() -> {
             // 更新视频画面
             if (fxImage != null) {
@@ -811,7 +822,7 @@ public class MainController implements Initializable {
             updateOcclusionHintUI();
 
             // 报警逻辑
-            if (state == FatigueState.RED && lastAlertState != FatigueState.RED) {
+            if (finalState == FatigueState.RED && lastAlertState != FatigueState.RED) {
                 if (alarmMedia != null) {
                     if (alarmPlayer != null) {
                         alarmPlayer.stop();
@@ -860,7 +871,7 @@ public class MainController implements Initializable {
                     agentClient.getAdviceAsync(context);
                 }
             }
-            lastAlertState = state;
+            lastAlertState = finalState;
 
             // 更新底部模型状态
             if (detected) {
@@ -1326,6 +1337,8 @@ public class MainController implements Initializable {
                                 double canvasWidth, double canvasHeight, String color,
                                 int faceNumber, double earValue) {
         if (points.length < 3) return;
+        // EAR < 0 表示无效，不显示眼睛轮廓
+        if (earValue < 0) return;
 
         double scaleX = canvasWidth;
         double scaleY = canvasHeight;
@@ -1354,23 +1367,6 @@ public class MainController implements Initializable {
             gc.setStroke(Color.web(color, 0.8));
             gc.setLineWidth(1.5);
             gc.strokeRect(rectX, rectY, rectW, rectH);
-
-            // EAR 标签
-            String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
-            double textX = rectX;
-            double textY = rectY - 2;
-            gc.setFill(Color.rgb(0, 0, 0, 0.6));
-            gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
-            gc.setFill(Color.web("#E8E0F0"));
-            gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
-            gc.fillText(earText, textX + 3, textY - 2);
-        } else {
-            // 虚线矩形框（表示轮廓不可用但 EAR 可用）
-            gc.setStroke(Color.web(color, 0.6));
-            gc.setLineWidth(1.0);
-            gc.setLineDashes(6, 4);
-            gc.strokeRect(rectX, rectY, rectW, rectH);
-            gc.setLineDashes(null);
 
             // EAR 标签
             String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
