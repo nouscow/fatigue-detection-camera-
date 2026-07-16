@@ -1,7 +1,10 @@
 package com.fatigue.service;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.db.AppConfigRepository;
+import com.fatigue.util.NetworkUtils;
 
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -11,6 +14,7 @@ import java.util.function.Consumer;
  * 云端智能体客户端 — 门面类
  *
  * <p>管理与云端智能体的交互，提供异步调用接口。</p>
+ * <p>配置从数据库读取（敏感信息加密存储），不联网时自动禁用。</p>
  * <p>支持优雅降级：调用失败时不影响本地预警功能。</p>
  */
 public class AgentClient {
@@ -43,23 +47,56 @@ public class AgentClient {
     }
 
     /**
-     * 初始化客户端（从配置加载参数）。
+     * 初始化客户端。
+     *
+     * <p>初始化流程：
+     * <ol>
+     *   <li>检测网络连通性 — 离线时直接禁用，不读取数据库</li>
+     *   <li>从数据库读取 agent 配置（AppConfigRepository）</li>
+     *   <li>API Key 为空时视为未配置，保持禁用</li>
+     * </ol>
+     * </p>
      */
     public void initialize() {
         AppConfig cfg = AppConfig.getInstance();
-        this.enabled = cfg.isAgentEnabled();
 
-        if (enabled) {
-            String endpoint = cfg.getAgentEndpoint();
-            String apiKey = cfg.getAgentApiKey();
-            String model = cfg.getAgentModel();
-
-            this.provider = new OpenAiCompatibleProvider(endpoint, apiKey, model);
-            System.out.println("[AgentClient] 已初始化: " + provider.getName());
-        } else {
+        // 1. 配置文件中 agent 未启用 → 跳过
+        if (!cfg.isAgentEnabled()) {
+            this.enabled = false;
             this.provider = null;
-            System.out.println("[AgentClient] 云端智能体未启用");
+            System.out.println("[AgentClient] 云端智能体未启用（config.json）");
+            return;
         }
+
+        // 2. 网络不可用 → 禁用（云智能体必须联网）
+        if (!NetworkUtils.isNetworkAvailable()) {
+            this.enabled = false;
+            this.provider = null;
+            System.out.println("[AgentClient] 网络不可用，云端智能体已禁用");
+            return;
+        }
+
+        // 3. 从数据库读取配置（敏感信息解密）
+        AppConfigRepository repo = AppConfigRepository.getInstance();
+        Map<String, String> agentConfig = repo.loadAgentConfig();
+
+        String endpoint = agentConfig.getOrDefault("endpoint", cfg.getAgentEndpoint());
+        String apiKey = agentConfig.getOrDefault("apiKey", cfg.getAgentApiKey());
+        String model = agentConfig.getOrDefault("model", cfg.getAgentModel());
+
+        // 4. API Key 为空 → 视为未配置
+        if (apiKey == null || apiKey.isEmpty()) {
+            this.enabled = false;
+            this.provider = null;
+            System.out.println("[AgentClient] API Key 未配置，云端智能体已禁用");
+            return;
+        }
+
+        // 5. 初始化提供者（日志中掩码显示 API Key）
+        this.enabled = true;
+        this.provider = new OpenAiCompatibleProvider(endpoint, apiKey, model);
+        System.out.println("[AgentClient] 已初始化: " + provider.getName()
+                + " (Key: " + AppConfigRepository.maskApiKey(apiKey) + ")");
     }
 
     /**
@@ -84,7 +121,6 @@ public class AgentClient {
      */
     public void getAdviceAsync(String context) {
         if (!isEnabled()) {
-            System.out.println("[AgentClient] 未启用，跳过云端请求");
             return;
         }
 
@@ -101,7 +137,7 @@ public class AgentClient {
                     onError.accept("云端智能体请求失败: " + error.getMessage());
                 }
             } else {
-                System.out.println("[AgentClient] 收到建议: " + result);
+                System.out.println("[AgentClient] 收到建议");
                 if (onAdviceReceived != null) {
                     onAdviceReceived.accept(result);
                 }
