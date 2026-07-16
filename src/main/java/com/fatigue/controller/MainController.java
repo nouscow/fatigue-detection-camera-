@@ -1016,7 +1016,7 @@ public class MainController implements Initializable {
             drawEyeLandmarks(faces);
 
             // 更新多脸监测卡片列表（右侧面板）
-            updateFaceList(faces);
+            updateFaceList(faces, pipelineResult.getFaceIdentities());
 
             // 更新人脸计数徽标
             if (faceCountBadge != null) {
@@ -1202,7 +1202,7 @@ public class MainController implements Initializable {
             }
 
             drawEyeLandmarks(faces);
-            updateFaceList(faces);
+            updateFaceList(faces, null);
 
             if (faceCountBadge != null) {
                 faceCountBadge.setText(String.valueOf(faces.size()));
@@ -1731,7 +1731,7 @@ public class MainController implements Initializable {
      *
      * <p>显示每个人脸的编号、疲劳指数、状态、EAR值等信息。</p>
      */
-    private void updateFaceList(List<FaceLandmarks> faces) {
+    private void updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
         if (faceListPane == null) return;
         faceListPane.getChildren().clear();
 
@@ -1823,11 +1823,18 @@ public class MainController implements Initializable {
             VBox card = new VBox(8);
             card.getStyleClass().addAll("face-card", stateStyleClass);
 
-            // --- 卡片头部：编号 + 状态 ---
+            // --- 卡片头部：识别姓名（已识别）或编号（未识别） + 状态 ---
             HBox header = new HBox(8);
             header.setAlignment(Pos.CENTER_LEFT);
 
-            Label numLabel = new Label("人脸 #" + faceNum);
+            Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            String displayName;
+            if (person != null) {
+                displayName = person.getName();   // 已识别：只显示姓名，去掉编号
+            } else {
+                displayName = "人脸 #" + faceNum;  // 未识别：保持原编号格式
+            }
+            Label numLabel = new Label(displayName);
             numLabel.getStyleClass().add("face-number");
             numLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
 
