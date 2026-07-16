@@ -1436,6 +1436,8 @@ public class MainController implements Initializable {
         if (landmarkCanvas == null || faces == null) return;
 
         if (faces == null || faces.isEmpty()) {
+            GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+            gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
             Label emptyLabel = new Label(getEmptyStateMessage());
             emptyLabel.getStyleClass().add("empty-state-label");
             emptyLabel.setTextFill(Color.web("#C0C0D0"));
