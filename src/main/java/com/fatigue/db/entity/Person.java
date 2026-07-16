@@ -12,6 +12,8 @@ public class Person {
     private String employeeId;
     private String department;
     private String notes;
+    /** 人脸特征向量（512维 float32，序列化为 byte[] 存储在 BLOB 列） */
+    private byte[] embedding;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -43,6 +45,9 @@ public class Person {
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }
+
+    public byte[] getEmbedding() { return embedding; }
+    public void setEmbedding(byte[] embedding) { this.embedding = embedding; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

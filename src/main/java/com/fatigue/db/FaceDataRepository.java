@@ -144,6 +144,44 @@ public class FaceDataRepository {
         return false;
     }
 
+    /**
+     * 更新人员的人脸特征向量。
+     *
+     * @param personId 人员 ID
+     * @param embedding 512维 float32 特征向量序列化为 byte[]
+     * @return 是否更新成功
+     */
+    public boolean updateEmbedding(long personId, byte[] embedding) {
+        String sql = "UPDATE persons SET embedding=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
+        try (Connection conn = DatabaseManager.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBytes(1, embedding);
+            ps.setLong(2, personId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("[FaceDataRepository] updateEmbedding 失败: " + e.getMessage());
+        }
+        return false;
+    }
+
+    /**
+     * 查询所有已注册人脸特征的人员。
+     */
+    public List<Person> getAllPersonsWithEmbedding() {
+        List<Person> list = new ArrayList<>();
+        String sql = "SELECT * FROM persons WHERE embedding IS NOT NULL ORDER BY id";
+        try (Connection conn = DatabaseManager.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(mapPerson(rs));
+            }
+        } catch (SQLException e) {
+            System.err.println("[FaceDataRepository] getAllPersonsWithEmbedding 失败: " + e.getMessage());
+        }
+        return list;
+    }
+
     // ========== Session CRUD ==========
 
     /**
@@ -254,6 +292,21 @@ public class FaceDataRepository {
             System.err.println("[FaceDataRepository] getSessionsByPerson 失败: " + e.getMessage());
         }
         return list;
+    }
+
+    /**
+     * 删除会话（级联删除关联的 records）。
+     */
+    public boolean deleteSession(long sessionId) {
+        String sql = "DELETE FROM sessions WHERE id = ?";
+        try (Connection conn = DatabaseManager.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, sessionId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            System.err.println("[FaceDataRepository] deleteSession 失败: " + e.getMessage());
+        }
+        return false;
     }
 
     // ========== Record 操作（含批量写入） ==========
@@ -397,6 +450,11 @@ public class FaceDataRepository {
         p.setEmployeeId(rs.getString("employee_id"));
         p.setDepartment(rs.getString("department"));
         p.setNotes(rs.getString("notes"));
+        java.sql.Blob blob = rs.getBlob("embedding");
+        if (blob != null) {
+            p.setEmbedding(blob.getBytes(1, (int) blob.length()));
+            blob.free();
+        }
         Timestamp createdAt = rs.getTimestamp("created_at");
         if (createdAt != null) p.setCreatedAt(createdAt.toLocalDateTime());
         Timestamp updatedAt = rs.getTimestamp("updated_at");

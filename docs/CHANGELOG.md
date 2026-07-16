@@ -5,6 +5,45 @@
 
 ---
 
+## 2026-07-15 · 实现人脸识别核心模块（D11-D13）
+
+**参与人**：designer 樊
+
+### 背景
+
+按迭代计划推进拓展二（人脸识别），完成 D11-D13 的核心代码开发。
+
+### 完成内容
+
+| 模块 | 文件 | 说明 |
+|------|------|------|
+| FaceRecognitionService | `service/FaceRecognitionService.java` | ArcFace ONNX 模型加载、512维 embedding 提取、余弦相似度比对、L2 归一化 |
+| PersonRegistry | `service/PersonRegistry.java` | 人脸注册管理、未知脸跟踪、注册流程、缓存管理 |
+| Person 实体 | `db/entity/Person.java` | 新增 `embedding` 字段（byte[]） |
+| FaceDataRepository | `db/FaceDataRepository.java` | 新增 `updateEmbedding()`、`getAllPersonsWithEmbedding()` |
+| PipelineResult | `service/pipeline/PipelineResult.java` | 新增 `identifiedPerson` 字段 |
+| DetectionPipeline | `service/pipeline/DetectionPipeline.java` | 集成人脸识别：提取人脸裁剪 → embedding → 识别 |
+| schema.sql | `resources/sql/schema.sql` | persons 表新增 `embedding BLOB` 列 |
+
+### 技术方案
+
+- **模型**：ArcFace ResNet100 (int8 量化)，输入 112×112 RGB，输出 512 维 L2 归一化向量
+- **比对**：余弦相似度（L2 归一化后等价于点积），默认阈值 0.6
+- **存储**：float32 数组序列化为 byte[]，存储在 PostgreSQL BLOB 列
+- **流程**：FaceDetectorService 检测人脸 → 裁剪区域 → ArcFace 提取 embedding → 与数据库比对
+
+### 提交记录
+
+- `52ecf4b` feat: 实现人脸识别核心模块（D11-D13）
+
+### 待完成
+
+- [ ] 下载 ArcFace 模型文件（`models/arcface.onnx`）
+- [ ] 设置面板「人脸库管理」UI（D14）
+- [ ] 识别到的人 → 自动关联历史记录（D13 联动）
+
+---
+
 ## 2026-07-15 · 团队分工调整：答辩核心明确
 
 **参与人**：designer 樊

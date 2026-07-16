@@ -1,7 +1,7 @@
 # 技术规范 · 人物疲劳监测系统
 
-> 版本：v1.0
-> 最后更新：2026-07-11
+> 版本：v1.1
+> 最后更新：2026-07-15
 
 ---
 
@@ -68,27 +68,35 @@
 ### 2.1 架构图
 
 ```
-┌─────────────────────────────────────────────┐
-│              JavaFX 客户端                    │
-│                                              │
-│  ┌────────────┐  ┌──────────┐  ┌─────────┐  │
-│  │ 实时视频面板 │  │ 疲劳仪表盘│  │ 预警弹窗 │  │
-│  │ (摄像头画面) │  │ (指数+状态)│  │ (闪烁+音)│  │
-│  └──────┬─────┘  └────┬─────┘  └────┬────┘  │
-│         └──────────────┼─────────────┘       │
-│                  Controller 层               │
-│            (视频帧处理、事件分发)              │
-│                       │                      │
-│                  Service 层                  │
-│         ┌─────────────┼──────────────┐       │
-│    帧源抽象(FrameSource)              │       │
-│    ┌────┴────┐    ┌───┴───┐          │       │
-│  CameraService│  VideoFileService    │       │
-│  (摄像头采集) │  (视频文件读取)        │       │
-│         └────┬────┘                   │       │
-│    人脸检测引擎    EAR 特征提取    疲劳判定器  │
-│  (ONNX Runtime)  (关键点计算)    (滑窗+阈值) │
-└─────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────┐
+│                    JavaFX 客户端                          │
+│                                                          │
+│  ┌────────────┐  ┌──────────┐  ┌─────────┐  ┌────────┐  │
+│  │ 实时视频面板 │  │ 疲劳仪表盘│  │ 预警弹窗 │  │ 人脸库 │  │
+│  │ (摄像头画面) │  │ (指数+状态)│  │ (闪烁+音)│  │  管理  │  │
+│  └──────┬─────┘  └────┬─────┘  └────┬────┘  └───┬────┘  │
+│         └──────────────┼─────────────┘           │       │
+│                  Controller 层                   │       │
+│            (视频帧处理、事件分发)                  │       │
+│                       │                          │       │
+│                  Service 层                      │       │
+│         ┌─────────────┼──────────────┐           │       │
+│    帧源抽象(FrameSource)              │           │       │
+│    ┌────┴────┐    ┌───┴───┐          │           │       │
+│  CameraService│  VideoFileService    │           │       │
+│  (摄像头采集) │  (视频文件读取)        │           │       │
+│         └────┬────┘                   │           │       │
+│    人脸检测引擎    EAR 特征提取    疲劳判定器      │       │
+│  (ONNX Runtime)  (关键点计算)    (滑窗+阈值)     │       │
+│         │                              │           │       │
+│    人脸识别引擎                    人脸注册管理     │       │
+│  (ArcFace ONNX)                  (PersonRegistry)│       │
+│    └──────────────┬───────────────────┘           │       │
+│              数据库层 (PostgreSQL/H2)              │       │
+│         ┌─────────┼─────────┐                     │       │
+│      persons    sessions   records                │       │
+│    (人员信息)  (会话统计)  (检测记录)               │       │
+└─────────────────────────────────────────────────────────┘
 ```
 
 ### 2.2 核心管线
@@ -96,10 +104,12 @@
 ```
 帧源采集 (FrameSource: CameraService / VideoFileService)
   → Frame 转换 (FrameConverter, ByteBuffer + PixelWriter 双缓冲)
-  → 人脸关键点检测 (FaceDetector, ONNX Runtime, 478 点)
+  → 人脸关键点检测 (FaceDetectorService, ONNX Runtime, 478 点)
   → 遮挡状态判断 (OcclusionHint: NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY)
   → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧滑动平均)
   → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
+  → 人脸识别 (FaceRecognitionService, ArcFace ONNX, 512 维 embedding)
+  → 人脸注册管理 (PersonRegistry, 未知脸跟踪 + 注册流程)
   → UI 更新 (MainController, Platform.runLater)
 ```
 
@@ -109,23 +119,40 @@
 com.fatigue
 ├── controller/
 │   ├── MainController.java      # 视频帧处理、事件分发、多脸监测列表、遮挡提示
-│   ├── SettingsDialog.java      # 齿轮设置面板（含演示模式设置）
+│   ├── SettingsDialog.java      # 齿轮设置面板（含演示模式设置、人脸库管理）
 │   └── SystemTrayManager.java   # 系统托盘后台运行
 ├── service/
 │   ├── FrameSource.java         # 帧源抽象接口
 │   ├── CameraService.java       # 摄像头采集线程（实现 FrameSource）
 │   ├── VideoFileService.java    # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
-│   ├── FaceDetector.java        # ONNX Runtime + Face Mesh ONNX
+│   ├── FaceDetector.java        # ONNX Runtime + Face Mesh ONNX（关键点检测）
+│   ├── FaceDetectorService.java # 人脸检测服务（重构版，含质量评估）
+│   ├── FaceRecognitionService.java # ArcFace ONNX 人脸识别（embedding 提取 + 比对）
+│   ├── PersonRegistry.java      # 人脸注册管理（未知脸跟踪 + 注册流程）
 │   ├── EarCalculator.java       # EAR 计算
-│   └── FatigueJudge.java        # 疲劳指数 + 预警判定
+│   ├── EarBaselineManager.java  # EAR 基线管理（自适应阈值）
+│   ├── FatigueJudge.java        # 疲劳指数 + 预警判定
+│   ├── AutoExposureService.java # 自动曝光调节
+│   └── pipeline/
+│       ├── DetectionPipeline.java  # 检测流水线编排（串联所有 Service）
+│       └── PipelineResult.java     # 流水线结果（含人脸识别结果）
 ├── model/
 │   ├── FaceLandmarks.java       # 关键点数据类（支持多人脸）
+│   ├── FaceQuality.java         # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
 │   ├── FatigueState.java        # 疲劳状态枚举
 │   └── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY）
+├── db/
+│   ├── DatabaseManager.java     # 数据库连接管理（PostgreSQL/H2 降级）
+│   ├── FaceDataRepository.java  # 数据访问层（persons/sessions/records CRUD）
+│   └── entity/
+│       ├── Person.java          # 人员实体（含 embedding 字段）
+│       ├── Session.java         # 会话实体
+│       └── Record.java          # 检测记录实体
 ├── config/
 │   └── AppConfig.java           # JSON 配置读取与热加载
 └── util/
-    └── FrameConverter.java      # JavaCV Frame → JavaFX Image
+    ├── FrameConverter.java      # JavaCV Frame → JavaFX Image
+    └── LandmarkValidator.java   # 关键点验证工具
 ```
 
 ---
@@ -172,14 +199,61 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 ---
 
-## 四、配置参数
+## 四、人脸识别算法
 
-### 4.1 config.json
+### 4.1 ArcFace 模型
+
+| 项目 | 说明 |
+|------|------|
+| 模型 | ArcFace ResNet100 (int8 量化) |
+| 输入 | 112×112 RGB 人脸图像，归一化到 [-1, 1] |
+| 输出 | 512 维 L2 归一化特征向量 |
+| 模型文件 | `models/arcface.onnx`（需手动下载） |
+| 下载地址 | https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx |
+
+### 4.2 特征提取流程
+
+```
+人脸裁剪区域 (FaceDetectorService 检测)
+  → Resize 到 112×112
+  → BGR → RGB 通道转换
+  → 归一化: (pixel - 127.5) / 128.0
+  → 转换为 NCHW 格式 [1, 3, 112, 112]
+  → ONNX Runtime 推理
+  → L2 归一化
+  → 512 维特征向量
+```
+
+### 4.3 人脸识别比对
+
+| 项目 | 说明 |
+|------|------|
+| 相似度度量 | 余弦相似度（L2 归一化后等价于点积） |
+| 默认阈值 | 0.6（可配置） |
+| 匹配策略 | 遍历所有已注册 embedding，返回最高相似度 > 阈值的人员 |
+| 存储方式 | float32 数组序列化为 byte[]，存储在 PostgreSQL BLOB 列 |
+
+### 4.4 人脸注册流程
+
+```
+1. 检测到人脸 → 提取 embedding
+2. 与已注册 embedding 比对
+3. 未匹配 → 标记为未知脸，缓存 embedding
+4. 用户命名 → 创建 Person 记录 → 写入 embedding
+5. 后续检测 → 自动识别并显示姓名
+```
+
+---
+
+## 五、配置参数
+
+### 5.1 config.json
 
 ```json
 {
   "camera": { "index": 0 },
   "model": { "path": "models/face_mesh.onnx" },
+  "faceRecognition": { "modelPath": "models/arcface.onnx", "threshold": 0.6 },
   "ear": { "threshold": 0.2, "closedFrames": 8 },
   "window": { "size": 90 },
   "fatigue": { "yellow": 30.0, "red": 60.0 },
@@ -191,12 +265,14 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 }
 ```
 
-### 4.2 参数说明
+### 5.2 参数说明
 
 | 字段 | 说明 | 默认值 |
 |------|------|--------|
 | `camera.index` | 摄像头编号（0 = 默认，1 = 外接） | 0 |
-| `model.path` | ONNX 模型文件路径 | `models/face_mesh.onnx` |
+| `model.path` | 人脸关键点 ONNX 模型路径 | `models/face_mesh.onnx` |
+| `faceRecognition.modelPath` | 人脸识别 ONNX 模型路径 | `models/arcface.onnx` |
+| `faceRecognition.threshold` | 人脸识别相似度阈值 | 0.6 |
 | `ear.threshold` | EAR 闭眼阈值 | 0.2 |
 | `ear.closedFrames` | 闭眼持续帧数 | 8 |
 | `window.size` | 滑窗大小（帧数） | 90 |
@@ -210,9 +286,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 ---
 
-## 五、UI 规范
+## 七、UI 规范
 
-### 5.1 配色方案
+### 7.1 配色方案
 
 | 状态 | 色名 | 色值 |
 |------|------|------|
@@ -223,27 +299,27 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | 背景 | 暖白霜 | #FDF6F0 |
 | 视频区 | 深紫 | #2A2540 |
 
-### 5.2 界面布局
+### 7.2 界面布局
 
 ```
-┌────────────────────────────────────────────────────┐
-│  人物疲劳监测系统 | 实时视觉分析  [开始监测] ● 正常 ⚙ │
-├──────────────────────────┬─────────────────────────┤
-│                          │  人脸监测列表 (340px)     │
-│    摄像头画面             │  ┌─────────────────────┐ │
-│   (640×480)             │  │ #1         正常      │ │
-│                          │  │ EAR  ████░░  0.31   │ │
-│                          │  │ 疲劳 ███░░░  12     │ │
-│                          │  │      ┌────┐         │ │
-│                          │  │      │ 12 │ 仪表环  │ │
-│                          │  │      └────┘         │ │
-│                          │  └─────────────────────┘ │
-├──────────────────────────┴─────────────────────────┤
-│  观测已启 | 画境 | 模型在线 | 运行时长 | 视觉智能实验室 │
-└────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────┐
+│  人物疲劳监测系统 | 实时视觉分析  [开始监测] ● 正常 ⚙   │
+├──────────────────────────┬─────────────────────────────┤
+│                          │  人脸监测列表 (340px)        │
+│    摄像头画面             │  ┌─────────────────────────┐│
+│   (640×480)             │  │ 张三           正常      ││
+│                          │  │ EAR  ████░░  0.31       ││
+│                          │  │ 疲劳 ███░░░  12         ││
+│                          │  │      ┌────┐             ││
+│                          │  │      │ 12 │ 仪表环      ││
+│                          │  │      └────┘             ││
+│                          │  └─────────────────────────┘│
+├──────────────────────────┴─────────────────────────────┤
+│  观测已启 | 张三 | 模型在线 | 运行时长 | 视觉智能实验室  │
+└────────────────────────────────────────────────────────┘
 ```
 
-### 5.3 尺寸规格
+### 7.3 尺寸规格
 
 | 区域 | 尺寸 | 说明 |
 |------|------|------|
@@ -253,9 +329,18 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | 工具栏 | 50px 高 | 纯白底 + 微阴影 |
 | 状态栏 | 32px 高 | 米灰底 |
 
+### 7.4 人脸识别 UI
+
+| 组件 | 说明 |
+|------|------|
+| 监测卡片标题 | 显示人名（已识别）或 #N（未识别） |
+| 状态栏 | 显示当前识别到的人员姓名 |
+| 设置面板 | 新增「人脸库管理」分类，支持增删改查人员、上传/删除人脸特征 |
+| 未知脸提示 | 检测到未注册人脸时，弹出命名对话框 |
+
 ---
 
-## 六、文件结构
+## 八、文件结构
 
 ```
 opencv_project/
@@ -263,34 +348,68 @@ opencv_project/
 │   ├── App.java
 │   ├── Launcher.java
 │   ├── controller/
+│   │   ├── MainController.java
+│   │   ├── SettingsDialog.java
+│   │   └── SystemTrayManager.java
 │   ├── service/
+│   │   ├── FrameSource.java
+│   │   ├── CameraService.java
+│   │   ├── VideoFileService.java
+│   │   ├── FaceDetector.java
+│   │   ├── FaceDetectorService.java
+│   │   ├── FaceRecognitionService.java  # 人脸识别（ArcFace ONNX）
+│   │   ├── PersonRegistry.java          # 人脸注册管理
+│   │   ├── EarCalculator.java
+│   │   ├── EarBaselineManager.java
+│   │   ├── FatigueJudge.java
+│   │   ├── AutoExposureService.java
+│   │   └── pipeline/
+│   │       ├── DetectionPipeline.java
+│   │       └── PipelineResult.java
 │   ├── model/
+│   │   ├── FaceLandmarks.java
+│   │   ├── FaceQuality.java
+│   │   ├── FatigueState.java
+│   │   └── OcclusionHint.java
+│   ├── db/
+│   │   ├── DatabaseManager.java
+│   │   ├── FaceDataRepository.java
+│   │   └── entity/
+│   │       ├── Person.java
+│   │       ├── Session.java
+│   │       └── Record.java
 │   ├── config/
+│   │   └── AppConfig.java
 │   └── util/
+│       ├── FrameConverter.java
+│       └── LandmarkValidator.java
 ├── src/main/resources/
 │   ├── fxml/main.fxml
 │   ├── css/style.css
 │   ├── images/icon.png
-│   └── audio/*.wav
+│   ├── audio/*.wav
+│   └── sql/schema.sql
 ├── src/test/java/com/fatigue/
 │   └── EarCalculatorTest.java
 ├── models/
-│   ├── face_mesh.onnx
-│   └── haarcascade_frontalface_default.xml
+│   ├── face_mesh.onnx          # 人脸关键点模型（MediaPipe）
+│   ├── arcface.onnx            # 人脸识别模型（ArcFace，需下载）
+│   ├── haarcascade_frontalface_default.xml
+│   └── haarcascade_profileface.xml
 ├── config.json
 ├── pom.xml
 ├── spec.md          # 技术规范（本文件）
 ├── task.md          # 任务清单
-├── plan.md          # 迭代计划
+├── PLAN.md          # 迭代计划
 ├── README.md        # 项目说明
 └── CHANGELOG.md     # 变更日志
 ```
 
 ---
 
-## 七、开发规范
+## 九、开发规范
 
-### 7.1 编码规范
+### 9.1 编码规范
 
 - **语言版本**：Java 17，避免高于 17 的语法特性
 - **编码格式**：UTF-8
@@ -298,19 +417,19 @@ opencv_project/
 - **命名**：类名 PascalCase，方法/变量 camelCase，常量 UPPER_SNAKE_CASE
 - **注释**：公开类/方法写 Javadoc；关键算法注明负责人
 
-### 7.2 资源管理
+### 9.2 资源管理
 
 - JavaCV/ONNX 原生对象必须 `close()`/`release()`
 - 禁止持有悬挂指针
 - Frame 使用后立即释放
 
-### 7.3 线程模型
+### 9.3 线程模型
 
 - 摄像头采集在独立线程
 - UI 更新统一通过 `Platform.runLater()`
 - 双缓冲避免画面撕裂
 
-### 7.4 Git 规范
+### 9.4 Git 规范
 
 | type | 含义 |
 |------|------|
@@ -324,7 +443,7 @@ opencv_project/
 
 ---
 
-## 八、已知问题与风险
+## 十、已知问题与风险
 
 | 问题 | 状态 | 说明 |
 |------|------|------|
@@ -333,3 +452,5 @@ opencv_project/
 | 眼部轮廓不可见 | ✅ 已解决 | normalizePoints() 坐标归一化 |
 | 原生内存泄漏 | ✅ 已解决 | RectVector 及时释放 |
 | 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载，设置面板可切换帧源 |
+| JavaFX 模块警告 | ✅ 已解决 | 添加 module-info.java 或忽略（当前采用方案 A） |
+| ArcFace 模型未下载 | ⏳ 待解决 | 需手动下载 arcface.onnx 到 models/ 目录 |
