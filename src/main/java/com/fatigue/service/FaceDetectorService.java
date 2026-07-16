@@ -65,6 +65,17 @@ public class FaceDetectorService {
     /** 项目根目录缓存 */
     private static File projectRoot;
 
+    // ===== 时序平滑状态 =====
+
+    /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
+    private int[] smoothedFaceRect = null;
+
+    /** 上一帧的眼-鼻归一化距离（eyeCenterY - noseY），用于时序一致性检查 */
+    private double prevEyeNoseDist = Double.NaN;
+
+    /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
+    private int smoothedFrameCount = 0;
+
     /**
      * 初始化人脸关键点模型。
      */
@@ -181,11 +192,56 @@ public class FaceDetectorService {
             profileFaces.close();
 
             if (allRects.isEmpty()) {
+                // 无人脸时重置时序平滑状态
+                smoothedFaceRect = null;
+                prevEyeNoseDist = Double.NaN;
+                smoothedFrameCount = 0;
                 return results;
             }
 
             // NMS 去重
             List<int[]> faceRects = nonMaxSuppression(allRects, 0.3);
+
+            // ===== 时序平滑：防止 Haar 级联在俯仰角时检测框跳变 =====
+            // 对最佳人脸（质量最高/面积最大）做 EMA 平滑，避免 15° 俯仰时 bbox 突变
+            if (!faceRects.isEmpty()) {
+                // 选面积最大的人脸做平滑（通常是主脸）
+                int[] largest = faceRects.get(0);
+                for (int[] r : faceRects) {
+                    if (r[2] * r[3] > largest[2] * largest[3]) largest = r;
+                }
+
+                if (smoothedFaceRect == null) {
+                    // 首帧或重置：直接使用检测结果
+                    smoothedFaceRect = largest.clone();
+                    smoothedFrameCount = 0;
+                } else {
+                    // 检查是否是同一人脸（位置变化不超过 50% 脸高）
+                    double posChange = Math.abs(largest[1] - smoothedFaceRect[1])
+                            + Math.abs(largest[0] - smoothedFaceRect[0]);
+                    double threshold = Math.max(smoothedFaceRect[2], smoothedFaceRect[3]) * 0.5;
+
+                    if (posChange > threshold || smoothedFrameCount > 90) {
+                        // 大幅跳变（换人/重新入画）或连续使用过久 → 强制重置
+                        smoothedFaceRect = largest.clone();
+                        smoothedFrameCount = 0;
+                    } else {
+                        // EMA 平滑：alpha=0.4（新检测 40%，历史 60%）
+                        double alpha = 0.4;
+                        smoothedFaceRect[0] = (int) (alpha * largest[0] + (1 - alpha) * smoothedFaceRect[0]);
+                        smoothedFaceRect[1] = (int) (alpha * largest[1] + (1 - alpha) * smoothedFaceRect[1]);
+                        smoothedFaceRect[2] = (int) (alpha * largest[2] + (1 - alpha) * smoothedFaceRect[2]);
+                        smoothedFaceRect[3] = (int) (alpha * largest[3] + (1 - alpha) * smoothedFaceRect[3]);
+                        smoothedFrameCount++;
+                    }
+                }
+
+                // 将平滑后的值写回最大人脸矩形
+                largest[0] = smoothedFaceRect[0];
+                largest[1] = smoothedFaceRect[1];
+                largest[2] = smoothedFaceRect[2];
+                largest[3] = smoothedFaceRect[3];
+            }
 
             // Step 3: 对每张人脸裁剪+推理+映射坐标
             for (int[] fr : faceRects) {
@@ -314,10 +370,7 @@ public class FaceDetectorService {
         if (symmetry < 0.2) return FaceQuality.LOW;
 
         // P1: 眼-鼻关系硬拒绝 — 仰视/俯视导致关键点跳点到鼻孔/额头时直接判 INVALID
-        // assessQuality 中 eyeNoseDist = eyeY - noseY（正常为负值）
-        // checkEyeNoseRelationship 中 dist = noseY - eyeCenterY（正常为正值），符号相反
-        // 对应关系：checkEyeNoseRelationship dist > 0.05 → eyeNoseDist < -0.05（仰视跳点到鼻孔）
-        //           checkEyeNoseRelationship dist < -0.40 → eyeNoseDist > 0.40（俯视跳点到额头）
+        // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
         if (points.size() > 1) {
             double noseY = points.get(1).y();
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
@@ -326,7 +379,9 @@ public class FaceDetectorService {
             double eyeNoseDist = avgEyeY - noseY;
 
             // 极端俯仰角 → INVALID（关键点已跳点到非眼部区域）
-            if (eyeNoseDist > -0.05 || eyeNoseDist < -0.40) {
+            // 上限 -0.25：拦截 15° 仰角时关键点跳至额头（原 -0.40 太宽松）
+            if (eyeNoseDist > -0.05 || eyeNoseDist < -0.25) {
+                prevEyeNoseDist = Double.NaN; // 重置时序状态，避免恢复帧误判
                 return FaceQuality.INVALID;
             }
 
@@ -334,23 +389,61 @@ public class FaceDetectorService {
             if (!checkEyeLeftRightPosition(points, noseY)) {
                 return FaceQuality.INVALID;
             }
+
+            // 比例校验：眼-鼻距离 / 眼-嘴距离 — 尺度无关，防止仰角时检测框跳至额头
+            // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
+            if (points.size() > 14) {
+                double mouthY = (points.get(13).y() + points.get(14).y()) / 2.0;
+                if (mouthY > avgEyeY) {
+                    double eyeMouthDist = mouthY - avgEyeY;
+                    double ratio = -eyeNoseDist / eyeMouthDist;
+                    if (ratio > 0.7) {
+                        prevEyeNoseDist = Double.NaN;
+                        return FaceQuality.INVALID;
+                    }
+                }
+            }
+
+            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
+            if (!checkEyeLeftRightPosition(points, noseY)) {
+                return FaceQuality.INVALID;
+            }
+
+            // P1: 时序一致性检查 — 眼-鼻距离帧间突变说明关键点跳点
+            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
+            if (!Double.isNaN(prevEyeNoseDist)) {
+                double jump = Math.abs(eyeNoseDist - prevEyeNoseDist);
+                if (jump > 0.06) {
+                    System.out.printf("[FaceDetectorService] 眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f → INVALID%n",
+                            prevEyeNoseDist, eyeNoseDist, jump);
+                    prevEyeNoseDist = eyeNoseDist;
+                    return FaceQuality.INVALID;
+                }
+            }
+            prevEyeNoseDist = eyeNoseDist;
         }
 
+        // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
+        double completeness = computeFaceCompleteness(points);
+        if (completeness < 0.3) return FaceQuality.LOW;
+
         // P2: EAR 8 点与轮廓 16 点空间一致性检查
-        if (!isEyeContourConsistent(points, FaceLandmarks.LEFT_EYE_INDICES,
-                FaceLandmarks.LEFT_EYE_CONTOUR_INDICES)
-                || !isEyeContourConsistent(points, FaceLandmarks.RIGHT_EYE_INDICES,
-                FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES)) {
+        // 人脸不完整时（completeness < 0.5）模型预测精度下降，
+        // 轮廓不一致时仅降级为 LOW 而非 INVALID
+        boolean leftContourOk = isEyeContourConsistent(points, FaceLandmarks.LEFT_EYE_INDICES,
+                FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
+        boolean rightContourOk = isEyeContourConsistent(points, FaceLandmarks.RIGHT_EYE_INDICES,
+                FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
+        if (!leftContourOk || !rightContourOk) {
+            if (completeness < 0.5) {
+                return FaceQuality.LOW; // 半脸出画时容差：降级而非丢弃
+            }
             return FaceQuality.INVALID;
         }
 
         if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.4) {
             return FaceQuality.MEDIUM;
         }
-
-        // P2: 人脸完整度检查 — 部分出画时降级
-        double completeness = computeFaceCompleteness(points);
-        if (completeness < 0.3) return FaceQuality.LOW;
 
         return FaceQuality.HIGH;
     }
