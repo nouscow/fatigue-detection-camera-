@@ -47,7 +47,7 @@ public class CameraService implements FrameSource {
     private FrameCallback callback;
 
     /** 目标帧率 */
-    private static final double TARGET_FPS = 15.0;
+    private static final double TARGET_FPS = 12.0;
 
     /** 每帧间隔（毫秒） */
     private static final long FRAME_INTERVAL_MS = (long) (1000.0 / TARGET_FPS);
