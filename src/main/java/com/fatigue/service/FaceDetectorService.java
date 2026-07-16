@@ -311,13 +311,13 @@ public class FaceDetectorService {
         }
 
         if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
-        if (symmetry < 0.3) return FaceQuality.LOW;
+        if (symmetry < 0.2) return FaceQuality.LOW;
 
-        if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.6) {
-            return FaceQuality.MEDIUM;
-        }
-
-        // 检测抬头/低头
+        // P1: 眼-鼻关系硬拒绝 — 仰视/俯视导致关键点跳点到鼻孔/额头时直接判 INVALID
+        // assessQuality 中 eyeNoseDist = eyeY - noseY（正常为负值）
+        // checkEyeNoseRelationship 中 dist = noseY - eyeCenterY（正常为正值），符号相反
+        // 对应关系：checkEyeNoseRelationship dist > 0.05 → eyeNoseDist < -0.05（仰视跳点到鼻孔）
+        //           checkEyeNoseRelationship dist < -0.40 → eyeNoseDist > 0.40（俯视跳点到额头）
         if (points.size() > 1) {
             double noseY = points.get(1).y();
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
@@ -325,10 +325,32 @@ public class FaceDetectorService {
             double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
             double eyeNoseDist = avgEyeY - noseY;
 
-            if (eyeNoseDist < -0.01 || eyeNoseDist > 0.20) {
-                return FaceQuality.LOW;
+            // 极端俯仰角 → INVALID（关键点已跳点到非眼部区域）
+            if (eyeNoseDist > -0.05 || eyeNoseDist < -0.40) {
+                return FaceQuality.INVALID;
+            }
+
+            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
+            if (!checkEyeLeftRightPosition(points, noseY)) {
+                return FaceQuality.INVALID;
             }
         }
+
+        // P2: EAR 8 点与轮廓 16 点空间一致性检查
+        if (!isEyeContourConsistent(points, FaceLandmarks.LEFT_EYE_INDICES,
+                FaceLandmarks.LEFT_EYE_CONTOUR_INDICES)
+                || !isEyeContourConsistent(points, FaceLandmarks.RIGHT_EYE_INDICES,
+                FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES)) {
+            return FaceQuality.INVALID;
+        }
+
+        if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.4) {
+            return FaceQuality.MEDIUM;
+        }
+
+        // P2: 人脸完整度检查 — 部分出画时降级
+        double completeness = computeFaceCompleteness(points);
+        if (completeness < 0.3) return FaceQuality.LOW;
 
         return FaceQuality.HIGH;
     }
@@ -355,6 +377,121 @@ public class FaceDetectorService {
             count++;
         }
         return count > 0 ? sumY / count : 0;
+    }
+
+    /**
+     * P0: 检查左右眼水平位置是否正确（左眼在鼻左，右眼在鼻右）。
+     * 防止鼻孔暗区被误认为第二只眼睛。
+     */
+    private boolean checkEyeLeftRightPosition(List<Point> points, double noseY) {
+        if (points.size() <= 1) return true;
+        Point noseTip = points.get(1);
+
+        // 左眼中心 X 应 < 鼻尖 X + 容差
+        double leftEyeX = computeEyeCenterX(points, FaceLandmarks.LEFT_EYE_INDICES);
+        if (leftEyeX > noseTip.x() + 0.02) return false;
+
+        // 右眼中心 X 应 > 鼻尖 X - 容差
+        double rightEyeX = computeEyeCenterX(points, FaceLandmarks.RIGHT_EYE_INDICES);
+        if (rightEyeX < noseTip.x() - 0.02) return false;
+
+        return true;
+    }
+
+    private double computeEyeCenterX(List<Point> points, int[] eyeIndices) {
+        if (eyeIndices == null || eyeIndices.length == 0) return 0;
+        double sumX = 0;
+        int count = 0;
+        for (int idx : eyeIndices) {
+            if (idx >= points.size()) continue;
+            sumX += points.get(idx).x();
+            count++;
+        }
+        return count > 0 ? sumX / count : 0;
+    }
+
+    /**
+     * P2: 检查 EAR 8 点与轮廓 16 点的空间一致性。
+     * EAR 8 点的质心应在轮廓 16 点的边界框内（允许 50% 容差）。
+     */
+    private boolean isEyeContourConsistent(List<Point> points, int[] earIndices, int[] contourIndices) {
+        if (earIndices == null || earIndices.length < 3) return true;
+        if (contourIndices == null || contourIndices.length < 3) return true;
+
+        // EAR 8 点质心
+        double earCenterX = 0, earCenterY = 0;
+        int earCount = 0;
+        for (int idx : earIndices) {
+            if (idx >= points.size()) continue;
+            earCenterX += points.get(idx).x();
+            earCenterY += points.get(idx).y();
+            earCount++;
+        }
+        if (earCount == 0) return true;
+        earCenterX /= earCount;
+        earCenterY /= earCount;
+
+        // 轮廓 16 点边界框
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (int idx : contourIndices) {
+            if (idx >= points.size()) continue;
+            double x = points.get(idx).x();
+            double y = points.get(idx).y();
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        // EAR 中心应在轮廓 bbox 内（50% 容差）
+        double padX = (maxX - minX) * 0.5;
+        double padY = (maxY - minY) * 0.5;
+        return earCenterX >= minX - padX && earCenterX <= maxX + padX
+                && earCenterY >= minY - padY && earCenterY <= maxY + padY;
+    }
+
+    /**
+     * P2: 计算人脸完整度（0.0~1.0），基于关键特征点到画面边缘的距离。
+     */
+    private double computeFaceCompleteness(List<Point> points) {
+        if (points.isEmpty()) return 0;
+
+        // 关键特征点：鼻尖(1)、左嘴角(61)、右嘴角(291)
+        int[] keyIndices = {1, 61, 291};
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (int idx : keyIndices) {
+            if (idx < points.size()) {
+                Point p = points.get(idx);
+                if (p.x() < minX) minX = p.x();
+                if (p.x() > maxX) maxX = p.x();
+                if (p.y() < minY) minY = p.y();
+                if (p.y() > maxY) maxY = p.y();
+            }
+        }
+
+        // 纳入左右眼中心
+        double leftEyeX = computeEyeCenterX(points, FaceLandmarks.LEFT_EYE_INDICES);
+        double leftEyeY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
+        double rightEyeX = computeEyeCenterX(points, FaceLandmarks.RIGHT_EYE_INDICES);
+        double rightEyeY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
+        minX = Math.min(minX, Math.min(leftEyeX, rightEyeX));
+        maxX = Math.max(maxX, Math.max(leftEyeX, rightEyeX));
+        minY = Math.min(minY, Math.min(leftEyeY, rightEyeY));
+        maxY = Math.max(maxY, Math.max(leftEyeY, rightEyeY));
+
+        // 四边距画面边缘的最小距离
+        double edgeMargin = 0.10;
+        double distLeft = minX;
+        double distRight = 1.0 - maxX;
+        double distTop = minY;
+        double distBottom = 1.0 - maxY;
+        double minDist = Math.min(Math.min(distLeft, distRight), Math.min(distTop, distBottom));
+
+        if (minDist >= edgeMargin) return 1.0;
+        return Math.max(0.0, minDist / edgeMargin);
     }
 
     /**

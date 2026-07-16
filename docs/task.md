@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-15
+> 最后更新：2026-07-16
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -64,8 +64,13 @@
 - [ ] 🔄 回归测试：光照/角度/遮挡场景全面复测（发现问题：仰视/俯视误跳、半边脸脱离、鼻孔误检）
 - [ ] ⬜ 拓展功能技术方案设计
 - [x] ✅ 软件单体式重构（coder 李）
-- [ ] ⬜ config 首次启动生成（coder 李）
+- [x] ✅ config 首次启动生成（已验证 AppConfig.generateDefaultConfig() 自动生成完整默认配置）
+- [x] ✅ **[P1]** 重新启用 D6 眼部位置校验（EarCalculator 恢复三项位置校验并联展开度检查），缓解仰视跳鼻孔/俯视跳额头/鼻孔误检（待真机复测验证）
+- [x] ✅ **[P2]** Fat Jar 瘦身：pom.xml shade 排除 android 等移动端平台原生库（体积进一步缩减，待重新打包测量）
+- [x] ✅ **[feat]** 个人档案名称联动：DetectionPipeline 对所有脸识别 + PipelineResult.faceIdentities + 监测卡片已识别显示姓名（#N 改为人名）
 - [ ] ⬜ 整理用户手册反馈
+- [ ] 🔄 **[P1]** 修复 config.json 默认生成缺少关键配置段（coder 李）— AppConfig.java:482 → generateDefaultConfig() 缺少 database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd 等配置段
+- [ ] 🔄 **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（coder 李）— FaceRecognitionService.java:457 → resolveProjectFile() 从 jar 运行时找不到 models 文件夹，导致人脸注册/识别功能全部不可用
 
 ---
 
@@ -90,7 +95,7 @@
 - [x] ✅ 表结构设计 persons/sessions/records（coder 李，D11）
 - [x] ✅ FaceDataRepository DAO（coder 李，D12）
 - [x] ✅ 个人档案/历史记录面板（designer 樊，D12）
-- [ ] ⬜ 批量写入优化
+- [x] ✅ 批量写入优化（每30帧定期flush + shutdown时flush剩余）
 - [x] ✅ 数据隐私与导出说明文档（ppter 沈，D13）
 
 ### 拓展二：人脸识别
@@ -99,7 +104,9 @@
 - [x] ✅ embedding 提取（designer 樊，D11）
 - [x] ✅ detectAndRecognize() + 余弦相似度比对（designer 樊，D12）
 - [x] ✅ PersonRegistry 人脸注册管理（designer 樊，D13）
-- [ ] ⬜ 设置面板人脸库管理 UI
+- [x] ✅ ArcFace 模型文件下载（`models/arcface.onnx`，~130MB）
+- [x] ✅ NHWC/NCHW 输入格式修复（模型实际期望 NHWC，原代码误用 NCHW）
+- [x] ✅ 设置面板人脸库管理 UI（人员列表显示人脸状态，支持从照片注册/删除人脸）
 - [x] ✅ 用户手册人脸识别章节（ppter 沈，D14）
 
 ### D15-D16 联调收尾

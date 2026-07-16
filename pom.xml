@@ -160,7 +160,20 @@
                                         <exclude>**/macosx-arm64/**</exclude>
                                         <exclude>**/ios-x86_64/**</exclude>
                                         <exclude>**/ios-arm64/**</exclude>
+                                        <exclude>**/android-arm/**</exclude>
+                                        <exclude>**/android-arm64/**</exclude>
+                                        <exclude>**/android-x86/**</exclude>
+                                        <exclude>**/android-x86_64/**</exclude>
                                         <exclude>**/windows-x86/**</exclude>
+                                        <exclude>**/native-image/**</exclude>
+                                        <exclude>META-INF/versions/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- 排除 module-info.class（避免 "Shading will break strong encapsulation" 警告） -->
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>module-info.class</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

@@ -35,7 +35,7 @@ public class EarBaselineManager {
     private static final double BASELINE_ALPHA = 0.05;
 
     /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
-    private static final double BASELINE_MIN_EAR = 0.10;
+    private static final double BASELINE_MIN_EAR = 0.05;
 
     /** 最近 N 帧的有效 EAR 值（用于计算自适应阈值） */
     private final Deque<Double> earRangeHistory = new ArrayDeque<>();
@@ -105,8 +105,9 @@ public class EarBaselineManager {
             return fallbackThreshold;
         }
 
-        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 65% 作为判定线
-        double calibrated = baselineEar * 0.65;
+        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 75% 作为判定线
+        // 戴眼镜时 EAR 范围被压缩，0.65 太低导致闭眼检测不灵敏
+        double calibrated = baselineEar * 0.75;
         // 取绝对阈值和比例阈值的较大值，避免过于敏感
         return Math.max(calibrated, fallbackThreshold * 0.8);
     }
@@ -133,8 +134,9 @@ public class EarBaselineManager {
             return -1;
         }
 
-        // 阈值设在 EAR 范围的 40% 位置
-        double threshold = min + 0.4 * range;
+        // 阈值设在 EAR 范围的 50% 位置（中点）
+        // 戴眼镜时 EAR 范围被压缩，40% 太靠近闭眼端导致不灵敏
+        double threshold = min + 0.5 * range;
 
         // 安全边界
         threshold = Math.max(threshold, 0.03);

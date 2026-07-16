@@ -198,7 +198,11 @@ public class FaceDataRepository {
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = DatabaseManager.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setLong(1, session.getPersonId());
+            if (session.getPersonId() != null) {
+                ps.setLong(1, session.getPersonId());
+            } else {
+                ps.setNull(1, java.sql.Types.BIGINT);
+            }
             ps.setTimestamp(2, Timestamp.valueOf(session.getStartTime()));
             ps.setLong(3, session.getDurationSeconds());
             ps.setDouble(4, session.getMaxFatigueIndex());
@@ -450,10 +454,9 @@ public class FaceDataRepository {
         p.setEmployeeId(rs.getString("employee_id"));
         p.setDepartment(rs.getString("department"));
         p.setNotes(rs.getString("notes"));
-        java.sql.Blob blob = rs.getBlob("embedding");
-        if (blob != null) {
-            p.setEmbedding(blob.getBytes(1, (int) blob.length()));
-            blob.free();
+        byte[] embBytes = rs.getBytes("embedding");
+        if (embBytes != null) {
+            p.setEmbedding(embBytes);
         }
         Timestamp createdAt = rs.getTimestamp("created_at");
         if (createdAt != null) p.setCreatedAt(createdAt.toLocalDateTime());
