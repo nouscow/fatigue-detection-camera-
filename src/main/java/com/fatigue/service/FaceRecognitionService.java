@@ -139,12 +139,12 @@ public class FaceRecognitionService {
             Mat resized = new Mat();
             opencv_imgproc.resize(faceCrop, resized, new Size(INPUT_SIZE, INPUT_SIZE));
 
-            float[] chwData = matToCHW(resized);
+            // 2. 创建 ONNX 输入 tensor — NHWC [1, 112, 112, 3]（模型实际期望 NHWC）
+            float[] nhwcData = matToNHWC(resized);
             resized.release();
 
-            // 2. 创建 ONNX 输入 tensor — NCHW [1, 3, 112, 112]
-            long[] shape = {1, 3, INPUT_SIZE, INPUT_SIZE};
-            OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(chwData), shape);
+            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+            OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
 
             // 3. 推理
             OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
@@ -361,8 +361,8 @@ public class FaceRecognitionService {
     private void warmup() {
         if (session == null) return;
         try {
-            float[] dummy = new float[3 * INPUT_SIZE * INPUT_SIZE];
-            long[] shape = {1, 3, INPUT_SIZE, INPUT_SIZE};
+            float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
+            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
             OnnxTensor tensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(dummy), shape);
             OrtSession.Result result = session.run(Map.of(inputName, tensor));
             tensor.close();
@@ -374,38 +374,36 @@ public class FaceRecognitionService {
     }
 
     /**
-     * 将 BGR Mat 转换为 CHW 格式的 float 数组（RGB, 归一化到 [-1, 1]）。
+     * 将 BGR Mat 转换为 NHWC 格式的 float 数组（RGB, 归一化到 [-1, 1]）。
      *
-     * <p>ArcFace 模型期望 NCHW 输入，通道均值 [127.5, 127.5, 127.5]，
+     * <p>ArcFace 模型期望 NHWC 输入 [1, 112, 112, 3]，通道均值 [127.5, 127.5, 127.5]，
      * 标准差 [128.0, 128.0, 128.0]，即 (pixel - 127.5) / 128.0。</p>
      *
      * @param bgrMat BGR 格式的 Mat（已 resize 到 112×112）
-     * @return float 数组，长度 = 3 × 112 × 112，布局为 CHW
+     * @return float 数组，长度 = 112 × 112 × 3，布局为 HWC（逐像素 RGB 交错）
      */
-    private float[] matToCHW(Mat bgrMat) {
+    private float[] matToNHWC(Mat bgrMat) {
         Mat floatMat = new Mat();
         bgrMat.convertTo(floatMat, opencv_core.CV_32F);
 
         int pixelCount = INPUT_SIZE * INPUT_SIZE;
-        float[] chw = new float[3 * pixelCount];
+        float[] nhwc = new float[3 * pixelCount];
 
-        // 直接从 Mat 读取 BGR 数据
         FloatBuffer buffer = floatMat.createBuffer();
 
-        // BGR → RGB + 归一化到 [-1, 1]
+        // BGR → RGB + 归一化到 [-1, 1]，逐像素交错存储（HWC）
         for (int i = 0; i < pixelCount; i++) {
             float b = buffer.get(i * 3);
             float g = buffer.get(i * 3 + 1);
             float r = buffer.get(i * 3 + 2);
 
-            // ArcFace 归一化：(pixel - 127.5) / 128.0
-            chw[i] = (r - 127.5f) / 128.0f;                     // R channel
-            chw[pixelCount + i] = (g - 127.5f) / 128.0f;        // G channel
-            chw[2 * pixelCount + i] = (b - 127.5f) / 128.0f;    // B channel
+            nhwc[i * 3]     = (r - 127.5f) / 128.0f;     // R
+            nhwc[i * 3 + 1] = (g - 127.5f) / 128.0f;     // G
+            nhwc[i * 3 + 2] = (b - 127.5f) / 128.0f;     // B
         }
 
         floatMat.release();
-        return chw;
+        return nhwc;
     }
 
     /**
