@@ -70,8 +70,8 @@
 - [x] ✅ **[feat]** 个人档案名称联动：DetectionPipeline 对所有脸识别 + PipelineResult.faceIdentities + 监测卡片已识别显示姓名（#N 改为人名）
 - [x] ✅ **[feat]** 集成回归测试修复 — P0鼻孔误检/P1仰俯视跳点/P2轮廓框脱离（`a47ef91`）
 - [ ] ⬜ 整理用户手册反馈
-- [ ] 🔄 **[P1]** 修复 config.json 默认生成缺少关键配置段（coder 李）— AppConfig.java:482 → generateDefaultConfig() 缺少 database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd 等配置段
-- [ ] 🔄 **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（coder 李）— FaceRecognitionService.java:457 → resolveProjectFile() 从 jar 运行时找不到 models 文件夹，导致人脸注册/识别功能全部不可用
+- [ ] 🔄 **[P1]** 修复 config.json 默认生成缺少关键配置段（designer 樊）— AppConfig.java:482 → generateDefaultConfig() 缺少 database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd 等配置段
+- [ ] 🔄 **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（designer 樊）— FaceRecognitionService.java:457 → resolveProjectFile() 从 jar 运行时找不到 models 文件夹，导致人脸注册/识别功能全部不可用
 
 ---
 
@@ -196,8 +196,8 @@
 
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
-| **P1** | 修复 config.json 默认生成缺少关键配置段 | 李 |
-| **P1** | 修复 models 文件夹不存在时人脸识别功能失效 | 李 |
+| **P1** | 修复 config.json 默认生成缺少关键配置段 | 樊 |
+| **P1** | 修复 models 文件夹不存在时人脸识别功能失效 | 樊 |
 | P1 | 眼部关键点误跳回归复测 | 全员 |
 | P2 | 录制 v2 演示视频（原第一阶段视频，排期调整至 D16） | 沈 |
 | P2 | 整理用户手册反馈 | 沈 |
