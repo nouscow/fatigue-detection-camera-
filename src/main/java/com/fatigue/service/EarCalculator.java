@@ -98,16 +98,20 @@ public class EarCalculator {
      * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
+        // D6: 位置校验 — 眼部关键点是否在合理位置（鼻孔/额头/越界）
+        boolean leftD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
+                && !landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
+                && landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES);
+        boolean rightD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
+                && !landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
+                && landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES);
+
         // B2: 预校验 — 检查每只眼睛的关键点展开度
         double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
         double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
 
-        boolean leftUsable = leftSpread > 0.005;  // 放宽阈值，提高灵敏度
-        boolean rightUsable = rightSpread > 0.005;
-
-        // 【已移除重复 D6 位置校验】FaceDetectorService.assessQuality 已在人脸检测阶段
-        // 完成质量评估（含对称性、姿态等），此处不再重复验证，避免双重过滤导致有效数据被过度削减。
-        // 仅保留展开度前置检查（上方）和 EAR 范围后置检查（下方）。
+        boolean leftUsable = leftD6Pass && leftSpread > 0.005;
+        boolean rightUsable = rightD6Pass && rightSpread > 0.005;
 
         if (!leftUsable && !rightUsable) return -1;
 

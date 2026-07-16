@@ -123,11 +123,11 @@ class D6EyeLockingTest {
         }
 
         @Test
-        @DisplayName("仰视跳点到鼻孔：eyeCenterY > noseY + 0.03 → 拒绝")
+        @DisplayName("仰视跳点到鼻孔：eyeCenterY > noseY + 0.05 → 拒绝")
         void eyeJumpedToNostril_shouldFail() {
             List<Point> points = createNormalFaceWithEyes();
-            // 鼻尖在 Y=0.55，把左眼移到 Y=0.60（明显低于鼻子，dist = 0.05 > 0.03）
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.48, 0.60, 0.03);
+            // 鼻尖在 Y=0.55，把左眼移到 Y=0.61（明显低于鼻子，dist = 0.06 > 0.05）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.48, 0.61, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
@@ -227,15 +227,15 @@ class D6EyeLockingTest {
         }
 
         @Test
-        @DisplayName("关键点在鼻子旁边但稍远（dx=0.03）→ 返回 false")
+        @DisplayName("关键点在鼻子旁边但稍远（dx=0.04）→ 返回 false")
         void eyeNearNose_notInNoseRegion() {
             List<Point> points = createNormalFaceWithEyes();
-            // 鼻尖 (0.50, 0.55)，左眼中心 (0.53, 0.55) → dx=0.03 > 0.025
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.53, 0.55, 0.01);
+            // 鼻尖 (0.50, 0.55)，左眼中心 (0.54, 0.55) → dx=0.04 > 0.035
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.54, 0.55, 0.01);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertFalse(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES),
-                    "距鼻子水平距离 0.03 > 0.025，不应判定为鼻部区域");
+                    "距鼻子水平距离 0.04 > 0.035，不应判定为鼻部区域");
         }
     }
 
@@ -437,13 +437,13 @@ class D6EyeLockingTest {
         @DisplayName("场景 A：仰视 30° — 双眼跳鼻孔，应全部拒绝")
         void lookUp30_bothEyesRejected() {
             List<Point> points = createNormalFaceWithEyes();
-            // 模拟仰视：鼻尖上移到 Y=0.45，双眼跳到鼻孔区域 Y=0.50
+            // 模拟仰视：鼻尖上移到 Y=0.45，双眼跳到鼻孔区域 Y=0.51
             points.set(1, new Point(0.50, 0.45));
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.48, 0.50, 0.03);
-            setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.52, 0.50, 0.03);
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.48, 0.51, 0.03);
+            setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.52, 0.51, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            // dist = 0.50 - 0.45 = 0.05 > 0.03 → 拒绝
+            // dist = 0.51 - 0.45 = 0.06 > 0.05 → 拒绝
             assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES));
             assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES));
         }
