@@ -21,7 +21,7 @@
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），当 EAR 低于阈值且持续若干帧时判定为闭眼事件。
 4. **简单疲劳指数** — 基于滑窗内闭眼事件频率，归一化为 0–100 的疲劳指数，实时显示在仪表盘上。
 5. **预警弹窗** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音。
-6. **多人脸检测与监测列表** — FaceDetector.detectAll() 使用 Haar 级联检测人脸区域，逐脸执行 ONNX 推理并映射坐标；主脸使用薄荷色标注，其他人脸使用海雾紫标注；眼部矩形框显示 `#N EAR: x.xxx` 编号标签（按面积排序，#1 = 最大脸）；右侧面板卡片式多脸监测区域实时展示每张脸的编号、EAR 进度条、疲劳进度条、仪表环和疲劳状态。
+6. **多人脸检测与监测列表** — FaceDetector.detectAll() 使用 Haar 级联检测人脸区域，逐脸执行 ONNX 推理并映射坐标；主脸使用薄荷色标注，其他人脸使用海雾紫标注；眼部矩形框显示 `#N EAR: x.xxx` 编号标签（按面积排序，#1 = 最大脸）；右侧面板卡片式多脸监测区域实时展示每张脸的编号、EAR 进度条、疲劳进度条、仪表环和疲劳状态。**已识别的人脸在卡片头部直接显示个人档案名称（如「张三」），未识别保持「人脸 #N」。**
 7. **遮挡提示优化** — 摄像头前有遮挡物时显示"请勿遮挡摄像头"提示，区分无人脸、眼部遮挡、画面质量差三种空状态，通过 OcclusionHint 枚举与 5 帧防抖机制精准提示。
 8. **离线演示模式** — 支持从视频文件加载帧源（无摄像头时），FrameSource 接口抽象摄像头与视频文件，设置面板可切换帧源、浏览选择视频文件、开启循环播放。
 
@@ -161,29 +161,59 @@ opencv_project/
 │   │       ├── controller/
 │   │       │   ├── MainController.java   # 视频帧处理、事件分发
 │   │       │   ├── SettingsDialog.java   # 齿轮设置面板
-│   │       │   └── SystemTrayManager.java # 系统托盘后台运行
+│   │       │   ├── SystemTrayManager.java # 系统托盘后台运行
+│   │       │   ├── SessionDetailDialog.java # 会话详情对话框
+│   │       │   └── NotificationPopup.java # 通知弹窗
 │   │       ├── service/
 │   │       │   ├── FrameSource.java        # 帧源抽象接口
 │   │       │   ├── CameraService.java      # 摄像头采集线程（实现 FrameSource）
 │   │       │   ├── VideoFileService.java   # 视频文件帧源（FFmpegFrameGrabber）
 │   │       │   ├── FaceDetector.java       # ONNX Runtime + Face Mesh
+│   │       │   ├── FaceDetectorService.java # 人脸检测服务（含质量评估）
+│   │       │   ├── FaceRecognitionService.java # ArcFace ONNX 人脸识别
+│   │       │   ├── PersonRegistry.java     # 人脸注册管理
 │   │       │   ├── EarCalculator.java      # EAR 计算
-│   │       │   └── FatigueJudge.java       # 疲劳指数 + 预警判定
+│   │       │   ├── EarBaselineManager.java # EAR 基线管理（自适应阈值）
+│   │       │   ├── FatigueJudge.java       # 疲劳指数 + 预警判定
+│   │       │   ├── AutoExposureService.java # 自动曝光调节
+│   │       │   ├── DataExportService.java  # 数据导出服务
+│   │       │   ├── AgentProvider.java      # 智能体接口
+│   │       │   ├── AgentClient.java        # 智能体客户端
+│   │       │   ├── AgentException.java     # 智能体异常
+│   │       │   ├── OpenAiCompatibleProvider.java # OpenAI兼容提供者
+│   │       │   └── pipeline/
+│   │       │       ├── DetectionPipeline.java # 检测流水线编排
+│   │       │       └── PipelineResult.java    # 流水线结果
 │   │       ├── model/
 │   │       │   ├── FaceLandmarks.java      # 关键点数据类
+│   │       │   ├── FaceQuality.java        # 人脸质量枚举
 │   │       │   ├── FatigueState.java       # 疲劳状态枚举
-│   │       │   └── OcclusionHint.java      # 遮挡提示枚举
+│   │       │   ├── OcclusionHint.java      # 遮挡提示枚举
+│   │       │   ├── FatigueReport.java      # 疲劳报告模型
+│   │       │   └── DetectionResult.java    # 检测结果模型
+│   │       ├── db/
+│   │       │   ├── DatabaseManager.java    # 数据库连接管理
+│   │       │   ├── FaceDataRepository.java # 数据访问层
+│   │       │   └── entity/
+│   │       │       ├── Person.java         # 人员实体
+│   │       │       ├── Session.java        # 会话实体
+│   │       │       └── Record.java         # 检测记录实体
 │   │       ├── config/
-│   │       │   └── AppConfig.java        # JSON 配置读取与热加载
-│   │       └── util/
-│   │           └── FrameConverter.java   # Frame → Image（双缓冲）
+│   │       │   └── AppConfig.java          # JSON 配置读取与热加载
+│   │       ├── util/
+│   │       │   ├── FrameConverter.java     # Frame → Image（双缓冲）
+│   │       │   └── LandmarkValidator.java  # 关键点验证工具
+│   │       └── tools/
+│   │           └── GenSounds.java          # 声音生成工具
 │   └── resources/
 │       ├── fxml/main.fxml                # FXML 布局
 │       ├── css/style.css                 # 暖色调/薰衣草主题
 │       ├── images/icon.png               # 应用图标
-│       └── audio/                        # 报警音效
+│       ├── audio/                        # 报警音效
+│       └── sql/schema.sql               # 数据库建表脚本
 ├── models/                               # ONNX 模型文件
 │   ├── face_mesh.onnx
+│   ├── arcface.onnx
 │   └── haarcascade_frontalface_default.xml
 ├── config.json                           # 运行时配置
 ├── pom.xml                               # Maven 依赖
@@ -561,7 +591,7 @@ config.reload();
 
 - [x] **UI 布局方案和配色设计稿**（ppter 沈）— 已合并为 `UI设计方案_疲劳监测系统.md`，暖色调/薰衣草主题已全面实现（#FDF6F0 暖白霜背景、#C3AED6 薰衣草紫主色、薄荷/浅琥珀/珊瑚粉三态、卡片式多脸监测含 ProgressIndicator 仪表环、EAR/疲劳进度条、齿轮设置面板、系统托盘后台运行）
 - [x] **答辩 PPT 大纲**（ppter 沈）— 13 页结构 + 演讲话术 + Q&A 预案，见 `答辩PPT大纲_疲劳监测系统.md`
-- [x] **fat jar 打包验证**（designer 樊 + coder 李）— `mvn package` BUILD SUCCESS，shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动验证通过（~766 MB，含全平台原生库）
+- [x] **fat jar 打包验证**（designer 樊 + coder 李）— `mvn package` BUILD SUCCESS，shade plugin 签名排除 + ServicesResourceTransformer，Windows 启动验证通过（~766 MB，含全平台原生库）。**pom.xml 已新增 shade 过滤器排除 android 等移动端平台原生库，体积进一步缩减，待重新打包测量实际大小。**
 - [x] **眼部轮廓不可见 bug 修复**（coder 李）— isValidEye() 接收像素坐标但期望归一化坐标，增加 normalizePoints() 辅助方法解决
 - [x] **FaceDetector 原生内存泄漏修复**（coder 李）— RectVector.get() 在 GC 后返回悬挂指针，改为立即提取原始值并 close() 释放
 - [x] **多人脸编号与监测列表**（coder 李）— 眼部矩形框显示 `#N EAR: x.xxx` 编号标签，右侧面板卡片式多脸监测列表（EAR 进度条 + 疲劳进度条 + 仪表环）
