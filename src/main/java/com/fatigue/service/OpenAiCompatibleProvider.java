@@ -47,15 +47,16 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             throw new AgentException("API Key 未配置");
         }
 
-        // 构建系统提示词
-        String systemPrompt = "你是一个疲劳驾驶安全助手。根据驾驶员的疲劳监测数据，提供简洁、实用的建议。" +
-                "回复控制在50字以内，语气关切但专业。";
+        // 使用 AgentClient 定义的系统提示词
+        String systemPrompt = "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" +
+                "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n" +
+                "输出严格三行格式：状态/风险/建议，总字数不超过60字。禁止Markdown和emoji。";
 
         // 构建请求体
         JsonObject requestBody = new JsonObject();
         requestBody.addProperty("model", model);
-        requestBody.addProperty("max_tokens", 100);
-        requestBody.addProperty("temperature", 0.7);
+        requestBody.addProperty("max_tokens", 150);
+        requestBody.addProperty("temperature", 0.5);
 
         JsonArray messages = new JsonArray();
 
@@ -107,7 +108,7 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() != 200) {
-            throw new RuntimeException("API 返回错误状态: " + response.statusCode() + " - " + response.body());
+            throw new RuntimeException("API 错误: HTTP " + response.statusCode());
         }
 
         // 解析响应
