@@ -72,13 +72,14 @@ public class DatabaseManager {
             try (Connection conn = dataSource.getConnection()) {
                 System.out.println("[DatabaseManager] PostgreSQL 连接成功");
             }
-            initSchema();
-            initialized = true;
+            initialized = true; // 先标记，让 initSchema() 内的 getConnection() 可用
             usingFallback = false;
+            initSchema();
             System.out.println("[DatabaseManager] 数据库初始化完成 (PostgreSQL)");
         } catch (Exception e) {
             System.err.println("[DatabaseManager] PostgreSQL 连接失败: " + e.getMessage());
             System.out.println("[DatabaseManager] 尝试降级到 H2 内存数据库...");
+            initialized = false;
 
             try {
                 // 降级到 H2
@@ -89,13 +90,14 @@ public class DatabaseManager {
                 try (Connection conn = dataSource.getConnection()) {
                     System.out.println("[DatabaseManager] H2 内存数据库连接成功");
                 }
-                initSchema();
-                initialized = true;
+                initialized = true; // 先标记
                 usingFallback = true;
+                initSchema();
                 System.out.println("[DatabaseManager] 数据库初始化完成 (H2 降级模式)");
             } catch (Exception h2Ex) {
                 System.err.println("[DatabaseManager] H2 降级也失败: " + h2Ex.getMessage());
                 System.err.println("[DatabaseManager] 数据库功能将不可用");
+                initialized = false;
             }
         }
     }
