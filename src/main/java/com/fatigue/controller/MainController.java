@@ -146,9 +146,9 @@ public class MainController implements Initializable {
 
     // ========== 运行时状态 ==========
 
-    /** EAR 平滑用的历史队列（最近 3 帧） */
+    /** EAR 平滑用的历史队列（最近 5 帧） */
     private final Queue<Double> earHistory = new LinkedList<>();
-    private static final int EAR_SMOOTH_WINDOW = 3;
+    private static final int EAR_SMOOTH_WINDOW = 5;
 
     /** 帧率计算 */
     private long lastFpsTime = System.currentTimeMillis();
@@ -178,7 +178,7 @@ public class MainController implements Initializable {
     private double lastValidRawEar = -1;
 
     /** 【Issue #3 修复】EAR 跳跃阈值：如果 EAR 变化超过此值，认为是关键点跳跃而非真实闭眼 */
-    private static final double EAR_JUMP_THRESHOLD = 0.18;
+    private static final double EAR_JUMP_THRESHOLD = 0.25;
 
     /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
     private int staleEarFrameCount = 0;
@@ -639,48 +639,39 @@ public class MainController implements Initializable {
         // autoExposureService.update(frame);  // ← Pipeline Step 1
         // List<FaceLandmarks> faces = faceDetector.detectAll(frame);  // ← Pipeline Step 2
         
-        // C1: EAR 回退机制（Pipeline 不处理此逻辑，由 Controller 层决定）
+        // C1: 【全新方案】废除陈旧 EAR 回放 — 回放睁眼值是闭眼检测失效的根因
+        // 新策略：人脸在但 EAR 无效时，保持历史不变，由最小值平滑滤波器自然捕获低 EAR
         if (faceDetected) {
-            noFaceFrameCount = 0; // 有人脸时重置计数
-            
-            // 【Issue #3 修复】EAR 跳跃检测：如果 EAR 变化过大，认为是关键点跳跃而非真实闭眼
-            if (earValid && lastValidRawEar >= 0) {
-                double earDelta = Math.abs(rawEar - lastValidRawEar);
-                if (earDelta > EAR_JUMP_THRESHOLD) {
-                    System.out.printf("[MainController] EAR 跳跃检测: delta=%.4f (超过阈值 %.4f)，视为关键点跳跃%n",
-                            earDelta, EAR_JUMP_THRESHOLD);
-                    earValid = false; // 视为无效，触发回退机制
-                }
-            }
+            noFaceFrameCount = 0;
 
             if (earValid) {
-                // 有效 EAR：更新回退值，重置陈旧计数，加入平滑队列
+                // 有效 EAR：加入平滑队列
                 lastValidEar = rawEar;
-                lastValidRawEar = rawEar; // 【Issue #3 修复】更新跳跃检测基准
                 staleEarFrameCount = 0;
                 usingFallbackEar = false;
                 earHistory.add(rawEar);
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
-            } else if (lastValidEar >= 0 && staleEarFrameCount < MAX_STALE_FRAMES) {
-                // C1: EAR 无效但之前有有效值，且在回退时限内：使用陈旧回退值
-                rawEar = lastValidEar;
-                earValid = true;
-                usingFallbackEar = true;
-                staleEarFrameCount++;
-                earHistory.add(rawEar);
+            } else {
+                // 【修复】EAR 无效（双眼完全闭合导致关键点坍塌）时：
+                // 注入伪闭眼 EAR，让最小值滤波器和 FatigueJudge 感知到闭眼。
+                // 保持历史不变的问题是：历史中全是睁眼的高 EAR 值，
+                // 最小值滤波器输出高值 → FatigueJudge 认为"睁眼" → 闭眼检测失效。
+                earHistory.add(0.005); // 伪闭眼 EAR（远低于任何阈值）
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
-            } else {
-                // C1: 回退超时或从未有过有效 EAR：注入"非闭眼"帧
                 usingFallbackEar = false;
-                fatigueJudge.onNoFaceDetected();
+                staleEarFrameCount++;
             }
         } else {
-            // 无人脸帧：注入"非闭眼"帧使疲劳指数自然衰减
-            fatigueJudge.onNoFaceDetected();
+            // 无人脸帧：注入高伪 EAR 使疲劳指数自然衰减
+            // （不再调用 onNoFaceDetected()，改用统一的滑窗衰减机制）
+            earHistory.add(1.0); // 伪睁眼 EAR
+            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                earHistory.poll();
+            }
             noFaceFrameCount++;
 
             // 【Issue #4 修复】摄像头遮挡检测：检查是否连续暗帧无人脸
@@ -704,26 +695,40 @@ public class MainController implements Initializable {
             // 超时重置：连续 face.lost.timeout 帧无人脸则完全重置疲劳状态
             if (noFaceFrameCount >= AppConfig.getInstance().getFaceLostTimeout()) {
                 fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
+                earHistory.clear();
                 noFaceFrameCount = 0;
             }
         }
         
-        // 【重构】平滑 EAR 计算（用于 UI 显示，Controller 层维护平滑队列）
-        double smoothedEar = earCalculator.smoothEar(
-                earHistory.stream().mapToDouble(Double::doubleValue).toArray()
-        );
+        // 【全新方案】最小值平滑滤波 — 眨眼时 EAR 急剧下降，最小值保留此信号
+        // 旧方案用均值滤波，1帧低EAR + 4帧高EAR → 均值仍高于阈值，眨眼被稀释消失
+        // 新方案用最小值，1帧低EAR → 输出即为低EAR，眨眼信号完整保留
+        double smoothedEar;
+        if (earHistory.isEmpty()) {
+            smoothedEar = 0.0;
+        } else {
+            smoothedEar = Double.MAX_VALUE;
+            for (double v : earHistory) {
+                if (v < smoothedEar) smoothedEar = v;
+            }
+        }
 
-        // 【修复】疲劳判定由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
-        // Pipeline 不再直接调用 FatigueJudge，避免绕过平滑/回退逻辑以及 EAR 无效时误判闭眼
-        if (faceDetected && earValid) {
+        // 【全新方案】疲劳判定 — 只要检测到人脸就更新疲劳判定器
+        // EAR 无效时注入伪闭眼 EAR(0.005)，最小值滤波器捕获后传给 FatigueJudge
+        // 无人脸时 smoothedEar=1.0（伪睁眼），不更新以避免污染滑窗
+        if (faceDetected) {
             double adaptiveThreshold = baselineManager.getCalibratedThreshold(
                     AppConfig.getInstance().getEarThreshold());
             double confidence;
             switch (primaryFace.getQuality()) {
                 case HIGH: confidence = 1.0; break;
-                case MEDIUM: confidence = 0.6; break;
-                case LOW: confidence = 0.3; break;
-                default: confidence = 0.1; break;
+                case MEDIUM: confidence = 0.8; break;
+                case LOW: confidence = 0.6; break;
+                default: confidence = 0.3; break;
+            }
+            // EAR 无效时降低置信度（数据质量不确定，但仍可能是闭眼）
+            if (!earValid) {
+                confidence = Math.min(confidence, 0.4);
             }
             fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
             state = fatigueJudge.getCurrentState();
@@ -733,18 +738,19 @@ public class MainController implements Initializable {
         currentSmoothedEar = smoothedEar;
         currentEarValid = earValid;
 
-        // Step 3.6: 遮挡提示判定（防抖：连续 N 帧才触发）
+        // Step 3.6: 遮挡提示判定
         OcclusionHint frameHint;
         if (!faceDetected) {
             frameHint = OcclusionHint.NO_FACE;
+        } else if (!earValid) {
+            // 【修复】EAR 无效优先判定为眼部遮挡（闭眼），而非"无人脸"。
+            // 闭眼时 assessQuality 返回 INVALID（关键点坍塌），但人脸实际在，
+            // 如果先判 INVALID 会误显示"无人脸"，掩盖真正的闭眼问题。
+            frameHint = OcclusionHint.EYES_OCCLUDED;
         } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
             frameHint = OcclusionHint.NO_FACE;
         } else if (primaryFace.getQuality() == FaceQuality.LOW) {
             frameHint = OcclusionHint.LOW_QUALITY;
-        } else if (!earValid && staleEarFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
-            frameHint = OcclusionHint.EYES_OCCLUDED;
-        } else if (!earValid) {
-            frameHint = currentOcclusionHint; // 保持上一帧状态，等待防抖
         } else {
             frameHint = OcclusionHint.NONE;
         }
