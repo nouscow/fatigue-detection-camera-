@@ -95,7 +95,8 @@ public class FatigueJudge {
         }
 
         // Step 3: 将闭眼判定（带权重）注入滑窗
-        double weight = Math.max(0.1, confidence);
+        // 置信度下限 0.5：即使低质量帧（戴眼镜等）也应显著影响疲劳判定
+        double weight = Math.max(0.5, confidence);
         window.add(new WeightedBoolean(isEyeClosed, weight));
         while (window.size() > windowSize) {
             window.poll();

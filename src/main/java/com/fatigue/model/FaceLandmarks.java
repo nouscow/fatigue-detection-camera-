@@ -307,8 +307,8 @@ public class FaceLandmarks {
         double dist = eyeCenterY - noseY; // 正常时为负值（眼睛在鼻子上方，Y 更小）
 
         // 仰视跳点到鼻孔：dist 为明显正值（眼睛中心明显低于鼻子）
-        // 阈值放宽到 0.03，避免轻微仰头时误拒
-        if (dist > 0.03) {
+        // 阈值放宽到 0.05，避免正常仰头时误拒（实测仰头可达 0.04）
+        if (dist > 0.05) {
             System.out.printf("[FaceLandmarks] 眼-鼻关系异常(仰视跳点): dist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
                     dist, eyeCenterY, noseY);
             return false;
@@ -340,12 +340,12 @@ public class FaceLandmarks {
         Point noseTip = allPoints.get(1);
         Point eyeCenter = computeEyeCenter(eyeIndices);
 
-        // 水平方向：眼部中心在鼻尖 ± 0.025 范围内（收窄，避免误判正常眼睛）
+        // 水平方向：眼部中心在鼻尖 ± 0.035 范围内（放宽，减少正常眼睛误判）
         double dx = Math.abs(eyeCenter.x() - noseTip.x());
-        // 垂直方向：眼部中心与鼻尖非常接近（± 0.03）
+        // 垂直方向：眼部中心与鼻尖非常接近（± 0.035）
         double dy = Math.abs(eyeCenter.y() - noseTip.y());
 
-        boolean inNoseRegion = dx < 0.025 && dy < 0.03;
+        boolean inNoseRegion = dx < 0.035 && dy < 0.035;
         if (inNoseRegion) {
             System.out.printf("[FaceLandmarks] 眼部关键点落在鼻部区域: eyeCenter=(%.4f,%.4f), noseTip=(%.4f,%.4f)%n",
                     eyeCenter.x(), eyeCenter.y(), noseTip.x(), noseTip.y());
@@ -426,6 +426,64 @@ public class FaceLandmarks {
                     earCenter.x(), earCenter.y(), minX, maxX, minY, maxY);
         }
         return consistent;
+    }
+
+    /**
+     * 检查人脸完整度（是否部分移出画面）。
+     *
+     * <p>通过计算关键面部特征点（鼻尖、左右眼中心、左右嘴角）的边界框
+     * 与画面边缘的距离来评估人脸完整度。当特征点边界框距离画面边缘
+     * 小于指定比例时，认为人脸不完整。</p>
+     *
+     * @param edgeMargin 边缘安全距离比例（默认 0.10 即 10%）
+     * @return 0.0~1.0 的完整度评分，1.0 表示完全在画面内
+     */
+    public double computeFaceCompleteness(double edgeMargin) {
+        // 选取关键特征点索引：鼻尖(1), 左眼中心(均值), 右眼中心(均值), 左嘴角(61), 右嘴角(291)
+        int[] keyIndices = {1, 61, 291};
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        // 加入左右眼中心
+        Point leftEyeCenter = computeEyeCenter(LEFT_EYE_INDICES);
+        Point rightEyeCenter = computeEyeCenter(RIGHT_EYE_INDICES);
+
+        for (int idx : keyIndices) {
+            if (idx < allPoints.size()) {
+                Point p = allPoints.get(idx);
+                if (p.x() < minX) minX = p.x();
+                if (p.x() > maxX) maxX = p.x();
+                if (p.y() < minY) minY = p.y();
+                if (p.y() > maxY) maxY = p.y();
+            }
+        }
+        // 纳入眼睛中心
+        if (leftEyeCenter.x() < minX) minX = leftEyeCenter.x();
+        if (leftEyeCenter.x() > maxX) maxX = leftEyeCenter.x();
+        if (leftEyeCenter.y() < minY) minY = leftEyeCenter.y();
+        if (leftEyeCenter.y() > maxY) maxY = leftEyeCenter.y();
+        if (rightEyeCenter.x() < minX) minX = rightEyeCenter.x();
+        if (rightEyeCenter.x() > maxX) maxX = rightEyeCenter.x();
+        if (rightEyeCenter.y() < minY) minY = rightEyeCenter.y();
+        if (rightEyeCenter.y() > maxY) maxY = rightEyeCenter.y();
+
+        // 计算四边距画面边缘的最小距离（归一化坐标 0~1）
+        double distLeft = minX;
+        double distRight = 1.0 - maxX;
+        double distTop = minY;
+        double distBottom = 1.0 - maxY;
+
+        // 任一边距小于 edgeMargin 则按比例扣分
+        double minDist = Math.min(Math.min(distLeft, distRight), Math.min(distTop, distBottom));
+        if (minDist >= edgeMargin) {
+            return 1.0; // 完全在安全区域内
+        }
+        // 线性衰减：距离从 edgeMargin 到 0，完整度从 1.0 到 0.0
+        double completeness = Math.max(0.0, minDist / edgeMargin);
+
+        System.out.printf("[FaceLandmarks] 人脸完整度=%.2f (minDist=%.4f, margin=%.2f)%n",
+                completeness, minDist, edgeMargin);
+        return completeness;
     }
 
     /**

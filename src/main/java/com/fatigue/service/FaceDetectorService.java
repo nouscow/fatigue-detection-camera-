@@ -311,9 +311,9 @@ public class FaceDetectorService {
         }
 
         if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
-        if (symmetry < 0.3) return FaceQuality.LOW;
+        if (symmetry < 0.2) return FaceQuality.LOW;
 
-        if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.6) {
+        if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.4) {
             return FaceQuality.MEDIUM;
         }
 
@@ -325,7 +325,9 @@ public class FaceDetectorService {
             double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
             double eyeNoseDist = avgEyeY - noseY;
 
-            if (eyeNoseDist < -0.01 || eyeNoseDist > 0.20) {
+            // 正常正脸：眼睛中心在鼻子上方，eyeNoseDist 约 -0.03 ~ -0.10
+            // 阈值需覆盖正常范围并留足余量，只在极端俯仰角时才降级
+            if (eyeNoseDist < -0.15 || eyeNoseDist > 0.25) {
                 return FaceQuality.LOW;
             }
         }
