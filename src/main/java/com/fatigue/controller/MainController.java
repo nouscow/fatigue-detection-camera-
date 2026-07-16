@@ -1486,27 +1486,18 @@ public class MainController implements Initializable {
             double earValue = earCalculator.smoothEar(
                     new double[]{demoMode ? demoEarValue : currentSmoothedEar});
 
-            // 绘制左眼
+            // 绘制左眼 — 验证失败时不绘制
             if (leftEarValid) {
                 String color = contourColor;
                 if (leftContourOk) {
-                    // drawEyeContour 需要归一化坐标（内部会乘以 canvas 尺寸）
                     drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
                                   landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
                                   color, faceNumber, earValue);
                 }
-                // drawEARPoints 需要像素坐标（用 scaleX/scaleY 转换到 canvas）
                 drawEARPoints(gc, leftEye, scaleX, scaleY, color);
-            } else {
-                drawEARPoints(gc, leftEye, scaleX, scaleY, "#FF8B94");
-                if (leftContourOk) {
-                    drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
-                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  "#FF8B94", faceNumber, -1.0);
-                }
             }
 
-            // 绘制右眼
+            // 绘制右眼 — 验证失败时不绘制
             if (rightEarValid) {
                 String color = contourColor;
                 if (rightContourOk) {
@@ -1515,13 +1506,6 @@ public class MainController implements Initializable {
                                   color, faceNumber, earValue);
                 }
                 drawEARPoints(gc, rightEye, scaleX, scaleY, color);
-            } else {
-                drawEARPoints(gc, rightEye, scaleX, scaleY, "#FF8B94");
-                if (rightContourOk) {
-                    drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
-                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  "#FF8B94", faceNumber, -1.0);
-                }
             }
 
         }
