@@ -105,9 +105,29 @@ public class EarCalculator {
         boolean leftUsable = leftSpread > 0.005;  // 放宽阈值，提高灵敏度
         boolean rightUsable = rightSpread > 0.005;
 
-        // 【已移除重复 D6 位置校验】FaceDetectorService.assessQuality 已在人脸检测阶段
-        // 完成质量评估（含对称性、姿态等），此处不再重复验证，避免双重过滤导致有效数据被过度削减。
-        // 仅保留展开度前置检查（上方）和 EAR 范围后置检查（下方）。
+        // P0: 鼻孔误检排除 — 检查眼部关键点是否落在鼻部区域
+        if (leftUsable && landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
+
+        // P0: 左右眼位置校验 — 左眼应在鼻子左侧，右眼应在右侧
+        if (leftUsable && !landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && !landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
+
+        // P1: 眼-鼻垂直关系校验 — 防止仰视跳点到鼻孔、俯视跳点到额头
+        if (leftUsable && !landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && !landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
 
         if (!leftUsable && !rightUsable) return -1;
 
