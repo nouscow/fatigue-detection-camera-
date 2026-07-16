@@ -667,7 +667,7 @@ public class FaceDetector {
                     FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
 
                     // B1: 质量评估
-                    FaceQuality quality = assessQuality(mappedPoints, imgW, imgH,
+                    FaceQuality quality = assessQuality(face, mappedPoints, imgW, imgH,
                             isEdgeClipped, clipRatio);
                     face.setQuality(quality);
 
@@ -720,7 +720,7 @@ public class FaceDetector {
      * @param clipRatio 贴边面积占比
      * @return 质量等级
      */
-    private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
+    private FaceQuality assessQuality(FaceLandmarks face, List<Point> points, int imgW, int imgH,
                                        boolean isEdgeClipped, double clipRatio) {
         // 1. 关键点展开度（排除坍塌）
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
@@ -756,25 +756,16 @@ public class FaceDetector {
             return FaceQuality.MEDIUM;
         }
 
-        // Issue #3: 检测抬头/低头导致的关键点偏移
-        // 当用户抬头时，眼部关键点可能跳到鼻孔位置（y 偏大）
-        // 当用户低头时，眼部关键点可能跳到额头位置（y 偏小）
-        // 通过检查眼睛重心与鼻子(index 1)的垂直关系来判定
-        if (points.size() > 1) {
-            double noseY = points.get(1).y();
-            double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
-            double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
-            double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
-            double eyeNoseDist = avgEyeY - noseY; // 负值=眼睛在鼻子上方(正常)
-
-            // D6 修复：升级为硬拒绝（INVALID），不再仅降级为 LOW
-            // 仰视跳点到鼻孔：eyeNoseDist ≈ 0 或正值
-            // 俯视跳点到额头：eyeNoseDist 绝对值过大
-            // 阈值与 FaceLandmarks.checkEyeNoseRelationship() 保持一致
-            // 下限 -0.40：正常低头 dist 可达 -0.35，需留足余量避免误拒
-            if (eyeNoseDist > 0.03 || eyeNoseDist < -0.40) {
-                return FaceQuality.INVALID;
-            }
+        // D6 修复：三层位置校验 — 眼-鼻关系 + 鼻孔排除 + 左右眼对称
+        // 任一眼触发则直接 INVALID
+        boolean leftEyeInvalid = !face.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
+                || face.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
+                || !face.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES);
+        boolean rightEyeInvalid = !face.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
+                || face.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
+                || !face.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES);
+        if (leftEyeInvalid && rightEyeInvalid) {
+            return FaceQuality.INVALID;
         }
 
         return FaceQuality.HIGH;
