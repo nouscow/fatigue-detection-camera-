@@ -1,7 +1,7 @@
 {
   "camera": {
     "index": 0,
-    "brightness": -1,
+    "brightness": -31,
     "autoExposure": true,
     "source": "camera",
     "videoPath": "",
@@ -26,9 +26,9 @@
     "lostTimeout": 180
   },
   "alarm": {
-    "sound": "D:\\CloudMusic\\电台节目\\RaphieI - 《云·原神》动画短片——第二篇.mp3",
-    "trimStart": 0.0,
-    "trimEnd": 7.5
+    "sound": "audio/beep.wav",
+    "trimStart": -1.0,
+    "trimEnd": -1.0
   },
   "notification": {
     "enabled": true
@@ -44,6 +44,6 @@
     "user": "fatigue",
     "password": "fatigue123",
     "maxPoolSize": 5,
-    "fallbackUrl": "jdbc:h2:mem:fatigue;MODE=PostgreSQL"
+    "fallbackUrl": "jdbc:h2:mem:fatigue;MODE\u003dPostgreSQL"
   }
 }
