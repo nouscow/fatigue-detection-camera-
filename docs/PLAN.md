@@ -54,7 +54,11 @@
 | coder 李 | ✅ 修复 #1 眼部置信度过滤；✅ 修复 #2 Z 值/索引验证；✅ 默认启用自动曝光 | ✅ 已完成 |
 | ppter 沈 | ~~录制第一阶段演示视频~~ → 改为 D16 录制 v2 演示视频 | ⏳ 排期调整至 D16 |
 
+<<<<<<< HEAD
 ### D7（阶段审查）- 大部分完成
+=======
+### D7（阶段审查）- 已完成 ✅
+>>>>>>> cc9ea2d228df1e10b832b2dcc0936d65fb76efd3
 
 | 角色 | 任务 | 状态 |
 |------|------|------|
@@ -66,8 +70,13 @@
 
 | # | 问题 | 优先级 | 负责人 | 状态 |
 |---|------|--------|--------|------|
+<<<<<<< HEAD
 | 1 | config.json 默认生成缺少关键配置段（database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd） | P1 | 李 | ⏳ 待修复 |
 | 2 | models 文件夹不存在时人脸识别功能失效（resolveProjectFile 从 jar 运行时找不到 models 文件夹） | P1 | 李 | ⏳ 待修复 |
+=======
+| 1 | config.json 默认生成缺少关键配置段（database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd） | P1 | 樊 | ✅ 已修复（D7） |
+| 2 | models 文件夹不存在时人脸识别功能失效（resolveProjectFile 从 jar 运行时找不到 models 文件夹） | P1 | 樊 | ✅ 已修复（D7） |
+>>>>>>> cc9ea2d228df1e10b832b2dcc0936d65fb76efd3
 
 ---
 
@@ -152,8 +161,12 @@
 
 | 优先级 | 任务 | 负责人 | 状态 |
 |--------|------|--------|------|
+<<<<<<< HEAD
 | **P1** | **修复 config.json 默认生成缺少关键配置段** | **樊** | ⏳ 待修复（AppConfig.java:482 → generateDefaultConfig() 缺少 database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd 等配置段） |
 | **P1** | **修复 models 文件夹不存在时人脸识别功能失效** | **樊** | ⏳ 待修复（FaceRecognitionService.java:457 → resolveProjectFile() 从 jar 运行时找不到 models 文件夹） |
+=======
+| P1 | 眼部关键点误跳修复（遮脸猜测/抬头鼻孔/低头额头） | 李 | 🔄 缓解中（D6 三项位置校验已重新启用，待真机回归复测） |
+>>>>>>> cc9ea2d228df1e10b832b2dcc0936d65fb76efd3
 | P1 | 眼部关键点误跳修复（遮脸猜测/抬头鼻孔/低头额头） | 李 | 🔄 缓解中（D6 三项位置校验已重新启用，待真机回归复测） |
 | P2 | ~~录制第一阶段演示视频~~ → 录制 v2 演示视频 | 沈 | ⏳ 排期调整至 D16 |
 | P2 | 整理用户手册反馈，补充遗漏截图 | 沈 | ⏳ 待完成 |
