@@ -42,8 +42,8 @@ public class AppConfig {
     public static final int DEFAULT_CAMERA_INDEX = 0;
     public static final String DEFAULT_MODEL_PATH = "models/face_mesh.onnx";
     public static final double DEFAULT_EAR_THRESHOLD = 0.2;
-    public static final int DEFAULT_EAR_CLOSED_FRAMES = 8;
-    public static final int DEFAULT_WINDOW_SIZE = 90;
+    public static final int DEFAULT_EAR_CLOSED_FRAMES = 5;
+    public static final int DEFAULT_WINDOW_SIZE = 45;
     public static final double DEFAULT_FATIGUE_YELLOW = 30.0;
     public static final double DEFAULT_FATIGUE_RED = 60.0;
     public static final int DEFAULT_FACE_LOST_TIMEOUT = 180; // ~12秒 at 15fps

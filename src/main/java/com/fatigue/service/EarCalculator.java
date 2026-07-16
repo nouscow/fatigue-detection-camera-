@@ -102,24 +102,12 @@ public class EarCalculator {
         double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
         double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
 
-        boolean leftUsable = leftSpread > 0.008;  // 比 isValidEye 更保守
-        boolean rightUsable = rightSpread > 0.008;
+        boolean leftUsable = leftSpread > 0.005;  // 放宽阈值，提高灵敏度
+        boolean rightUsable = rightSpread > 0.005;
 
-        // D6 修复：增加位置校验 — 排除鼻孔/额头误检
-        if (leftUsable) {
-            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
-                    || landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
-                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES)) {
-                leftUsable = false;
-            }
-        }
-        if (rightUsable) {
-            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
-                    || landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
-                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES)) {
-                rightUsable = false;
-            }
-        }
+        // 【已移除重复 D6 位置校验】FaceDetectorService.assessQuality 已在人脸检测阶段
+        // 完成质量评估（含对称性、姿态等），此处不再重复验证，避免双重过滤导致有效数据被过度削减。
+        // 仅保留展开度前置检查（上方）和 EAR 范围后置检查（下方）。
 
         if (!leftUsable && !rightUsable) return -1;
 
@@ -168,7 +156,7 @@ public class EarCalculator {
      * @return true 表示 EAR 值在合理范围内
      */
     private boolean isEarInRange(double ear) {
-        return ear >= 0.05 && ear <= 0.45;
+        return ear >= 0.01 && ear <= 0.45; // 下限从0.03降到0.01：允许眨眼产生的极低EAR通过，不再误判为无效
     }
 
     /**
