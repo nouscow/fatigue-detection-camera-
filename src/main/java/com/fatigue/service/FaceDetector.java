@@ -418,6 +418,14 @@ public class FaceDetector {
             return false;
         }
 
+        // 宽高比检查：正常眼部轮廓 height/width 约 0.15–0.55
+        // 如果比例过高（>0.65），说明轮廓扩展到了眉毛区域
+        double aspectRatio = spreadY / spreadX;
+        if (aspectRatio > 0.65) {
+            System.out.printf("[FaceDetector] 眼部验证失败: 宽高比异常 (ratio=%.3f, spreadX=%.4f, spreadY=%.4f)%n", aspectRatio, spreadX, spreadY);
+            return false;
+        }
+
         // 【Issue #2 修复】检查关键点密度，防止过度聚集（遮挡时的表现）
         // 计算平均点间距离，如果过于密集则认为不合理
         if (eyePoints.length > 1) {

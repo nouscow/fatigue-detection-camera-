@@ -7,7 +7,7 @@
 
 ## 2026-07-16 · 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI
 
-**参与人**：QoderWork 辅助
+**参与人**：designer樊+QoderWork 辅助
 
 ### 背景
 
