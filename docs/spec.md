@@ -1,7 +1,7 @@
 # 技术规范 · 人物疲劳监测系统
 
 > 版本：v1.1
-> 最后更新：2026-07-15
+> 最后更新：2026-07-16
 
 ---
 
@@ -108,7 +108,7 @@
   → 遮挡状态判断 (OcclusionHint: NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY)
   → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧滑动平均)
   → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
-  → 人脸识别 (FaceRecognitionService, ArcFace ONNX, 512 维 embedding)
+  → 人脸识别 (FaceRecognitionService, ArcFace ONNX, 512 维 embedding；DetectionPipeline 对每帧所有脸逐一识别，结果经 PipelineResult.faceIdentities 传回 UI)
   → 人脸注册管理 (PersonRegistry, 未知脸跟踪 + 注册流程)
   → UI 更新 (MainController, Platform.runLater)
 ```
@@ -251,17 +251,53 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 
 ```json
 {
-  "camera": { "index": 0 },
-  "model": { "path": "models/face_mesh.onnx" },
-  "faceRecognition": { "modelPath": "models/arcface.onnx", "threshold": 0.6 },
-  "ear": { "threshold": 0.2, "closedFrames": 8 },
-  "window": { "size": 90 },
-  "fatigue": { "yellow": 30.0, "red": 60.0 },
-  "face": { "lostTimeout": 180 },
-  "alarm": { "sound": "audio/alert.wav" },
-  "source": "camera",
-  "videoPath": "",
-  "videoLoop": true
+  "camera": {
+    "index": 0,
+    "brightness": 0,
+    "autoExposure": false,
+    "source": "camera",
+    "videoPath": "",
+    "videoLoop": true
+  },
+  "model": {
+    "path": "models/face_mesh.onnx"
+  },
+  "ear": {
+    "threshold": 0.2,
+    "closedFrames": 8
+  },
+  "window": {
+    "size": 90,
+    "closeBehavior": "ask"
+  },
+  "fatigue": {
+    "yellow": 30.0,
+    "red": 60.0
+  },
+  "face": {
+    "lostTimeout": 180
+  },
+  "alarm": {
+    "sound": "audio/beep.wav",
+    "trimStart": -1.0,
+    "trimEnd": -1.0
+  },
+  "notification": {
+    "enabled": true
+  },
+  "agent": {
+    "enabled": false,
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "model": "gpt-3.5-turbo"
+  },
+  "database": {
+    "enabled": true,
+    "url": "jdbc:postgresql://localhost:5432/fatigue",
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:mem:fatigue;MODE=PostgreSQL"
+  }
 }
 ```
 
@@ -270,19 +306,32 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | 字段 | 说明 | 默认值 |
 |------|------|--------|
 | `camera.index` | 摄像头编号（0 = 默认，1 = 外接） | 0 |
+| `camera.brightness` | 摄像头亮度 | 0 |
+| `camera.autoExposure` | 自动曝光 | false |
+| `camera.source` | 帧源类型：`"camera"` 摄像头 / `"video"` 视频文件 | `"camera"` |
+| `camera.videoPath` | 视频文件路径（source 为 video 时生效） | `""` |
+| `camera.videoLoop` | 视频播放完毕后是否循环 | `true` |
 | `model.path` | 人脸关键点 ONNX 模型路径 | `models/face_mesh.onnx` |
-| `faceRecognition.modelPath` | 人脸识别 ONNX 模型路径 | `models/arcface.onnx` |
-| `faceRecognition.threshold` | 人脸识别相似度阈值 | 0.6 |
 | `ear.threshold` | EAR 闭眼阈值 | 0.2 |
 | `ear.closedFrames` | 闭眼持续帧数 | 8 |
 | `window.size` | 滑窗大小（帧数） | 90 |
+| `window.closeBehavior` | 关闭行为：`"ask"` 每次询问 / `"tray"` 最小化到托盘 / `"exit"` 直接退出 | `"ask"` |
 | `fatigue.yellow` | 轻度疲劳阈值 | 30.0 |
 | `fatigue.red` | 重度疲劳阈值 | 60.0 |
 | `face.lostTimeout` | 人脸丢失超时帧数 | 180 |
-| `alarm.sound` | 报警音效文件路径 | `audio/alert.wav` |
-| `source` | 帧源类型：`"camera"` 摄像头 / `"video"` 视频文件 | `"camera"` |
-| `videoPath` | 视频文件路径（source 为 video 时生效） | `""` |
-| `videoLoop` | 视频播放完毕后是否循环 | `true` |
+| `alarm.sound` | 报警音效文件路径 | `audio/beep.wav` |
+| `alarm.trimStart` | 音频截取开始时间（秒） | -1.0（不截取） |
+| `alarm.trimEnd` | 音频截取结束时间（秒） | -1.0（不截取） |
+| `notification.enabled` | 是否启用通知弹窗 | true |
+| `agent.enabled` | 是否启用云端智能体 | false |
+| `agent.endpoint` | 智能体 API 端点 | `https://api.openai.com/v1/chat/completions` |
+| `agent.model` | 智能体模型 | `gpt-3.5-turbo` |
+| `database.enabled` | 是否启用数据库 | true |
+| `database.url` | PostgreSQL 连接地址 | `jdbc:postgresql://localhost:5432/fatigue` |
+| `database.user` | 数据库用户名 | `fatigue` |
+| `database.password` | 数据库密码 | `fatigue123` |
+| `database.maxPoolSize` | 最大连接池大小 | 5 |
+| `database.fallbackUrl` | H2 降级连接地址 | `jdbc:h2:mem:fatigue;MODE=PostgreSQL` |
 
 ---
 
@@ -350,7 +399,9 @@ opencv_project/
 │   ├── controller/
 │   │   ├── MainController.java
 │   │   ├── SettingsDialog.java
-│   │   └── SystemTrayManager.java
+│   │   ├── SystemTrayManager.java
+│   │   ├── SessionDetailDialog.java      # 会话详情对话框
+│   │   └── NotificationPopup.java        # 通知弹窗
 │   ├── service/
 │   │   ├── FrameSource.java
 │   │   ├── CameraService.java
@@ -363,6 +414,11 @@ opencv_project/
 │   │   ├── EarBaselineManager.java
 │   │   ├── FatigueJudge.java
 │   │   ├── AutoExposureService.java
+│   │   ├── DataExportService.java       # 数据导出服务
+│   │   ├── AgentProvider.java           # 智能体接口
+│   │   ├── AgentClient.java             # 智能体客户端
+│   │   ├── AgentException.java          # 智能体异常
+│   │   ├── OpenAiCompatibleProvider.java # OpenAI兼容提供者
 │   │   └── pipeline/
 │   │       ├── DetectionPipeline.java
 │   │       └── PipelineResult.java
@@ -370,7 +426,9 @@ opencv_project/
 │   │   ├── FaceLandmarks.java
 │   │   ├── FaceQuality.java
 │   │   ├── FatigueState.java
-│   │   └── OcclusionHint.java
+│   │   ├── OcclusionHint.java
+│   │   ├── FatigueReport.java           # 疲劳报告模型
+│   │   └── DetectionResult.java         # 检测结果模型
 │   ├── db/
 │   │   ├── DatabaseManager.java
 │   │   ├── FaceDataRepository.java
@@ -380,9 +438,11 @@ opencv_project/
 │   │       └── Record.java
 │   ├── config/
 │   │   └── AppConfig.java
-│   └── util/
-│       ├── FrameConverter.java
-│       └── LandmarkValidator.java
+│   ├── util/
+│   │   ├── FrameConverter.java
+│   │   └── LandmarkValidator.java
+│   └── tools/
+│       └── GenSounds.java               # 声音生成工具
 ├── src/main/resources/
 │   ├── fxml/main.fxml
 │   ├── css/style.css
