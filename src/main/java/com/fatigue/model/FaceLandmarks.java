@@ -269,63 +269,6 @@ public class FaceLandmarks {
         this.eyeLandmarkConfidence = eyeLandmarkConfidence;
     }
 
-    /**
-     * 计算指定眼部关键点的 Z 值方差。
-     *
-     * <p>MediaPipe Face Mesh 输出的 Z 值可以区分真实关键点和模型猜测值。
-     * 方差过大说明关键点不可靠（可能是模型在遮挡区域的猜测）。</p>
-     *
-     * @param eyeIndices 眼部关键点索引数组
-     * @return Z 值方差，值越大越不可靠
-     */
-    public double computeEyeZVariance(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 2) return Double.MAX_VALUE;
-
-        double sumZ = 0;
-        for (int idx : eyeIndices) {
-            sumZ += allPoints.get(idx).z();
-        }
-        double meanZ = sumZ / eyeIndices.length;
-
-        double variance = 0;
-        for (int idx : eyeIndices) {
-            double dz = allPoints.get(idx).z() - meanZ;
-            variance += dz * dz;
-        }
-        return variance / eyeIndices.length;
-    }
-
-    /**
-     * 计算指定眼部关键点的空间展开度（X 方向跨度）。
-     *
-     * @param eyeIndices 眼部关键点索引数组
-     * @return X 方向的 spread 值（归一化坐标）
-     */
-    public double computeEyeSpread(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 2) return 0;
-
-        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
-        for (int idx : eyeIndices) {
-            double x = allPoints.get(idx).x();
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-        }
-        return maxX - minX;
-    }
-
-    /**
-     * 检查眼部关键点的 Z 值一致性。
-     *
-     * <p>Z 方差过大说明关键点深度不一致，可能是模型猜测值。</p>
-     *
-     * @param eyeIndices 眼部关键点索引数组
-     * @return true 表示 Z 值一致性良好
-     */
-    public boolean isEyeZConsistent(int[] eyeIndices) {
-        double zVar = computeEyeZVariance(eyeIndices);
-        return zVar < 0.01; // 阈值需实验调优
-    }
-
     // ========== 眼睛锁定稳定性校验（D6 修复） ==========
 
     /**
@@ -462,30 +405,6 @@ public class FaceLandmarks {
     }
 
     /**
-     * 检查 EAR 8 点与轮廓 16 点的空间一致性。
-     *
-     * <p>当人脸不完整或姿态极端时，EAR 关键点和轮廓关键点可能脱离。
-     * 此方法计算 EAR 8 点质心与轮廓 16 点质心的欧氏距离，
-     * 距离 > 0.05 时判定不一致。</p>
-     *
-     * @param earIndices EAR 关键点索引（8 点）
-     * @param contourIndices 轮廓关键点索引（16 点）
-     * @return true 表示两组关键点空间一致
-     */
-    public boolean isEyeContourConsistent(int[] earIndices, int[] contourIndices) {
-        double dist = computeEyeContourCentroidDistance(earIndices, contourIndices);
-        boolean consistent = dist <= 0.05;
-
-        if (!consistent) {
-            Point earCenter = computeCentroid(earIndices);
-            Point contourCenter = computeCentroid(contourIndices);
-            System.out.printf("[FaceLandmarks] EAR-轮廓不一致: dist=%.4f, earCenter=(%.4f,%.4f), contourCenter=(%.4f,%.4f)%n",
-                    dist, earCenter.x(), earCenter.y(), contourCenter.x(), contourCenter.y());
-        }
-        return consistent;
-    }
-
-    /**
      * 计算 EAR 8 点质心与轮廓 16 点质心的欧氏距离。
      *
      * <p>用于绘制层判断轮廓可靠性：距离较小时轮廓可信，距离大时轮廓不可靠。</p>
@@ -504,64 +423,6 @@ public class FaceLandmarks {
         double dx = earCenter.x() - contourCenter.x();
         double dy = earCenter.y() - contourCenter.y();
         return Math.sqrt(dx * dx + dy * dy);
-    }
-
-    /**
-     * 检查人脸完整度（是否部分移出画面）。
-     *
-     * <p>通过计算关键面部特征点（鼻尖、左右眼中心、左右嘴角）的边界框
-     * 与画面边缘的距离来评估人脸完整度。当特征点边界框距离画面边缘
-     * 小于指定比例时，认为人脸不完整。</p>
-     *
-     * @param edgeMargin 边缘安全距离比例（默认 0.10 即 10%）
-     * @return 0.0~1.0 的完整度评分，1.0 表示完全在画面内
-     */
-    public double computeFaceCompleteness(double edgeMargin) {
-        // 选取关键特征点索引：鼻尖(1), 左眼中心(均值), 右眼中心(均值), 左嘴角(61), 右嘴角(291)
-        int[] keyIndices = {1, 61, 291};
-        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
-
-        // 加入左右眼中心
-        Point leftEyeCenter = computeEyeCenter(LEFT_EYE_INDICES);
-        Point rightEyeCenter = computeEyeCenter(RIGHT_EYE_INDICES);
-
-        for (int idx : keyIndices) {
-            if (idx < allPoints.size()) {
-                Point p = allPoints.get(idx);
-                if (p.x() < minX) minX = p.x();
-                if (p.x() > maxX) maxX = p.x();
-                if (p.y() < minY) minY = p.y();
-                if (p.y() > maxY) maxY = p.y();
-            }
-        }
-        // 纳入眼睛中心
-        if (leftEyeCenter.x() < minX) minX = leftEyeCenter.x();
-        if (leftEyeCenter.x() > maxX) maxX = leftEyeCenter.x();
-        if (leftEyeCenter.y() < minY) minY = leftEyeCenter.y();
-        if (leftEyeCenter.y() > maxY) maxY = leftEyeCenter.y();
-        if (rightEyeCenter.x() < minX) minX = rightEyeCenter.x();
-        if (rightEyeCenter.x() > maxX) maxX = rightEyeCenter.x();
-        if (rightEyeCenter.y() < minY) minY = rightEyeCenter.y();
-        if (rightEyeCenter.y() > maxY) maxY = rightEyeCenter.y();
-
-        // 计算四边距画面边缘的最小距离（归一化坐标 0~1）
-        double distLeft = minX;
-        double distRight = 1.0 - maxX;
-        double distTop = minY;
-        double distBottom = 1.0 - maxY;
-
-        // 任一边距小于 edgeMargin 则按比例扣分
-        double minDist = Math.min(Math.min(distLeft, distRight), Math.min(distTop, distBottom));
-        if (minDist >= edgeMargin) {
-            return 1.0; // 完全在安全区域内
-        }
-        // 线性衰减：距离从 edgeMargin 到 0，完整度从 1.0 到 0.0
-        double completeness = Math.max(0.0, minDist / edgeMargin);
-
-        System.out.printf("[FaceLandmarks] 人脸完整度=%.2f (minDist=%.4f, margin=%.2f)%n",
-                completeness, minDist, edgeMargin);
-        return completeness;
     }
 
     /**

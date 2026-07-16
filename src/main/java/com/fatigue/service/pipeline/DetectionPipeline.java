@@ -5,7 +5,6 @@ import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.service.AutoExposureService;
-import com.fatigue.service.EarBaselineManager;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FaceDetectorService;
 import com.fatigue.service.FaceRecognitionService;
@@ -32,7 +31,7 @@ import java.util.Map;
  * <p>处理流程：
  * <pre>
  * Frame → AutoExposureService → FaceDetector → EarCalculator
- *       → EarBaselineManager → FatigueJudge → PipelineResult
+ *       → FatigueJudge → PipelineResult
  * </pre>
  *
  * <p>设计原则：
@@ -46,7 +45,6 @@ public class DetectionPipeline {
 
     private final FaceDetectorService faceDetector;
     private final EarCalculator earCalculator;
-    private final EarBaselineManager baselineManager;
     private final FatigueJudge fatigueJudge;
     private final AutoExposureService exposureService;
     private final FaceRecognitionService faceRecognition;
@@ -60,18 +58,16 @@ public class DetectionPipeline {
      */
     public DetectionPipeline(FaceDetectorService detector,
                             EarCalculator earCalc,
-                            EarBaselineManager baselineMgr,
                             FatigueJudge judge,
                             AutoExposureService exposure) {
-        this(detector, earCalc, baselineMgr, judge, exposure, null, null);
+        this(detector, earCalc, judge, exposure, null, null);
     }
 
     /**
      * 构造检测流水线（含人脸识别）。
      *
      * @param detector 人脸检测服务
-     * @param earCalc EAR计算器
-     * @param baselineMgr EAR基线管理器
+     * @param earCalc EAR计算器（含基线管理）
      * @param judge 疲劳判定器
      * @param exposure 自动曝光服务
      * @param recognition 人脸识别服务（可为 null，启用人脸识别）
@@ -79,14 +75,12 @@ public class DetectionPipeline {
      */
     public DetectionPipeline(FaceDetectorService detector,
                             EarCalculator earCalc,
-                            EarBaselineManager baselineMgr,
                             FatigueJudge judge,
                             AutoExposureService exposure,
                             FaceRecognitionService recognition,
                             PersonRegistry registry) {
         this.faceDetector = detector;
         this.earCalculator = earCalc;
-        this.baselineManager = baselineMgr;
         this.fatigueJudge = judge;
         this.exposureService = exposure;
         this.faceRecognition = recognition;
@@ -128,8 +122,8 @@ public class DetectionPipeline {
         // Step 6: 基线更新（仅当EAR有效时）
         double threshold = AppConfig.getInstance().getEarThreshold();
         if (earValid) {
-            baselineManager.updateBaseline(avgEar);
-            threshold = baselineManager.getCalibratedThreshold(threshold);
+            earCalculator.updateBaseline(avgEar);
+            threshold = earCalculator.getCalibratedThreshold(threshold);
         }
 
         // Step 7: 确定置信度
@@ -295,8 +289,8 @@ public class DetectionPipeline {
         if (fatigueJudge != null) {
             fatigueJudge.reset("Pipeline重置");
         }
-        if (baselineManager != null) {
-            baselineManager.reset();
+        if (earCalculator != null) {
+            earCalculator.resetBaseline();
         }
         if (exposureService != null) {
             exposureService.reset();
@@ -311,10 +305,10 @@ public class DetectionPipeline {
     }
 
     /**
-     * 获取EAR基线管理器引用（用于高级用法）。
+     * 获取EAR计算器引用（含基线管理）。
      */
-    public EarBaselineManager getBaselineManager() {
-        return baselineManager;
+    public EarCalculator getEarCalculator() {
+        return earCalculator;
     }
 
     /**

@@ -1,7 +1,7 @@
 package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
-import com.fatigue.service.FaceDetector;
+import com.fatigue.service.FaceDetectorService;
 import com.fatigue.service.PersonRegistry;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -29,18 +29,18 @@ public class SettingsDialog {
     /**
      * 显示设置对话框（兼容旧调用，无人脸识别）。
      */
-    public static boolean show(javafx.stage.Stage owner, FaceDetector faceDetector) {
-        return show(owner, faceDetector, null);
+    public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService) {
+        return show(owner, faceDetectorService, null);
     }
 
     /**
      * 显示设置对话框（含人脸库管理）。
      *
      * @param owner 父窗口
-     * @param faceDetector 人脸检测器（用于模型重载）
+     * @param faceDetectorService 人脸检测服务（用于模型重载）
      * @param personRegistry 人脸注册管理器（可为 null，启用时显示人脸库管理功能）
      */
-    public static boolean show(javafx.stage.Stage owner, FaceDetector faceDetector,
+    public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
                                 PersonRegistry personRegistry) {
         AppConfig cfg = AppConfig.getInstance();
 
@@ -1129,8 +1129,8 @@ public class SettingsDialog {
                 cfg.save();
                 com.fatigue.service.AgentClient.getInstance().reload();
 
-                if (modelChanged && faceDetector != null) {
-                    boolean ok = faceDetector.reloadModel();
+                if (modelChanged && faceDetectorService != null) {
+                    boolean ok = faceDetectorService.reloadModel();
                     if (!ok) {
                         System.err.println("[SettingsDialog] 模型切换失败，请检查文件是否正确");
                     }

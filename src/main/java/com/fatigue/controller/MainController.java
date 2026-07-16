@@ -13,6 +13,7 @@ import com.fatigue.db.entity.Person;
 import com.fatigue.db.entity.Record;
 import com.fatigue.db.entity.Session;
 import com.fatigue.util.FrameConverter;
+import com.fatigue.util.LandmarkValidator;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
@@ -59,7 +60,7 @@ import java.util.ResourceBundle;
  *       ↓ onFrame 回调
  *   FrameConverter (Frame → JavaFX Image)
  *       ↓
- *   FaceDetector (Frame → FaceLandmarks)
+ *   FaceDetectorService (Frame → FaceLandmarks)
  *       ↓
  *   EarCalculator (FaceLandmarks → EAR 值)
  *       ↓
@@ -141,12 +142,11 @@ public class MainController implements Initializable {
     private final CameraService cameraService = new CameraService();
     private final VideoFileService videoFileService = new VideoFileService();
     private FrameSource activeSource;  // 当前活跃数据源
-    private final FaceDetector faceDetector = new FaceDetector();
+    private FaceDetectorService faceDetectorService;
     private final EarCalculator earCalculator = new EarCalculator();
     private final FatigueJudge fatigueJudge = new FatigueJudge();
     private final FrameConverter frameConverter = new FrameConverter();
     private final AutoExposureService autoExposureService = new AutoExposureService();
-    private final EarBaselineManager baselineManager = new EarBaselineManager();
     private DetectionPipeline detectionPipeline;  // 重构后的检测流水线编排器
 
     // ========== 数据库与人脸识别 ==========
@@ -290,17 +290,13 @@ public class MainController implements Initializable {
         // 1. 加载配置
         AppConfig.getInstance().load();
 
-        // 2. 初始化人脸检测器（保留旧实例用于向后兼容）
-        faceDetector.init();
-
-        // 2.1 初始化新的 FaceDetectorService 并创建检测流水线编排器（重构核心）
-        FaceDetectorService faceDetectorService = new FaceDetectorService();
+        // 2. 初始化人脸检测器
+        faceDetectorService = new FaceDetectorService();
         faceDetectorService.init();  // 加载 ONNX 模型和 Haar 级联
-        
+
         detectionPipeline = new DetectionPipeline(
                 faceDetectorService,
                 earCalculator,
-                baselineManager,
                 fatigueJudge,
                 autoExposureService
         );
@@ -464,7 +460,6 @@ public class MainController implements Initializable {
             detectionPipeline = new DetectionPipeline(
                     faceDetectorService,
                     earCalculator,
-                    baselineManager,
                     fatigueJudge,
                     autoExposureService,
                     faceRecognitionService,
@@ -562,7 +557,7 @@ public class MainController implements Initializable {
         }
 
         // 2. 释放人脸检测模型
-        faceDetector.release();
+        faceDetectorService.release();
 
         // 3. 停止定时器
         if (timerTimeline != null) {
@@ -697,7 +692,7 @@ public class MainController implements Initializable {
         if (statusIndicator != null && statusIndicator.getScene() != null) {
             owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
         }
-        boolean saved = SettingsDialog.show(owner, faceDetector, personRegistry);
+        boolean saved = SettingsDialog.show(owner, faceDetectorService, personRegistry);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 重新加载报警音效
@@ -798,7 +793,7 @@ public class MainController implements Initializable {
      *
      * <p>此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。</p>
      *
-     * <p>帧处理流程：FrameConverter → FaceDetector → EarCalculator → FatigueJudge → Platform.runLater UI 更新</p>
+     * <p>帧处理流程：FrameConverter → FaceDetectorService → EarCalculator → FatigueJudge → Platform.runLater UI 更新</p>
      *
      * @param frame 摄像头原始帧
      */
@@ -826,9 +821,7 @@ public class MainController implements Initializable {
         FatigueState state = FatigueState.NORMAL; // 将在 EAR 平滑后由 FatigueJudge 更新
 
         // 【旧代码已迁移到 Pipeline】Step 0-2 由 Pipeline 内部执行，此处不再重复调用
-        // autoExposureService.update(frame);  // ← Pipeline Step 1
-        // List<FaceLandmarks> faces = faceDetector.detectAll(frame);  // ← Pipeline Step 2
-        
+
         // C1: 【全新方案】废除陈旧 EAR 回放 — 回放睁眼值是闭眼检测失效的根因
         // 新策略：人脸在但 EAR 无效时，保持历史不变，由最小值平滑滤波器自然捕获低 EAR
         if (faceDetected) {
@@ -907,7 +900,7 @@ public class MainController implements Initializable {
         // EAR 无效时注入伪闭眼 EAR(0.005)，最小值滤波器捕获后传给 FatigueJudge
         // 无人脸时 smoothedEar=1.0（伪睁眼），不更新以避免污染滑窗
         if (faceDetected) {
-            double adaptiveThreshold = baselineManager.getCalibratedThreshold(
+            double adaptiveThreshold = earCalculator.getCalibratedThreshold(
                     AppConfig.getInstance().getEarThreshold());
             double confidence;
             switch (primaryFace.getQuality()) {
@@ -959,13 +952,13 @@ public class MainController implements Initializable {
 
         // 周期性诊断日志（每 30 帧输出一次，约 1 秒）
         if (frameCount % 30 == 0) {
-            double adaptiveThr = baselineManager.getCalibratedThreshold(
+            double adaptiveThr = earCalculator.getCalibratedThreshold(
                     AppConfig.getInstance().getEarThreshold());
             System.out.printf("[DEBUG] 帧#%d | 人脸:%s | EAR原始:%.4f | EAR平滑:%.4f | " +
                             "earValid:%s | 基线:%.4f | 自适应阈值:%.4f | 疲劳:%.1f | 状态:%s | " +
                             "亮度:%.1f | 曝光调整:%d%n",
                     frameCount, faceDetected, rawEar, smoothedEar, earValid,
-                    baselineManager.getBaselineEar(),
+                    earCalculator.getBaselineEar(),
                     adaptiveThr,
                     fatigueJudge.getFatigueIndex(), state,
                     autoExposureService.getSmoothedBrightness(),
@@ -1478,9 +1471,9 @@ public class MainController implements Initializable {
             // 轮廓多边形用 16 点验证（额外检查）
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
-            boolean leftContourOk = leftEarValid && FaceDetector.isValidEye(
+            boolean leftContourOk = leftEarValid && LandmarkValidator.isValidEyeContour(
                     normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
-            boolean rightContourOk = rightEarValid && FaceDetector.isValidEye(
+            boolean rightContourOk = rightEarValid && LandmarkValidator.isValidEyeContour(
                     normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
 
             // EAR 8 点与轮廓 16 点空间一致性校验 — 三档处理
