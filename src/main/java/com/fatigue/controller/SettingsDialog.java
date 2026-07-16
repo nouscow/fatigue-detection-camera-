@@ -2,6 +2,7 @@ package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.service.FaceDetector;
+import com.fatigue.service.PersonRegistry;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -26,9 +27,21 @@ import java.util.Map;
 public class SettingsDialog {
 
     /**
-     * 显示设置对话框。
+     * 显示设置对话框（兼容旧调用，无人脸识别）。
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetector faceDetector) {
+        return show(owner, faceDetector, null);
+    }
+
+    /**
+     * 显示设置对话框（含人脸库管理）。
+     *
+     * @param owner 父窗口
+     * @param faceDetector 人脸检测器（用于模型重载）
+     * @param personRegistry 人脸注册管理器（可为 null，启用时显示人脸库管理功能）
+     */
+    public static boolean show(javafx.stage.Stage owner, FaceDetector faceDetector,
+                                PersonRegistry personRegistry) {
         AppConfig cfg = AppConfig.getInstance();
 
         Dialog<ButtonType> dialog = new Dialog<>();
@@ -615,7 +628,9 @@ public class SettingsDialog {
                     String name = item.getName() != null ? item.getName() : "";
                     String dept = item.getDepartment() != null ? item.getDepartment() : "";
                     String eid = item.getEmployeeId() != null ? item.getEmployeeId() : "";
-                    Label nameLabel = new Label(name);
+                    boolean hasFace = item.getEmbedding() != null && item.getEmbedding().length > 0;
+                    String faceIcon = hasFace ? "\u2705" : "\u274C";
+                    Label nameLabel = new Label(faceIcon + " " + name);
                     nameLabel.setStyle("-fx-font-weight: bold; -fx-font-size: 13px; -fx-text-fill: #4A4A6A;");
                     Label detailLabel = new Label(eid + (dept.isEmpty() ? "" : " · " + dept));
                     detailLabel.setStyle("-fx-text-fill: #8A8AA0; -fx-font-size: 11px;");
@@ -632,7 +647,18 @@ public class SettingsDialog {
         editPersonBtn.getStyleClass().add("btn-settings");
         Button deletePersonBtn = new Button("删除");
         deletePersonBtn.getStyleClass().add("btn-settings");
-        personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn);
+        Button registerFaceBtn = new Button("注册人脸");
+        registerFaceBtn.getStyleClass().add("btn-settings");
+        registerFaceBtn.setDisable(personRegistry == null);
+        if (personRegistry == null) {
+            registerFaceBtn.setTooltip(new Tooltip("人脸识别服务未启用"));
+        }
+        Button deleteFaceBtn = new Button("删除人脸");
+        deleteFaceBtn.getStyleClass().add("btn-settings");
+        deleteFaceBtn.setDisable(personRegistry == null);
+        personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn,
+                new Pane(), registerFaceBtn, deleteFaceBtn);
+        HBox.setHgrow(personBtnBox.getChildren().get(2), Priority.ALWAYS);
 
         personsTabContent.getChildren().addAll(personListView, personBtnBox);
         Tab personsTab = new Tab("人员管理", personsTabContent);
@@ -876,6 +902,82 @@ public class SettingsDialog {
                 if (result == ButtonType.YES) {
                     try {
                         profileRepo.deletePerson(p.getId());
+                        refreshPersons.run();
+                    } catch (Exception ex) {
+                        new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
+                    }
+                }
+            });
+        });
+
+        // 注册人脸 — 从照片文件提取 embedding 并注册
+        registerFaceBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Person p = personListView.getSelectionModel().getSelectedItem();
+            if (p == null) {
+                new Alert(Alert.AlertType.WARNING, "请先选择一名人员").showAndWait();
+                return;
+            }
+            FileChooser fc = new FileChooser();
+            fc.setTitle("选择人脸照片");
+            fc.getExtensionFilters().addAll(
+                    new FileChooser.ExtensionFilter("图片文件", "*.jpg", "*.jpeg", "*.png", "*.bmp"),
+                    new FileChooser.ExtensionFilter("所有文件", "*.*"));
+            File imgFile = fc.showOpenDialog(dialog.getOwner());
+            if (imgFile == null) return;
+
+            try {
+                // 用 OpenCV 加载图片并提取 embedding
+                org.bytedeco.opencv.opencv_core.Mat bgr =
+                        org.bytedeco.opencv.global.opencv_imgcodecs.imread(imgFile.getAbsolutePath());
+                if (bgr == null || bgr.empty()) {
+                    new Alert(Alert.AlertType.ERROR, "无法读取图片文件").showAndWait();
+                    return;
+                }
+                // 裁剪为正方形（取中心区域）
+                int w = bgr.cols(), h = bgr.rows();
+                int side = Math.min(w, h);
+                int x = (w - side) / 2, y = (h - side) / 2;
+                org.bytedeco.opencv.opencv_core.Mat cropped = new org.bytedeco.opencv.opencv_core.Mat(
+                        bgr, new org.bytedeco.opencv.opencv_core.Rect(x, y, side, side));
+
+                float[] embedding = personRegistry.getRecognitionService().extractEmbedding(cropped);
+                bgr.release();
+                cropped.release();
+
+                if (embedding == null) {
+                    new Alert(Alert.AlertType.ERROR, "特征提取失败，请检查照片是否包含清晰人脸").showAndWait();
+                    return;
+                }
+
+                boolean ok = personRegistry.registerFace(p.getId(), embedding);
+                if (ok) {
+                    new Alert(Alert.AlertType.INFORMATION,
+                            "人脸注册成功！\n人员: " + p.getName()).showAndWait();
+                    refreshPersons.run();
+                } else {
+                    new Alert(Alert.AlertType.ERROR, "人脸注册失败").showAndWait();
+                }
+            } catch (Exception ex) {
+                new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+            }
+        });
+
+        // 删除人脸 — 删除人员的人脸 embedding
+        deleteFaceBtn.setOnAction(e -> {
+            com.fatigue.db.entity.Person p = personListView.getSelectionModel().getSelectedItem();
+            if (p == null) return;
+            if (p.getEmbedding() == null || p.getEmbedding().length == 0) {
+                new Alert(Alert.AlertType.INFORMATION, "该人员尚未注册人脸").showAndWait();
+                return;
+            }
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "确定要删除「" + p.getName() + "」的人脸数据吗？\n删除后将无法自动识别此人。",
+                    ButtonType.YES, ButtonType.NO);
+            confirm.initOwner(dialog.getOwner());
+            confirm.showAndWait().ifPresent(result -> {
+                if (result == ButtonType.YES) {
+                    try {
+                        personRegistry.getRecognitionService().removeFace(p.getId());
                         refreshPersons.run();
                     } catch (Exception ex) {
                         new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
