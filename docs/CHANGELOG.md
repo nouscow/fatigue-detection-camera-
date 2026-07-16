@@ -5,6 +5,71 @@
 
 ---
 
+## 2026-07-16 · 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI
+
+**参与人**：designer樊+QoderWork 辅助
+
+### 背景
+
+项目三大拓展模块的核心代码已就绪，但 MainController 与各服务之间缺少串联——DetectionPipeline 创建时传 null（人脸识别未激活）、Session/Record 未被写入数据库、设置面板无法管理人脸。本次会话完成全部集成工作。
+
+### 完成内容
+
+| 模块 | 文件 | 变更 |
+|------|------|------|
+| 数据库+人脸识别初始化 | `MainController.java` | 新增 `initDatabaseAndRecognition()` 方法：初始化 DatabaseManager → FaceDataRepository → FaceRecognitionService → PersonRegistry，重建 DetectionPipeline 注入识别服务 |
+| Session 生命周期 | `MainController.java` | `startNewSession()`/`endCurrentSession()` 方法：监测开始创建会话、停止时汇总统计并写入数据库 |
+| Record 批量缓冲 | `MainController.java` | `bufferCurrentRecord()` 方法：每帧缓冲检测记录，每 30 帧定期 flush，shutdown 时 flush 剩余 |
+| D13 联动 | `MainController.java` | `processFrame()` 中处理 `PipelineResult.getIdentifiedPerson()`，自动将 Session 关联到识别到的人员 |
+| 资源清理 | `MainController.java` | `shutdown()` 新增：结束会话 → 释放人脸识别 → 关闭数据库连接池 |
+| 人脸库管理 UI | `SettingsDialog.java` | `show()` 方法新增 PersonRegistry 参数（兼容旧调用）；人员列表 cell 显示人脸状态（✅/❌）；新增"注册人脸"按钮（从照片文件提取 embedding）和"删除人脸"按钮 |
+| PersonRegistry 增强 | `PersonRegistry.java` | 新增 `getRecognitionService()` getter，供 UI 层直接调用特征提取 |
+
+### 技术要点
+
+- **数据库/人脸识别为可选模块**：`initDatabaseAndRecognition()` 用 try-catch 包裹，初始化失败不影响核心监测功能
+- **Session 自动关联**：首次识别到人员时，自动将当前 Session 的 personId 更新为该人员
+- **人脸注册流程**：FileChooser 选择照片 → OpenCV imread → 中心正方形裁剪 → ArcFace 提取 512 维 embedding → PersonRegistry.registerFace() 写入数据库
+## 2026-07-16 · 修复闭眼检测失效 — 伪闭眼 EAR 注入 + 遮挡提示优先级修正
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 背景
+
+多轮参数调优后闭眼检测仍然失效：完全闭眼时系统无法识别，疲劳值不上升。经排查发现根因是 `assessQuality()` 在双眼完全闭合时返回 `FaceQuality.INVALID`（眼部关键点坍塌导致 eyeSpread < 0.005），引发两个连锁故障。
+
+### 根因分析
+
+| # | 故障链 | 说明 |
+|---|--------|------|
+| 1 | EAR 历史"保持不动"等于"假装睁眼" | EAR 无效时保持历史不变，但历史中全是睁眼的高 EAR 值（0.2+），最小值滤波器输出仍为高值 → FatigueJudge 误判为睁眼 |
+| 2 | 遮挡提示被 INVALID 拦截 | 判定顺序为 `INVALID → NO_FACE`，闭眼时人脸质量被标记 INVALID，直接显示"未检测到人脸"，`!earValid` 检查永远轮不到 |
+
+### 修复内容
+
+| # | 文件 | 修复 |
+|---|------|------|
+| 1 | MainController.java | EAR 无效时注入伪闭眼 EAR（0.005）替代保持历史不变，最小值滤波器立刻捕获极低 EAR → FatigueJudge 正确识别闭眼 |
+| 2 | MainController.java | 遮挡提示判定中 `!earValid` 检查移到 `INVALID quality` 之前，闭眼时正确显示"眼部遮挡"而非"未检测到人脸" |
+| 3 | EarCalculator.java | EAR 范围下限从 0.03 降到 0.01，允许极低 EAR 值通过验证 |
+
+### 前序修复（同一会话早些时候）
+
+| 修复 | 说明 |
+|------|------|
+| 废除陈旧 EAR 回放 | 闭眼时不再回放 lastValidEar（睁眼值），改为保持历史不变（后续再改为注入伪闭眼 EAR） |
+| 最小值平滑滤波 | 从均值滤波改为最小值滤波，防止 1 帧低 EAR 被 4 帧高 EAR 稀释 |
+| 无人脸帧注入伪睁眼 EAR | 无人脸时注入 EAR=1.0 使疲劳指数自然衰减 |
+
+### 编译验证
+
+```
+mvnw compile → 0 errors
+mvnw compile    → BUILD SUCCESS (41 source files)
+```
+
+---
+
 ## 2026-07-15 · 实现人脸识别核心模块（D11-D13）
 
 **参与人**：designer 樊
@@ -38,9 +103,37 @@
 
 ### 待完成
 
-- [ ] 下载 ArcFace 模型文件（`models/arcface.onnx`）
+- [x] ✅ 下载 ArcFace 模型文件（`models/arcface.onnx`）
 - [ ] 设置面板「人脸库管理」UI（D14）
 - [ ] 识别到的人 → 自动关联历史记录（D13 联动）
+
+---
+
+## 2026-07-16 · 下载 ArcFace 模型 + 修复 NHWC/NCHW 输入格式不匹配
+
+**参与人**：QoderWork 辅助
+
+### 完成内容
+
+| 项目 | 说明 |
+|------|------|
+| 模型下载 | `models/arcface.onnx`（~130MB），来源 HuggingFace garavv/arcface-onnx（hf-mirror.com 镜像） |
+| 模型验证 | Python onnx 库验证输入 `[0, 112, 112, 3]` NHWC，输出 `[0, 512]`，符合预期 |
+| Bug 修复 | `FaceRecognitionService.java` 原代码使用 NCHW `[1, 3, 112, 112]` 输入，但模型实际期望 NHWC `[1, 112, 112, 3]` |
+
+### NHWC/NCHW 修复详情
+
+| 文件 | 变更 |
+|------|------|
+| `FaceRecognitionService.java` | `matToCHW()` → `matToNHWC()`：数据布局从通道优先改为逐像素 RGB 交错；tensor shape 从 `{1,3,112,112}` 改为 `{1,112,112,3}` |
+| `FaceRecognitionService.java` | `warmup()` 中 dummy tensor shape 同步修正为 NHWC |
+| `models/README.md` | arcface.onnx 输入格式从 NCHW 修正为 NHWC，文件大小从 ~63MB 修正为 ~130MB |
+
+### 编译验证
+
+```
+mvnw compile → 0 errors
+```
 
 ---
 

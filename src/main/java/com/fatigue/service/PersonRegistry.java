@@ -52,6 +52,13 @@ public class PersonRegistry {
     }
 
     /**
+     * 获取人脸识别服务实例（供 UI 层直接调用特征提取等操作）。
+     */
+    public FaceRecognitionService getRecognitionService() {
+        return recognitionService;
+    }
+
+    /**
      * 识别人脸：将输入 embedding 与所有已注册的人脸进行比对。
      *
      * @param embedding 待识别的特征向量
