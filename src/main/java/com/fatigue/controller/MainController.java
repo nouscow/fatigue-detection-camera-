@@ -7,6 +7,11 @@ import com.fatigue.model.FatigueState;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.*;
 import com.fatigue.service.pipeline.DetectionPipeline;
+import com.fatigue.db.DatabaseManager;
+import com.fatigue.db.FaceDataRepository;
+import com.fatigue.db.entity.Person;
+import com.fatigue.db.entity.Record;
+import com.fatigue.db.entity.Session;
 import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -144,7 +149,30 @@ public class MainController implements Initializable {
     private final EarBaselineManager baselineManager = new EarBaselineManager();
     private DetectionPipeline detectionPipeline;  // 重构后的检测流水线编排器
 
+    // ========== 数据库与人脸识别 ==========
+
+    /** 数据访问层（可选，数据库未启用时为 null） */
+    private FaceDataRepository faceDataRepository;
+
+    /** 人脸识别服务（可选） */
+    private FaceRecognitionService faceRecognitionService;
+
+    /** 人脸注册管理（可选） */
+    private PersonRegistry personRegistry;
+
     // ========== 运行时状态 ==========
+
+    /** 当前监测会话（数据库持久化用，可选） */
+    private Session currentSession;
+
+    /** Record 定期刷新计数器 */
+    private int recordFlushCounter = 0;
+
+    /** 每 N 帧刷新一次 Record 缓冲区 */
+    private static final int RECORD_FLUSH_INTERVAL = 30;
+
+    /** 上一次识别到的人（避免重复日志） */
+    private Person lastIdentifiedPerson;
 
     /** EAR 平滑用的历史队列（最近 3 帧） */
     private final Queue<Double> earHistory = new LinkedList<>();
@@ -278,6 +306,9 @@ public class MainController implements Initializable {
         );
         System.out.println("[MainController] DetectionPipeline 已初始化");
 
+        // 2.2 初始化数据库 + 人脸识别（可选，不影响核心功能）
+        initDatabaseAndRecognition(faceDetectorService);
+
         // 3. 加载报警音效（从配置路径加载，支持 MP3/MP4/WAV）
         loadAlarmSound();
 
@@ -358,6 +389,7 @@ public class MainController implements Initializable {
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
                 updateSourceModeLabel();
+                startNewSession(); // 创建数据库监测会话
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -396,6 +428,59 @@ public class MainController implements Initializable {
     }
 
     /**
+     * 初始化数据库和人脸识别服务（可选模块）。
+     *
+     * <p>初始化失败不影响核心监测功能，仅禁用 Session/Record 持久化和人脸识别。</p>
+     */
+    private void initDatabaseAndRecognition(FaceDetectorService faceDetectorService) {
+        try {
+            // 初始化数据库连接（PostgreSQL 主选，H2 降级）
+            DatabaseManager dbManager = DatabaseManager.getInstance();
+            dbManager.init();
+
+            if (!dbManager.isInitialized()) {
+                System.out.println("[MainController] 数据库未启用，Session/Record 持久化和人脸识别不可用");
+                return;
+            }
+
+            faceDataRepository = new FaceDataRepository();
+            System.out.println("[MainController] FaceDataRepository 已初始化" +
+                    (dbManager.isUsingFallback() ? "（H2 降级模式）" : ""));
+
+            // 初始化人脸识别服务
+            faceRecognitionService = new FaceRecognitionService(faceDataRepository);
+            boolean recognitionReady = faceRecognitionService.init();
+
+            if (recognitionReady) {
+                personRegistry = new PersonRegistry(faceRecognitionService, faceDataRepository);
+                System.out.println("[MainController] PersonRegistry 已初始化，已注册 " +
+                        personRegistry.getRegisteredCount() + " 个人脸");
+            } else {
+                System.out.println("[MainController] ArcFace 模型未就绪，人脸识别不可用");
+                faceRecognitionService = null;
+            }
+
+            // 重建 DetectionPipeline，注入人脸识别服务
+            detectionPipeline = new DetectionPipeline(
+                    faceDetectorService,
+                    earCalculator,
+                    baselineManager,
+                    fatigueJudge,
+                    autoExposureService,
+                    faceRecognitionService,
+                    personRegistry
+            );
+            System.out.println("[MainController] DetectionPipeline 已升级（含人脸识别）");
+
+        } catch (Exception e) {
+            System.err.println("[MainController] 数据库/人脸识别初始化失败（不影响核心功能）: " + e.getMessage());
+            faceDataRepository = null;
+            faceRecognitionService = null;
+            personRegistry = null;
+        }
+    }
+
+    /**
      * "开始监测" / "停止监测" 按钮点击事件。
      *
      * <p>在 main.fxml 中通过 onAction="#onToggleMonitor" 绑定。</p>
@@ -430,6 +515,9 @@ public class MainController implements Initializable {
             currentOcclusionHint = OcclusionHint.NONE;
             occlusionFrameCount = 0;
             updateOcclusionHintUI();
+
+            // 结束数据库会话，刷新剩余记录
+            endCurrentSession();
         } else {
             try {
                 activeSource.start();
@@ -439,6 +527,9 @@ public class MainController implements Initializable {
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
                 updateSourceModeLabel();
+
+                // 创建新的数据库监测会话
+                startNewSession();
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -492,7 +583,106 @@ public class MainController implements Initializable {
             agentClient.shutdown();
         }
 
+        // 6. 结束当前监测会话，刷新剩余记录
+        endCurrentSession();
+
+        // 7. 释放人脸识别服务
+        if (faceRecognitionService != null) {
+            faceRecognitionService.release();
+        }
+
+        // 8. 关闭数据库连接池
+        try {
+            DatabaseManager.getInstance().close();
+        } catch (Exception e) {
+            // 忽略
+        }
+
         System.out.println("[MainController] 资源清理完成");
+    }
+
+    // ========== Session / Record 持久化管理 ==========
+
+    /**
+     * 创建新的监测会话（数据库启用时）。
+     */
+    private void startNewSession() {
+        if (faceDataRepository == null) return;
+        try {
+            currentSession = new Session();
+            // 如果当前有识别到的人，关联 personId
+            if (lastIdentifiedPerson != null) {
+                currentSession.setPersonId(lastIdentifiedPerson.getId());
+            }
+            long sessionId = faceDataRepository.insertSession(currentSession);
+            if (sessionId > 0) {
+                currentSession.setId(sessionId);
+                System.out.println("[MainController] 新会话已创建: sessionId=" + sessionId);
+            }
+        } catch (Exception e) {
+            System.err.println("[MainController] 创建会话失败: " + e.getMessage());
+            currentSession = null;
+        }
+    }
+
+    /**
+     * 结束当前监测会话，汇总统计数据并写入数据库。
+     */
+    private void endCurrentSession() {
+        if (faceDataRepository == null || currentSession == null) return;
+        try {
+            // 刷新缓冲区中剩余的 Record
+            int flushed = faceDataRepository.flushRecords();
+            if (flushed > 0) {
+                System.out.println("[MainController] 刷新剩余 " + flushed + " 条记录");
+            }
+
+            // 汇总会话统计
+            long elapsed = monitorStartTime > 0
+                    ? (System.currentTimeMillis() - monitorStartTime) / 1000 : 0;
+            currentSession.setDurationSeconds(elapsed);
+            currentSession.setEndTime(java.time.LocalDateTime.now());
+            currentSession.setFinalState(fatigueJudge.getCurrentState().name());
+
+            faceDataRepository.endSession(currentSession);
+            System.out.println("[MainController] 会话已结束: sessionId=" + currentSession.getId() +
+                    ", 时长=" + elapsed + "s");
+            currentSession = null;
+            recordFlushCounter = 0;
+            lastIdentifiedPerson = null;
+        } catch (Exception e) {
+            System.err.println("[MainController] 结束会话失败: " + e.getMessage());
+            currentSession = null;
+        }
+    }
+
+    /**
+     * 将当前帧数据缓冲为 Record（定期批量刷新）。
+     */
+    private void bufferCurrentRecord(com.fatigue.service.pipeline.PipelineResult result) {
+        if (faceDataRepository == null || currentSession == null) return;
+        try {
+            Record record = new Record(
+                    currentSession.getId(),
+                    result.getDetectedFaces().size(),
+                    result.getAverageEar(),
+                    result.isEarValid(),
+                    result.getFatigueIndex(),
+                    result.getFatigueState().name(),
+                    result.getBestFaceQuality().name(),
+                    result.getConfidence()
+            );
+            faceDataRepository.bufferRecord(record);
+
+            // 定期刷新
+            recordFlushCounter++;
+            if (recordFlushCounter >= RECORD_FLUSH_INTERVAL) {
+                faceDataRepository.flushRecords();
+                recordFlushCounter = 0;
+            }
+        } catch (Exception e) {
+            // 静默失败，不影响主流程
+        }
     }
 
     /**
@@ -507,7 +697,7 @@ public class MainController implements Initializable {
         if (statusIndicator != null && statusIndicator.getScene() != null) {
             owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
         }
-        boolean saved = SettingsDialog.show(owner, faceDetector);
+        boolean saved = SettingsDialog.show(owner, faceDetector, personRegistry);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 重新加载报警音效
@@ -775,6 +965,26 @@ public class MainController implements Initializable {
             frameCount = 0;
             lastFpsTime = now;
         }
+
+        // Step 5.5: 人脸识别联动 — 更新识别到的人员、关联会话
+        Person identified = pipelineResult.getIdentifiedPerson();
+        if (identified != null && (lastIdentifiedPerson == null ||
+                !identified.getId().equals(lastIdentifiedPerson.getId()))) {
+            lastIdentifiedPerson = identified;
+            // 将当前会话关联到识别到的人
+            if (currentSession != null &&
+                    (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
+                currentSession.setPersonId(identified.getId());
+                try {
+                    faceDataRepository.endSession(currentSession); // 更新 personId
+                } catch (Exception e) {
+                    // 静默
+                }
+            }
+        }
+
+        // Step 5.6: 缓冲当前帧检测记录到数据库
+        bufferCurrentRecord(pipelineResult);
 
         // Step 6: 在 UI 线程更新界面
         final double displayFps = fps;

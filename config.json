@@ -1,8 +1,8 @@
 {
   "camera": {
     "index": 0,
-    "brightness": -31,
-    "autoExposure": true,
+    "brightness": 0,
+    "autoExposure": false,
     "source": "camera",
     "videoPath": "",
     "videoLoop": true
