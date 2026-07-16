@@ -70,6 +70,7 @@ screenshots/
 
 # Model files (too large for git, download per models/README.md)
 models/*.tflite
+models/arcface.onnx
 
 # 确保模型目录核心文件始终跟踪（face_mesh.onnx + Haar cascade）
 !models/*.onnx
