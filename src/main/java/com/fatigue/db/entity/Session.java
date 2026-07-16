@@ -89,7 +89,7 @@ public class Session {
 
     @Override
     public String toString() {
-        return String.format("Session{id=%d, personId=%d, state='%s', duration=%ds}",
+        return String.format("Session{id=%s, personId=%s, state='%s', duration=%ds}",
                 id, personId, finalState, durationSeconds);
     }
 }

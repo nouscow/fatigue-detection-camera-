@@ -6,7 +6,9 @@ import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 检测流水线处理结果 - DetectionPipeline.processFrame() 的返回值
@@ -49,8 +51,11 @@ public class PipelineResult {
     /** 是否无人脸 */
     private final boolean noFace;
 
-    /** 识别到的人员（人脸识别结果） */
+    /** 识别到的人员（bestFace 单脸识别结果，向后兼容） */
     private final Person identifiedPerson;
+
+    /** 所有人脸的识别结果：faceIndex → Person（可能为 null 表示未识别） */
+    private final Map<Integer, Person> faceIdentities;
 
     /**
      * 构造流水线结果（兼容旧代码，无人脸识别）。
@@ -58,11 +63,22 @@ public class PipelineResult {
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
                          double threshold, double conf) {
-        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, null);
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, null, null);
     }
 
     /**
-     * 构造流水线结果（含人脸识别）。
+     * 构造流水线结果（仅 bestFace 单脸识别，向后兼容）。
+     *
+     * @param person 识别到的人员（可为 null）
+     */
+    public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
+                         FaceQuality quality, double fatigueIdx, FatigueState state,
+                         double threshold, double conf, Person person) {
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, person, null);
+    }
+
+    /**
+     * 构造流水线结果（含多脸识别结果）。
      *
      * @param faces 检测到的人脸列表
      * @param avgEar 平均EAR值
@@ -72,11 +88,13 @@ public class PipelineResult {
      * @param state 疲劳状态
      * @param threshold 使用的EAR阈值
      * @param conf 置信度
-     * @param person 识别到的人员（可为 null）
+     * @param person 最佳人脸识别到的人员（可为 null）
+     * @param faceIdentities 所有人脸识别结果映射（faceIndex → Person），可为 null
      */
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
-                         double threshold, double conf, Person person) {
+                         double threshold, double conf, Person person,
+                         Map<Integer, Person> faceIdentities) {
         this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
@@ -87,6 +105,8 @@ public class PipelineResult {
         this.confidence = conf;
         this.noFace = faces == null || faces.isEmpty();
         this.identifiedPerson = person;
+        this.faceIdentities = faceIdentities != null ?
+                Collections.unmodifiableMap(new HashMap<>(faceIdentities)) : Collections.emptyMap();
     }
 
     /**
@@ -144,7 +164,27 @@ public class PipelineResult {
     }
 
     public Person getIdentifiedPerson() {
-        return identifiedPerson;
+        // 向后兼容：优先返回 bestFace（index=0）的识别结果
+        return faceIdentities.getOrDefault(0, identifiedPerson);
+    }
+
+    /**
+     * 获取所有人脸的识别结果映射（faceIndex → Person）。
+     *
+     * @return 不可修改的识别结果映射，key 为人脸索引（0 基）
+     */
+    public Map<Integer, Person> getFaceIdentities() {
+        return faceIdentities;
+    }
+
+    /**
+     * 获取指定索引人脸的识别结果。
+     *
+     * @param faceIndex 人脸索引（0 基）
+     * @return 识别到的人员，未识别或不存在返回 null
+     */
+    public Person getIdentifiedPersonFor(int faceIndex) {
+        return faceIdentities.get(faceIndex);
     }
 
     /**

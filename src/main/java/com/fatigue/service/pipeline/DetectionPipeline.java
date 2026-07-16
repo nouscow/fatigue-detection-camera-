@@ -19,7 +19,9 @@ import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 检测流水线编排器 - 串联从原始帧到疲劳判定的完整流程
@@ -136,10 +138,18 @@ public class DetectionPipeline {
         // Step 8: 疲劳判定 — 已由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
         // Pipeline 不再直接调用 fatigueJudge，避免绕过 Controller 的 EAR 平滑/回退逻辑
 
-        // Step 9: 人脸识别（如果可用）
+        // Step 9: 人脸识别（如果可用）— 对所有检测到的人脸执行识别
         Person identifiedPerson = null;
+        Map<Integer, Person> faceIdentities = new HashMap<>();
         if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
-            identifiedPerson = identifyFace(frame, bestFace);
+            for (int i = 0; i < faces.size(); i++) {
+                Person p = identifyFace(frame, faces.get(i));
+                faceIdentities.put(i, p);
+                // bestFace 的识别结果作为向后兼容的 identifiedPerson
+                if (faces.get(i) == bestFace) {
+                    identifiedPerson = p;
+                }
+            }
         }
 
         // Step 10: 构建结果
@@ -152,7 +162,8 @@ public class DetectionPipeline {
             fatigueJudge.getCurrentState(),
             threshold,
             confidence,
-            identifiedPerson
+            identifiedPerson,
+            faceIdentities
         );
     }
 

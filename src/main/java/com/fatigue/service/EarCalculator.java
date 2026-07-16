@@ -98,28 +98,20 @@ public class EarCalculator {
      * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
+        // D6: 位置校验 — 眼部关键点是否在合理位置（鼻孔/额头/越界）
+        boolean leftD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
+                && !landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
+                && landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES);
+        boolean rightD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
+                && !landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
+                && landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES);
+
         // B2: 预校验 — 检查每只眼睛的关键点展开度
         double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
         double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
 
-        boolean leftUsable = leftSpread > 0.008;  // 比 isValidEye 更保守
-        boolean rightUsable = rightSpread > 0.008;
-
-        // D6 修复：增加位置校验 — 排除鼻孔/额头误检
-        if (leftUsable) {
-            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
-                    || landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
-                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES)) {
-                leftUsable = false;
-            }
-        }
-        if (rightUsable) {
-            if (!landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
-                    || landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
-                    || !landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES)) {
-                rightUsable = false;
-            }
-        }
+        boolean leftUsable = leftD6Pass && leftSpread > 0.005;
+        boolean rightUsable = rightD6Pass && rightSpread > 0.005;
 
         if (!leftUsable && !rightUsable) return -1;
 
@@ -168,7 +160,7 @@ public class EarCalculator {
      * @return true 表示 EAR 值在合理范围内
      */
     private boolean isEarInRange(double ear) {
-        return ear >= 0.05 && ear <= 0.45;
+        return ear >= 0.01 && ear <= 0.45; // 下限从0.03降到0.01：允许眨眼产生的极低EAR通过，不再误判为无效
     }
 
     /**

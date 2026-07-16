@@ -7,6 +7,11 @@ import com.fatigue.model.FatigueState;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.*;
 import com.fatigue.service.pipeline.DetectionPipeline;
+import com.fatigue.db.DatabaseManager;
+import com.fatigue.db.FaceDataRepository;
+import com.fatigue.db.entity.Person;
+import com.fatigue.db.entity.Record;
+import com.fatigue.db.entity.Session;
 import com.fatigue.util.FrameConverter;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -144,11 +149,34 @@ public class MainController implements Initializable {
     private final EarBaselineManager baselineManager = new EarBaselineManager();
     private DetectionPipeline detectionPipeline;  // 重构后的检测流水线编排器
 
+    // ========== 数据库与人脸识别 ==========
+
+    /** 数据访问层（可选，数据库未启用时为 null） */
+    private FaceDataRepository faceDataRepository;
+
+    /** 人脸识别服务（可选） */
+    private FaceRecognitionService faceRecognitionService;
+
+    /** 人脸注册管理（可选） */
+    private PersonRegistry personRegistry;
+
     // ========== 运行时状态 ==========
 
-    /** EAR 平滑用的历史队列（最近 3 帧） */
+    /** 当前监测会话（数据库持久化用，可选） */
+    private Session currentSession;
+
+    /** Record 定期刷新计数器 */
+    private int recordFlushCounter = 0;
+
+    /** 每 N 帧刷新一次 Record 缓冲区 */
+    private static final int RECORD_FLUSH_INTERVAL = 30;
+
+    /** 上一次识别到的人（避免重复日志） */
+    private Person lastIdentifiedPerson;
+
+    /** EAR 平滑用的历史队列（最近 5 帧） */
     private final Queue<Double> earHistory = new LinkedList<>();
-    private static final int EAR_SMOOTH_WINDOW = 3;
+    private static final int EAR_SMOOTH_WINDOW = 5;
 
     /** 帧率计算 */
     private long lastFpsTime = System.currentTimeMillis();
@@ -178,7 +206,7 @@ public class MainController implements Initializable {
     private double lastValidRawEar = -1;
 
     /** 【Issue #3 修复】EAR 跳跃阈值：如果 EAR 变化超过此值，认为是关键点跳跃而非真实闭眼 */
-    private static final double EAR_JUMP_THRESHOLD = 0.18;
+    private static final double EAR_JUMP_THRESHOLD = 0.25;
 
     /** C1: 陈旧 EAR 回退帧计数器 — 超过 MAX_STALE_FRAMES 后停止回放 */
     private int staleEarFrameCount = 0;
@@ -278,6 +306,9 @@ public class MainController implements Initializable {
         );
         System.out.println("[MainController] DetectionPipeline 已初始化");
 
+        // 2.2 初始化数据库 + 人脸识别（可选，不影响核心功能）
+        initDatabaseAndRecognition(faceDetectorService);
+
         // 3. 加载报警音效（从配置路径加载，支持 MP3/MP4/WAV）
         loadAlarmSound();
 
@@ -358,6 +389,7 @@ public class MainController implements Initializable {
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
                 updateSourceModeLabel();
+                startNewSession(); // 创建数据库监测会话
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -396,6 +428,59 @@ public class MainController implements Initializable {
     }
 
     /**
+     * 初始化数据库和人脸识别服务（可选模块）。
+     *
+     * <p>初始化失败不影响核心监测功能，仅禁用 Session/Record 持久化和人脸识别。</p>
+     */
+    private void initDatabaseAndRecognition(FaceDetectorService faceDetectorService) {
+        try {
+            // 初始化数据库连接（PostgreSQL 主选，H2 降级）
+            DatabaseManager dbManager = DatabaseManager.getInstance();
+            dbManager.init();
+
+            if (!dbManager.isInitialized()) {
+                System.out.println("[MainController] 数据库未启用，Session/Record 持久化和人脸识别不可用");
+                return;
+            }
+
+            faceDataRepository = new FaceDataRepository();
+            System.out.println("[MainController] FaceDataRepository 已初始化" +
+                    (dbManager.isUsingFallback() ? "（H2 降级模式）" : ""));
+
+            // 初始化人脸识别服务
+            faceRecognitionService = new FaceRecognitionService(faceDataRepository);
+            boolean recognitionReady = faceRecognitionService.init();
+
+            if (recognitionReady) {
+                personRegistry = new PersonRegistry(faceRecognitionService, faceDataRepository);
+                System.out.println("[MainController] PersonRegistry 已初始化，已注册 " +
+                        personRegistry.getRegisteredCount() + " 个人脸");
+            } else {
+                System.out.println("[MainController] ArcFace 模型未就绪，人脸识别不可用");
+                faceRecognitionService = null;
+            }
+
+            // 重建 DetectionPipeline，注入人脸识别服务
+            detectionPipeline = new DetectionPipeline(
+                    faceDetectorService,
+                    earCalculator,
+                    baselineManager,
+                    fatigueJudge,
+                    autoExposureService,
+                    faceRecognitionService,
+                    personRegistry
+            );
+            System.out.println("[MainController] DetectionPipeline 已升级（含人脸识别）");
+
+        } catch (Exception e) {
+            System.err.println("[MainController] 数据库/人脸识别初始化失败（不影响核心功能）: " + e.getMessage());
+            faceDataRepository = null;
+            faceRecognitionService = null;
+            personRegistry = null;
+        }
+    }
+
+    /**
      * "开始监测" / "停止监测" 按钮点击事件。
      *
      * <p>在 main.fxml 中通过 onAction="#onToggleMonitor" 绑定。</p>
@@ -430,6 +515,9 @@ public class MainController implements Initializable {
             currentOcclusionHint = OcclusionHint.NONE;
             occlusionFrameCount = 0;
             updateOcclusionHintUI();
+
+            // 结束数据库会话，刷新剩余记录
+            endCurrentSession();
         } else {
             try {
                 activeSource.start();
@@ -439,6 +527,9 @@ public class MainController implements Initializable {
                 statusIndicator.setFill(Color.web("#A8E6CF"));
                 demoMode = false; // 确保正常模式下演示模式关闭
                 updateSourceModeLabel();
+
+                // 创建新的数据库监测会话
+                startNewSession();
             } catch (Exception e) {
                 System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
@@ -492,7 +583,106 @@ public class MainController implements Initializable {
             agentClient.shutdown();
         }
 
+        // 6. 结束当前监测会话，刷新剩余记录
+        endCurrentSession();
+
+        // 7. 释放人脸识别服务
+        if (faceRecognitionService != null) {
+            faceRecognitionService.release();
+        }
+
+        // 8. 关闭数据库连接池
+        try {
+            DatabaseManager.getInstance().close();
+        } catch (Exception e) {
+            // 忽略
+        }
+
         System.out.println("[MainController] 资源清理完成");
+    }
+
+    // ========== Session / Record 持久化管理 ==========
+
+    /**
+     * 创建新的监测会话（数据库启用时）。
+     */
+    private void startNewSession() {
+        if (faceDataRepository == null) return;
+        try {
+            currentSession = new Session();
+            // 如果当前有识别到的人，关联 personId
+            if (lastIdentifiedPerson != null) {
+                currentSession.setPersonId(lastIdentifiedPerson.getId());
+            }
+            long sessionId = faceDataRepository.insertSession(currentSession);
+            if (sessionId > 0) {
+                currentSession.setId(sessionId);
+                System.out.println("[MainController] 新会话已创建: sessionId=" + sessionId);
+            }
+        } catch (Exception e) {
+            System.err.println("[MainController] 创建会话失败: " + e.getMessage());
+            currentSession = null;
+        }
+    }
+
+    /**
+     * 结束当前监测会话，汇总统计数据并写入数据库。
+     */
+    private void endCurrentSession() {
+        if (faceDataRepository == null || currentSession == null) return;
+        try {
+            // 刷新缓冲区中剩余的 Record
+            int flushed = faceDataRepository.flushRecords();
+            if (flushed > 0) {
+                System.out.println("[MainController] 刷新剩余 " + flushed + " 条记录");
+            }
+
+            // 汇总会话统计
+            long elapsed = monitorStartTime > 0
+                    ? (System.currentTimeMillis() - monitorStartTime) / 1000 : 0;
+            currentSession.setDurationSeconds(elapsed);
+            currentSession.setEndTime(java.time.LocalDateTime.now());
+            currentSession.setFinalState(fatigueJudge.getCurrentState().name());
+
+            faceDataRepository.endSession(currentSession);
+            System.out.println("[MainController] 会话已结束: sessionId=" + currentSession.getId() +
+                    ", 时长=" + elapsed + "s");
+            currentSession = null;
+            recordFlushCounter = 0;
+            lastIdentifiedPerson = null;
+        } catch (Exception e) {
+            System.err.println("[MainController] 结束会话失败: " + e.getMessage());
+            currentSession = null;
+        }
+    }
+
+    /**
+     * 将当前帧数据缓冲为 Record（定期批量刷新）。
+     */
+    private void bufferCurrentRecord(com.fatigue.service.pipeline.PipelineResult result) {
+        if (faceDataRepository == null || currentSession == null) return;
+        try {
+            Record record = new Record(
+                    currentSession.getId(),
+                    result.getDetectedFaces().size(),
+                    result.getAverageEar(),
+                    result.isEarValid(),
+                    result.getFatigueIndex(),
+                    result.getFatigueState().name(),
+                    result.getBestFaceQuality().name(),
+                    result.getConfidence()
+            );
+            faceDataRepository.bufferRecord(record);
+
+            // 定期刷新
+            recordFlushCounter++;
+            if (recordFlushCounter >= RECORD_FLUSH_INTERVAL) {
+                faceDataRepository.flushRecords();
+                recordFlushCounter = 0;
+            }
+        } catch (Exception e) {
+            // 静默失败，不影响主流程
+        }
     }
 
     /**
@@ -507,7 +697,7 @@ public class MainController implements Initializable {
         if (statusIndicator != null && statusIndicator.getScene() != null) {
             owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
         }
-        boolean saved = SettingsDialog.show(owner, faceDetector);
+        boolean saved = SettingsDialog.show(owner, faceDetector, personRegistry);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
             // 重新加载报警音效
@@ -639,48 +829,39 @@ public class MainController implements Initializable {
         // autoExposureService.update(frame);  // ← Pipeline Step 1
         // List<FaceLandmarks> faces = faceDetector.detectAll(frame);  // ← Pipeline Step 2
         
-        // C1: EAR 回退机制（Pipeline 不处理此逻辑，由 Controller 层决定）
+        // C1: 【全新方案】废除陈旧 EAR 回放 — 回放睁眼值是闭眼检测失效的根因
+        // 新策略：人脸在但 EAR 无效时，保持历史不变，由最小值平滑滤波器自然捕获低 EAR
         if (faceDetected) {
-            noFaceFrameCount = 0; // 有人脸时重置计数
-            
-            // 【Issue #3 修复】EAR 跳跃检测：如果 EAR 变化过大，认为是关键点跳跃而非真实闭眼
-            if (earValid && lastValidRawEar >= 0) {
-                double earDelta = Math.abs(rawEar - lastValidRawEar);
-                if (earDelta > EAR_JUMP_THRESHOLD) {
-                    System.out.printf("[MainController] EAR 跳跃检测: delta=%.4f (超过阈值 %.4f)，视为关键点跳跃%n",
-                            earDelta, EAR_JUMP_THRESHOLD);
-                    earValid = false; // 视为无效，触发回退机制
-                }
-            }
+            noFaceFrameCount = 0;
 
             if (earValid) {
-                // 有效 EAR：更新回退值，重置陈旧计数，加入平滑队列
+                // 有效 EAR：加入平滑队列
                 lastValidEar = rawEar;
-                lastValidRawEar = rawEar; // 【Issue #3 修复】更新跳跃检测基准
                 staleEarFrameCount = 0;
                 usingFallbackEar = false;
                 earHistory.add(rawEar);
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
-            } else if (lastValidEar >= 0 && staleEarFrameCount < MAX_STALE_FRAMES) {
-                // C1: EAR 无效但之前有有效值，且在回退时限内：使用陈旧回退值
-                rawEar = lastValidEar;
-                earValid = true;
-                usingFallbackEar = true;
-                staleEarFrameCount++;
-                earHistory.add(rawEar);
+            } else {
+                // 【修复】EAR 无效（双眼完全闭合导致关键点坍塌）时：
+                // 注入伪闭眼 EAR，让最小值滤波器和 FatigueJudge 感知到闭眼。
+                // 保持历史不变的问题是：历史中全是睁眼的高 EAR 值，
+                // 最小值滤波器输出高值 → FatigueJudge 认为"睁眼" → 闭眼检测失效。
+                earHistory.add(0.005); // 伪闭眼 EAR（远低于任何阈值）
                 while (earHistory.size() > EAR_SMOOTH_WINDOW) {
                     earHistory.poll();
                 }
-            } else {
-                // C1: 回退超时或从未有过有效 EAR：注入"非闭眼"帧
                 usingFallbackEar = false;
-                fatigueJudge.onNoFaceDetected();
+                staleEarFrameCount++;
             }
         } else {
-            // 无人脸帧：注入"非闭眼"帧使疲劳指数自然衰减
-            fatigueJudge.onNoFaceDetected();
+            // 无人脸帧：注入高伪 EAR 使疲劳指数自然衰减
+            // （不再调用 onNoFaceDetected()，改用统一的滑窗衰减机制）
+            earHistory.add(1.0); // 伪睁眼 EAR
+            while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+                earHistory.poll();
+            }
             noFaceFrameCount++;
 
             // 【Issue #4 修复】摄像头遮挡检测：检查是否连续暗帧无人脸
@@ -704,26 +885,40 @@ public class MainController implements Initializable {
             // 超时重置：连续 face.lost.timeout 帧无人脸则完全重置疲劳状态
             if (noFaceFrameCount >= AppConfig.getInstance().getFaceLostTimeout()) {
                 fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
+                earHistory.clear();
                 noFaceFrameCount = 0;
             }
         }
         
-        // 【重构】平滑 EAR 计算（用于 UI 显示，Controller 层维护平滑队列）
-        double smoothedEar = earCalculator.smoothEar(
-                earHistory.stream().mapToDouble(Double::doubleValue).toArray()
-        );
+        // 【全新方案】最小值平滑滤波 — 眨眼时 EAR 急剧下降，最小值保留此信号
+        // 旧方案用均值滤波，1帧低EAR + 4帧高EAR → 均值仍高于阈值，眨眼被稀释消失
+        // 新方案用最小值，1帧低EAR → 输出即为低EAR，眨眼信号完整保留
+        double smoothedEar;
+        if (earHistory.isEmpty()) {
+            smoothedEar = 0.0;
+        } else {
+            smoothedEar = Double.MAX_VALUE;
+            for (double v : earHistory) {
+                if (v < smoothedEar) smoothedEar = v;
+            }
+        }
 
-        // 【修复】疲劳判定由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
-        // Pipeline 不再直接调用 FatigueJudge，避免绕过平滑/回退逻辑以及 EAR 无效时误判闭眼
-        if (faceDetected && earValid) {
+        // 【全新方案】疲劳判定 — 只要检测到人脸就更新疲劳判定器
+        // EAR 无效时注入伪闭眼 EAR(0.005)，最小值滤波器捕获后传给 FatigueJudge
+        // 无人脸时 smoothedEar=1.0（伪睁眼），不更新以避免污染滑窗
+        if (faceDetected) {
             double adaptiveThreshold = baselineManager.getCalibratedThreshold(
                     AppConfig.getInstance().getEarThreshold());
             double confidence;
             switch (primaryFace.getQuality()) {
                 case HIGH: confidence = 1.0; break;
-                case MEDIUM: confidence = 0.6; break;
-                case LOW: confidence = 0.3; break;
-                default: confidence = 0.1; break;
+                case MEDIUM: confidence = 0.8; break;
+                case LOW: confidence = 0.6; break;
+                default: confidence = 0.3; break;
+            }
+            // EAR 无效时降低置信度（数据质量不确定，但仍可能是闭眼）
+            if (!earValid) {
+                confidence = Math.min(confidence, 0.4);
             }
             fatigueJudge.update(smoothedEar, adaptiveThreshold, confidence);
             state = fatigueJudge.getCurrentState();
@@ -733,18 +928,19 @@ public class MainController implements Initializable {
         currentSmoothedEar = smoothedEar;
         currentEarValid = earValid;
 
-        // Step 3.6: 遮挡提示判定（防抖：连续 N 帧才触发）
+        // Step 3.6: 遮挡提示判定
         OcclusionHint frameHint;
         if (!faceDetected) {
             frameHint = OcclusionHint.NO_FACE;
+        } else if (!earValid) {
+            // 【修复】EAR 无效优先判定为眼部遮挡（闭眼），而非"无人脸"。
+            // 闭眼时 assessQuality 返回 INVALID（关键点坍塌），但人脸实际在，
+            // 如果先判 INVALID 会误显示"无人脸"，掩盖真正的闭眼问题。
+            frameHint = OcclusionHint.EYES_OCCLUDED;
         } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
             frameHint = OcclusionHint.NO_FACE;
         } else if (primaryFace.getQuality() == FaceQuality.LOW) {
             frameHint = OcclusionHint.LOW_QUALITY;
-        } else if (!earValid && staleEarFrameCount >= OCCLUSION_DEBOUNCE_FRAMES) {
-            frameHint = OcclusionHint.EYES_OCCLUDED;
-        } else if (!earValid) {
-            frameHint = currentOcclusionHint; // 保持上一帧状态，等待防抖
         } else {
             frameHint = OcclusionHint.NONE;
         }
@@ -786,6 +982,26 @@ public class MainController implements Initializable {
             lastFpsTime = now;
         }
 
+        // Step 5.5: 人脸识别联动 — 更新识别到的人员、关联会话
+        Person identified = pipelineResult.getIdentifiedPerson();
+        if (identified != null && (lastIdentifiedPerson == null ||
+                !identified.getId().equals(lastIdentifiedPerson.getId()))) {
+            lastIdentifiedPerson = identified;
+            // 将当前会话关联到识别到的人
+            if (currentSession != null &&
+                    (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
+                currentSession.setPersonId(identified.getId());
+                try {
+                    faceDataRepository.endSession(currentSession); // 更新 personId
+                } catch (Exception e) {
+                    // 静默
+                }
+            }
+        }
+
+        // Step 5.6: 缓冲当前帧检测记录到数据库
+        bufferCurrentRecord(pipelineResult);
+
         // Step 6: 在 UI 线程更新界面
         final double displayFps = fps;
         final boolean detected = faceDetected;
@@ -800,7 +1016,7 @@ public class MainController implements Initializable {
             drawEyeLandmarks(faces);
 
             // 更新多脸监测卡片列表（右侧面板）
-            updateFaceList(faces);
+            updateFaceList(faces, pipelineResult.getFaceIdentities());
 
             // 更新人脸计数徽标
             if (faceCountBadge != null) {
@@ -986,7 +1202,7 @@ public class MainController implements Initializable {
             }
 
             drawEyeLandmarks(faces);
-            updateFaceList(faces);
+            updateFaceList(faces, null);
 
             if (faceCountBadge != null) {
                 faceCountBadge.setText(String.valueOf(faces.size()));
@@ -1226,6 +1442,8 @@ public class MainController implements Initializable {
         if (landmarkCanvas == null || faces == null) return;
 
         if (faces == null || faces.isEmpty()) {
+            GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+            gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
             Label emptyLabel = new Label(getEmptyStateMessage());
             emptyLabel.getStyleClass().add("empty-state-label");
             emptyLabel.setTextFill(Color.web("#C0C0D0"));
@@ -1268,27 +1486,18 @@ public class MainController implements Initializable {
             double earValue = earCalculator.smoothEar(
                     new double[]{demoMode ? demoEarValue : currentSmoothedEar});
 
-            // 绘制左眼
+            // 绘制左眼 — 验证失败时不绘制
             if (leftEarValid) {
                 String color = contourColor;
                 if (leftContourOk) {
-                    // drawEyeContour 需要归一化坐标（内部会乘以 canvas 尺寸）
                     drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
                                   landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
                                   color, faceNumber, earValue);
                 }
-                // drawEARPoints 需要像素坐标（用 scaleX/scaleY 转换到 canvas）
                 drawEARPoints(gc, leftEye, scaleX, scaleY, color);
-            } else {
-                drawEARPoints(gc, leftEye, scaleX, scaleY, "#FF8B94");
-                if (leftContourOk) {
-                    drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
-                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  "#FF8B94", faceNumber, -1.0);
-                }
             }
 
-            // 绘制右眼
+            // 绘制右眼 — 验证失败时不绘制
             if (rightEarValid) {
                 String color = contourColor;
                 if (rightContourOk) {
@@ -1297,13 +1506,6 @@ public class MainController implements Initializable {
                                   color, faceNumber, earValue);
                 }
                 drawEARPoints(gc, rightEye, scaleX, scaleY, color);
-            } else {
-                drawEARPoints(gc, rightEye, scaleX, scaleY, "#FF8B94");
-                if (rightContourOk) {
-                    drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
-                                  landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  "#FF8B94", faceNumber, -1.0);
-                }
             }
 
         }
@@ -1529,7 +1731,7 @@ public class MainController implements Initializable {
      *
      * <p>显示每个人脸的编号、疲劳指数、状态、EAR值等信息。</p>
      */
-    private void updateFaceList(List<FaceLandmarks> faces) {
+    private void updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
         if (faceListPane == null) return;
         faceListPane.getChildren().clear();
 
@@ -1621,11 +1823,18 @@ public class MainController implements Initializable {
             VBox card = new VBox(8);
             card.getStyleClass().addAll("face-card", stateStyleClass);
 
-            // --- 卡片头部：编号 + 状态 ---
+            // --- 卡片头部：识别姓名（已识别）或编号（未识别） + 状态 ---
             HBox header = new HBox(8);
             header.setAlignment(Pos.CENTER_LEFT);
 
-            Label numLabel = new Label("人脸 #" + faceNum);
+            Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            String displayName;
+            if (person != null) {
+                displayName = person.getName();   // 已识别：只显示姓名，去掉编号
+            } else {
+                displayName = "人脸 #" + faceNum;  // 未识别：保持原编号格式
+            }
+            Label numLabel = new Label(displayName);
             numLabel.getStyleClass().add("face-number");
             numLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
 

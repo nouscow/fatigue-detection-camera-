@@ -41,12 +41,16 @@ wget https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx -O models/
 ```
 
 模型参数：
-- 输入：**112×112** NCHW `[1, 3, 112, 112]` RGB 图像，归一化到 [-1, 1]
-- 输出：512 维 L2 归一化特征向量
-- 文件大小：约 63 MB（int8 量化）
+- 输入：**112×112** NHWC `[1, 112, 112, 3]` RGB 图像，归一化到 [-1, 1]
+- 输出：512 维 L2 归一化特征向量，shape `[1, 512]`
+- 文件大小：约 130 MB
 - 推理引擎：**ONNX Runtime Java**
 - 相似度度量：余弦相似度（L2 归一化后等价于点积）
 - 默认阈值：0.6
+
+> 注意：模型实际输入为 NHWC 格式（非 NCHW），`FaceRecognitionService.java` 已修正。
+> 国内可从 hf-mirror.com 镜像下载：
+> `https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx`
 
 ### 使用说明
 
