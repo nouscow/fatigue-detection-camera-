@@ -35,7 +35,8 @@ public class AppConfig {
     private static final String CONFIG_FILE = "config.json";
     private static AppConfig instance;
 
-    private JsonObject config;
+    /** 配置数据 — volatile 保证多线程可见性（读线程可能在 load/reload 期间读取） */
+    private volatile JsonObject config;
 
     // ========== 默认值（public 供 SettingsDialog 恢复默认使用） ==========
 
@@ -305,6 +306,18 @@ public class AppConfig {
     /** 设置是否循环播放视频 */
     public void setVideoLoop(boolean val) {
         ensureGroup("camera").addProperty("videoLoop", val);
+    }
+
+    // ========== UI 主题 ==========
+
+    /** 获取当前主题名称 */
+    public String getTheme() {
+        return getString("ui", "theme", "DEFAULT");
+    }
+
+    /** 设置当前主题名称 */
+    public void setTheme(String val) {
+        ensureGroup("ui").addProperty("theme", val);
     }
 
     // ========== 云端智能体配置 ==========

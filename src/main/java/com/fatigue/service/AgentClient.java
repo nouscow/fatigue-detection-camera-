@@ -37,7 +37,7 @@ public class AgentClient {
 
     private final AppConfigRepository appConfigRepo;
     private AgentProvider provider;
-    private final ExecutorService executor;
+    private ExecutorService executor;
     private boolean enabled;
 
     /** 当前配置来源（用于日志追踪） */
@@ -154,10 +154,25 @@ public class AgentClient {
 
     /**
      * 重新加载配置（设置面板保存后调用）。
+     * 重建 ExecutorService 和 Provider，确保后续异步调用正常。
      */
     public void reload() {
-        shutdown();
+        shutdownProvider();
+        // 重建 executor（旧的已关闭，不可复用）
+        this.executor = Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r, "AgentClient-Thread");
+            t.setDaemon(true);
+            return t;
+        });
         initialize();
+    }
+
+    /**
+     * 关闭 Provider（保留 executor 供 reload 重建后使用）。
+     */
+    private void shutdownProvider() {
+        this.enabled = false;
+        this.provider = null;
     }
 
     /**

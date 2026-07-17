@@ -5,6 +5,7 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
+import com.fatigue.util.FileResolver;
 import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
@@ -70,9 +71,6 @@ public class FaceRecognitionService {
     /** 内存缓存：personId → embedding（避免每次查询数据库） */
     private final Map<Long, float[]> embeddingCache = new HashMap<>();
 
-    /** 项目根目录缓存 */
-    private static File projectRoot;
-
     /**
      * 构造函数。
      *
@@ -90,7 +88,7 @@ public class FaceRecognitionService {
     public boolean init() {
         System.out.println("[FaceRecognitionService] 初始化 ArcFace 模型...");
 
-        File modelFile = resolveProjectFile(ARCFACE_MODEL);
+        File modelFile = FileResolver.resolve(ARCFACE_MODEL);
         if (!modelFile.exists()) {
             System.err.println("[FaceRecognitionService] ⚠️ ArcFace 模型文件未找到: " + modelFile.getAbsolutePath());
             System.err.println("[FaceRecognitionService] 请下载 arcface.onnx 到 models/ 目录");
@@ -449,49 +447,5 @@ public class FaceRecognitionService {
             floats[i] = buffer.getFloat();
         }
         return floats;
-    }
-
-    /**
-     * 智能解析项目文件路径（复用 FaceDetector 的逻辑）。
-     */
-    private static File resolveProjectFile(String relativePath) {
-        File direct = new File(relativePath);
-        if (direct.exists()) {
-            return direct;
-        }
-
-        if (projectRoot == null) {
-            File dir = new File(System.getProperty("user.dir"));
-            for (int i = 0; i < 10 && dir != null; i++) {
-                if (new File(dir, "pom.xml").exists()) {
-                    projectRoot = dir;
-                    break;
-                }
-                dir = dir.getParentFile();
-            }
-        }
-
-        if (projectRoot != null) {
-            File resolved = new File(projectRoot, relativePath);
-            if (resolved.exists()) {
-                return resolved;
-            }
-        }
-
-        // 从 classpath 加载
-        String resourcePath = "/" + relativePath.replace("\\", "/");
-        try (java.io.InputStream is = FaceRecognitionService.class.getResourceAsStream(resourcePath)) {
-            if (is != null) {
-                File tempFile = new File(System.getProperty("java.io.tmpdir"),
-                        relativePath.replace("/", "_").replace("\\", "_"));
-                java.nio.file.Files.copy(is, tempFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                return tempFile;
-            }
-        } catch (Exception e) {
-            // 忽略
-        }
-
-        return direct;
     }
 }

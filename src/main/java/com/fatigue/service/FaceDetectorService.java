@@ -11,6 +11,7 @@ import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.util.LandmarkValidator;
+import com.fatigue.util.FileResolver;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_core;
@@ -62,9 +63,6 @@ public class FaceDetectorService {
     /** Frame ↔ Mat 转换器 */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
-    /** 项目根目录缓存 */
-    private static File projectRoot;
-
     // ===== 时序平滑状态 =====
 
     /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
@@ -87,7 +85,7 @@ public class FaceDetectorService {
 
         // Step 1: 检查模型文件
         String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = resolveProjectFile(modelRelPath);
+        File modelFile = FileResolver.resolve(modelRelPath);
         if (!modelFile.exists()) {
             System.err.println("[FaceDetectorService] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
             return;
@@ -713,7 +711,7 @@ public class FaceDetectorService {
         }
 
         String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = resolveProjectFile(modelRelPath);
+        File modelFile = FileResolver.resolve(modelRelPath);
         if (!modelFile.exists()) {
             System.err.println("[FaceDetectorService] ⚠️ 新模型文件未找到: " + modelFile.getAbsolutePath());
             return false;
@@ -755,10 +753,10 @@ public class FaceDetectorService {
     }
 
     private void loadHaarCascades() {
-        File cascadeFile = resolveProjectFile("models/haarcascade_frontalface_default.xml");
+        File cascadeFile = FileResolver.resolve("models/haarcascade_frontalface_default.xml");
         if (cascadeFile.exists()) {
             File loadFile = cascadeFile;
-            if (!isAsciiPath(cascadeFile.getAbsolutePath())) {
+            if (!FileResolver.isAsciiPath(cascadeFile.getAbsolutePath())) {
                 try {
                     File tempCascade = new File(System.getProperty("java.io.tmpdir"),
                             "haarcascade_frontalface_default.xml");
@@ -777,10 +775,10 @@ public class FaceDetectorService {
             }
         }
 
-        File profileCascadeFile = resolveProjectFile("models/haarcascade_profileface.xml");
+        File profileCascadeFile = FileResolver.resolve("models/haarcascade_profileface.xml");
         if (profileCascadeFile.exists()) {
             File profileLoadFile = profileCascadeFile;
-            if (!isAsciiPath(profileCascadeFile.getAbsolutePath())) {
+            if (!FileResolver.isAsciiPath(profileCascadeFile.getAbsolutePath())) {
                 try {
                     File tempProfile = new File(System.getProperty("java.io.tmpdir"),
                             "haarcascade_profileface.xml");
@@ -873,54 +871,5 @@ public class FaceDetectorService {
             fb.get(dest, offset[0], dest.length - offset[0]);
             offset[0] = dest.length;
         }
-    }
-
-    private static boolean isAsciiPath(String path) {
-        for (int i = 0; i < path.length(); i++) {
-            if (path.charAt(i) > 127) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static File resolveProjectFile(String relativePath) {
-        File direct = new File(relativePath);
-        if (direct.exists()) {
-            return direct;
-        }
-
-        if (projectRoot == null) {
-            File dir = new File(System.getProperty("user.dir"));
-            for (int i = 0; i < 10 && dir != null; i++) {
-                if (new File(dir, "pom.xml").exists()) {
-                    projectRoot = dir;
-                    break;
-                }
-                dir = dir.getParentFile();
-            }
-        }
-
-        if (projectRoot != null) {
-            File resolved = new File(projectRoot, relativePath);
-            if (resolved.exists()) {
-                return resolved;
-            }
-        }
-
-        String resourcePath = "/" + relativePath.replace("\\", "/");
-        try (java.io.InputStream is = FaceDetectorService.class.getResourceAsStream(resourcePath)) {
-            if (is != null) {
-                File tempFile = new File(System.getProperty("java.io.tmpdir"),
-                        relativePath.replace("/", "_").replace("\\", "_"));
-                java.nio.file.Files.copy(is, tempFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                return tempFile;
-            }
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 从 classpath 提取资源失败: " + e.getMessage());
-        }
-
-        return direct;
     }
 }

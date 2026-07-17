@@ -73,7 +73,7 @@ models/*.tflite
 models/arcface.onnx
 
 # 确保模型目录核心文件始终跟踪（face_mesh.onnx + Haar cascade）
-!models/*.onnx
+!models/face_mesh.onnx
 !models/*.xml
 
 # Sensitive files (API keys etc.)
