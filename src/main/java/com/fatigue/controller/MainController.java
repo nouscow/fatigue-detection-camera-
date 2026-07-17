@@ -175,6 +175,35 @@ public class MainController implements Initializable {
     /** 每张脸的疲劳指数缓存（供 UI 列表显示），key = 人脸编号(1-based) */
     private final Map<Integer, Double> faceFatigueIndices = new HashMap<>();
 
+    /** 人脸卡片 UI 节点缓存（复用，避免每帧重建整个列表） */
+    private final Map<Integer, FaceCardHolder> faceCardHolders = new HashMap<>();
+
+    /** 演示模式复用画布（避免每帧创建新 Canvas） */
+    private Canvas demoCanvas;
+
+    /**
+     * 人脸卡片 UI 节点持有者 — 缓存每张脸的所有可更新 UI 组件引用。
+     * 避免每帧 clear() + 重建整个 VBox 树导致的 JavaFX 布局重算。
+     */
+    private static class FaceCardHolder {
+        final VBox card;
+        final Label nameLabel;
+        final Label stateLabel;
+        final ProgressBar progressBar;
+        final Label progressLabel;
+        final Label earLabel;
+
+        FaceCardHolder(VBox card, Label nameLabel, Label stateLabel,
+                       ProgressBar progressBar, Label progressLabel, Label earLabel) {
+            this.card = card;
+            this.nameLabel = nameLabel;
+            this.stateLabel = stateLabel;
+            this.progressBar = progressBar;
+            this.progressLabel = progressLabel;
+            this.earLabel = earLabel;
+        }
+    }
+
     /** 当前帧的平滑 EAR 值（供 updateFaceList 使用） */
     private double currentSmoothedEar = 0.0;
 
@@ -649,16 +678,19 @@ public class MainController implements Initializable {
             final FatigueState finalState = state;
 
             Platform.runLater(() -> {
-                // 演示模式画面
-                javafx.scene.canvas.Canvas canvas = new javafx.scene.canvas.Canvas(640, 480);
-                javafx.scene.canvas.GraphicsContext gc = canvas.getGraphicsContext2D();
+                // 演示模式画面（复用 Canvas，避免每帧创建新对象）
+                if (demoCanvas == null) {
+                    demoCanvas = new javafx.scene.canvas.Canvas(640, 480);
+                }
+                javafx.scene.canvas.GraphicsContext gc = demoCanvas.getGraphicsContext2D();
+                gc.clearRect(0, 0, 640, 480);
                 gc.setFill(javafx.scene.paint.Color.BLACK);
                 gc.fillRect(0, 0, 640, 480);
                 gc.setFill(javafx.scene.paint.Color.WHITE);
                 gc.fillText("演示模式", 300, 240);
                 gc.setFill(javafx.scene.paint.Color.GRAY);
                 gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
-                videoView.setImage(canvas.snapshot(null, null));
+                videoView.setImage(demoCanvas.snapshot(null, null));
 
                 drawEyeLandmarks(faces);
                 updateFaceList(faces, null);
@@ -1229,57 +1261,84 @@ public class MainController implements Initializable {
 
     // ========== 多脸监测卡片列表 ==========
 
+    /** 空状态提示标签（复用，避免每帧创建新 Label） */
+    private Label emptyStateLabel;
+
     /**
      * 更新多脸监测卡片列表（右侧面板）。
      *
-     * <p>显示每个人脸的编号、疲劳指数、状态、EAR值等信息。</p>
+     * <p>性能优化：复用 FaceCardHolder 缓存的 UI 节点，仅更新文本和进度值。
+     * 不再每帧 clear() + 重建整个 VBox 树，避免 JavaFX 布局重算。</p>
      */
     private void updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
         if (faceListPane == null) return;
-        faceListPane.getChildren().clear();
 
         if (faces == null || faces.isEmpty()) {
-            // 【Issue #4 修复】如果检测到摄像头遮挡，显示遮挡提示
-            if (frameProcessingService != null && frameProcessingService.isCameraObstructed()) {
-                Label obstructionLabel = new Label("摄像头可能被遮挡");
-                obstructionLabel.getStyleClass().add("empty-state-label");
-                obstructionLabel.setTextFill(Color.web("#FF6B6B"));
-                obstructionLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 24 0 0 0;");
-                faceListPane.getChildren().add(obstructionLabel);
+            // 移除所有缓存的卡片
+            faceListPane.getChildren().clear();
+            faceCardHolders.clear();
 
-                Label hintLabel = new Label("请检查摄像头是否被物体遮挡");
-                hintLabel.setTextFill(Color.web("#C0C0D0"));
-                hintLabel.setStyle("-fx-font-size: 11px; -fx-padding: 8 0 0 0;");
-                faceListPane.getChildren().add(hintLabel);
+            // 复用空状态标签
+            if (emptyStateLabel == null) {
+                emptyStateLabel = new Label();
+                emptyStateLabel.getStyleClass().add("empty-state-label");
+                emptyStateLabel.setTextFill(Color.web("#C0C0D0"));
+                emptyStateLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
+            }
+
+            if (frameProcessingService != null && frameProcessingService.isCameraObstructed()) {
+                emptyStateLabel.setText("摄像头可能被遮挡");
+                emptyStateLabel.setTextFill(Color.web("#FF6B6B"));
+                emptyStateLabel.setStyle("-fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 24 0 0 0;");
             } else {
-                Label emptyLabel = new Label("暂无检测到人脸");
-                emptyLabel.getStyleClass().add("empty-state-label");
-                emptyLabel.setTextFill(Color.web("#C0C0D0"));
-                emptyLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
-                faceListPane.getChildren().add(emptyLabel);
+                emptyStateLabel.setText(getEmptyStateMessage());
+                emptyStateLabel.setTextFill(Color.web("#C0C0D0"));
+                emptyStateLabel.setStyle("-fx-font-size: 12px; -fx-padding: 24 0 0 0;");
+            }
+
+            if (!faceListPane.getChildren().contains(emptyStateLabel)) {
+                faceListPane.getChildren().add(emptyStateLabel);
             }
             faceEarHistories.clear();
             faceFatigueIndices.clear();
             return;
         }
 
-        int windowSize = AppConfig.getInstance().getWindowSize();
+        // 移除空状态标签
+        if (emptyStateLabel != null) {
+            faceListPane.getChildren().remove(emptyStateLabel);
+        }
 
-        for (int fi = 0; fi < faces.size(); fi++) {
+        int windowSize = AppConfig.getInstance().getWindowSize();
+        int faceCount = faces.size();
+
+        // 移除不再存在的脸的卡片（人脸数减少时）
+        faceCardHolders.keySet().removeIf(k -> k > faceCount);
+        faceEarHistories.keySet().removeIf(k -> k > faceCount);
+        faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
+
+        // 确保 faceListPane 中的子节点与缓存一致
+        // （首次或缓存被清空后需要重新添加）
+        if (faceListPane.getChildren().isEmpty() && !faceCardHolders.isEmpty()) {
+            // 缓存存在但面板为空（不应发生，安全恢复）
+            for (int i = 1; i <= faceCount; i++) {
+                FaceCardHolder h = faceCardHolders.get(i);
+                if (h != null) faceListPane.getChildren().add(h.card);
+            }
+        }
+
+        for (int fi = 0; fi < faceCount; fi++) {
             FaceLandmarks face = faces.get(fi);
             int faceNum = fi + 1;
 
             double faceFatigueIndex;
-            double displayEar = -1; // 用于 UI 显示的 EAR 值
+            double displayEar = -1;
 
             if (fi == 0) {
-                // 主脸：直接使用 processFrame() 中已计算的疲劳指数
-                // （已包含自适应阈值 + lastValidEar 回退）
                 faceFatigueIndex = fatigueJudge.getFatigueIndex();
-                displayEar = currentSmoothedEar; // 使用 processFrame 中的平滑 EAR
+                displayEar = currentSmoothedEar;
                 faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
             } else {
-                // 次要人脸：独立计算（使用自适应阈值）
                 double avgEar = earCalculator.calculateAverageEar(face);
                 displayEar = avgEar;
                 boolean faceEarValid = (avgEar >= 0);
@@ -1293,91 +1352,94 @@ public class MainController implements Initializable {
                         history.poll();
                     }
                 }
-                // EAR 无效时不注入任何值，保持窗口稳定
                 long closedFrames = history.stream().filter(b -> b).count();
                 faceFatigueIndex = history.isEmpty() ? 0.0 :
                         (double) closedFrames / history.size() * 100.0;
             }
             faceFatigueIndices.put(faceNum, faceFatigueIndex);
 
-            // 根据疲劳指数判定疲劳状态
+            // 判定疲劳状态
             double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
             double redThreshold = AppConfig.getInstance().getFatigueRed();
             FatigueState faceState;
-            String stateStyleClass;
             if (faceFatigueIndex >= redThreshold) {
                 faceState = FatigueState.RED;
-                stateStyleClass = "face-card-severe";
             } else if (faceFatigueIndex >= yellowThreshold) {
                 faceState = FatigueState.YELLOW;
-                stateStyleClass = "face-card-mild";
             } else {
                 faceState = FatigueState.NORMAL;
-                stateStyleClass = "face-card-normal";
             }
 
-            // 清理不再存在的脸的记录
-            if (fi == faces.size() - 1) {
-                faceEarHistories.keySet().removeIf(k -> k > faces.size());
-                faceFatigueIndices.keySet().removeIf(k -> k > faces.size());
+            // 获取或创建卡片
+            FaceCardHolder holder = faceCardHolders.get(faceNum);
+            if (holder == null) {
+                holder = createFaceCard(faceNum);
+                faceCardHolders.put(faceNum, holder);
+                faceListPane.getChildren().add(holder.card);
             }
 
-            // ===== 构建卡片 VBox =====
-            VBox card = new VBox(8);
-            card.getStyleClass().addAll("face-card", stateStyleClass);
-
-            // --- 卡片头部：识别姓名（已识别）或编号（未识别） + 状态 ---
-            HBox header = new HBox(8);
-            header.setAlignment(Pos.CENTER_LEFT);
-
+            // 更新卡片内容（仅修改属性，不重建节点）
             Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
-            String displayName;
-            if (person != null) {
-                displayName = person.getName();   // 已识别：只显示姓名，去掉编号
-            } else {
-                displayName = "人脸 #" + faceNum;  // 未识别：保持原编号格式
+            holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);
+            holder.stateLabel.setText(faceState.getLabel());
+            holder.progressBar.setProgress(faceFatigueIndex / 100.0);
+            holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
+            holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
+
+            // 更新卡片样式类（状态变化时）
+            String targetClass = "face-card-" + faceState.name().toLowerCase();
+            if (!holder.card.getStyleClass().contains(targetClass)) {
+                holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
+                holder.card.getStyleClass().add(targetClass);
             }
-            Label numLabel = new Label(displayName);
-            numLabel.getStyleClass().add("face-number");
-            numLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
-
-            Label stateLabel = new Label(faceState.getLabel());
-            stateLabel.getStyleClass().add("face-state");
-            stateLabel.setStyle("-fx-font-size: 12px;");
-
-            header.getChildren().addAll(numLabel, stateLabel);
-            VBox.setMargin(header, new Insets(8, 8, 0, 8));
-
-            // --- 疲劳指数进度条 ---
-            HBox progressBox = new HBox(8);
-            progressBox.setAlignment(Pos.CENTER_LEFT);
-            progressBox.setMaxWidth(200);
-
-            ProgressBar progressBar = new ProgressBar();
-            progressBar.setProgress(faceFatigueIndex / 100.0);
-            progressBar.getStyleClass().addAll("metric-bar",
-                    faceState == FatigueState.RED ? "metric-bar-severe" :
-                    faceState == FatigueState.YELLOW ? "metric-bar-mild" : "metric-bar");
-            progressBar.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(progressBar, Priority.ALWAYS);
-            progressBar.setPrefHeight(12);
-
-            Label progressLabel = new Label(String.format("%.1f%%", faceFatigueIndex));
-            progressLabel.setStyle("-fx-font-size: 11px;");
-
-            progressBox.getChildren().addAll(progressBar, progressLabel);
-            VBox.setMargin(progressBox, new Insets(0, 8, 0, 8));
-
-            // --- EAR 值显示 ---
-            Label earLabel = new Label(String.format("EAR: %.3f", displayEar));
-            earLabel.getStyleClass().add("ear-value");
-            earLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #888;");
-            VBox.setMargin(earLabel, new Insets(0, 8, 8, 8));
-
-            card.getChildren().addAll(header, progressBox, earLabel);
-
-            faceListPane.getChildren().add(card);
         }
+    }
+
+    /**
+     * 创建单个人脸监测卡片（仅在新增人脸时调用）。
+     */
+    private FaceCardHolder createFaceCard(int faceNum) {
+        VBox card = new VBox(8);
+        card.getStyleClass().addAll("face-card", "face-card-normal");
+
+        HBox header = new HBox(8);
+        header.setAlignment(Pos.CENTER_LEFT);
+
+        Label nameLabel = new Label("人脸 #" + faceNum);
+        nameLabel.getStyleClass().add("face-number");
+        nameLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+        Label stateLabel = new Label("正常");
+        stateLabel.getStyleClass().add("face-state");
+        stateLabel.setStyle("-fx-font-size: 12px;");
+
+        header.getChildren().addAll(nameLabel, stateLabel);
+        VBox.setMargin(header, new Insets(8, 8, 0, 8));
+
+        HBox progressBox = new HBox(8);
+        progressBox.setAlignment(Pos.CENTER_LEFT);
+        progressBox.setMaxWidth(200);
+
+        ProgressBar progressBar = new ProgressBar();
+        progressBar.setProgress(0);
+        progressBar.getStyleClass().addAll("metric-bar", "metric-bar");
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(progressBar, Priority.ALWAYS);
+        progressBar.setPrefHeight(12);
+
+        Label progressLabel = new Label("0.0%");
+        progressLabel.setStyle("-fx-font-size: 11px;");
+
+        progressBox.getChildren().addAll(progressBar, progressLabel);
+        VBox.setMargin(progressBox, new Insets(0, 8, 0, 8));
+
+        Label earLabel = new Label("EAR: -1.000");
+        earLabel.getStyleClass().add("ear-value");
+        earLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #888;");
+        VBox.setMargin(earLabel, new Insets(0, 8, 8, 8));
+
+        card.getChildren().addAll(header, progressBox, earLabel);
+        return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel);
     }
 
     // ========== 水下波纹动画 ==========

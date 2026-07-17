@@ -348,7 +348,22 @@ public class FaceDetectorService {
     }
 
     /**
-     * 质量评估。
+     * 质量评估 — 多层纵深防御判定人脸关键点质量。
+     *
+     * <p>验证层级（按优先级递降）：
+     * <ol>
+     *   <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
+     *   <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
+     *   <li>双眼对称性：左右眼 spread 比值是否合理</li>
+     *   <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
+     *   <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
+     *   <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
+     *   <li>人脸完整度：部分出画时降级为 LOW</li>
+     *   <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
+     * </ol>
+     *
+     * <p>【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID，
+     * 保证单眼可见时仍能输出有效的 EAR 值。</p>
      */
     private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
                                      boolean isEdgeClipped, double clipRatio) {

@@ -164,27 +164,27 @@ class D6EyeLockingTest {
         }
 
         @Test
-        @DisplayName("边界值：dist ≈ -0.29 → 通过（接近下限但不触发拒绝，阈值 < -0.40）")
+        @DisplayName("边界值：dist ≈ -0.20 → 通过（接近下限但不触发拒绝，阈值 < -0.25）")
         void boundaryDistNeg030_shouldPass() {
             List<Point> points = createNormalFaceWithEyes();
-            // noseY=0.55, eyeY=0.26 → dist=-0.29，应通过（条件是 < -0.40 才拒绝）
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.26, 0.03);
+            // noseY=0.55, eyeY=0.35 → dist=-0.20，应通过（条件是 < -0.25 才拒绝）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.35, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "dist=-0.29 应通过（阈值 < -0.40 才拒绝）");
+                    "dist=-0.20 应通过（阈值 < -0.25 才拒绝）");
         }
 
         @Test
-        @DisplayName("边界值：dist ≈ -0.39 → 通过（正常低头范围，不应误拒）")
+        @DisplayName("边界值：dist ≈ -0.20 → 通过（正常低头范围，不应误拒）")
         void boundaryDistNeg039_shouldPass() {
             List<Point> points = createNormalFaceWithEyes();
-            // noseY=0.55, eyeY=0.16 → dist=-0.39，应通过（< -0.40 才拒绝）
-            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.16, 0.03);
+            // noseY=0.55, eyeY=0.35 → dist=-0.20，应通过（< -0.25 才拒绝）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.35, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
             assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "dist=-0.39 应通过（正常低头可达此值，阈值 < -0.40 才拒绝）");
+                    "dist=-0.20 应通过（正常低头可达此值，阈值 < -0.25 才拒绝）");
         }
 
         @Test

@@ -68,6 +68,17 @@ public class DetectionPipeline {
     /** 连续无人脸帧计数器 */
     private int noFaceFrameCount = 0;
 
+    // ========== 人脸识别降频 ==========
+
+    /** 人脸识别帧间隔（每 N 帧执行一次识别，降低 ONNX 推理开销） */
+    private static final int FACE_RECOGNITION_INTERVAL = 10;
+
+    /** 人脸识别帧计数器 */
+    private int faceRecognitionFrameCount = 0;
+
+    /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
+    private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
+
     /**
      * 构造检测流水线（兼容旧代码，无人脸识别）。
      */
@@ -159,18 +170,32 @@ public class DetectionPipeline {
         fatigueJudge.update(smoothedEar, threshold, confidence);
         FatigueState fatigueState = fatigueJudge.getCurrentState();
 
-        // Step 10: 人脸识别（如果可用）— 对所有检测到的人脸执行识别
+        // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
         Person identifiedPerson = null;
-        Map<Integer, Person> faceIdentities = new HashMap<>();
+        Map<Integer, Person> faceIdentities;
+        faceRecognitionFrameCount++;
         if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
-            for (int i = 0; i < faces.size(); i++) {
-                Person p = identifyFace(frame, faces.get(i));
-                faceIdentities.put(i, p);
-                // bestFace 的识别结果作为向后兼容的 identifiedPerson
-                if (faces.get(i) == bestFace) {
-                    identifiedPerson = p;
+            if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL) {
+                // 执行识别并更新缓存
+                faceRecognitionFrameCount = 0;
+                cachedFaceIdentities = new HashMap<>();
+                for (int i = 0; i < faces.size(); i++) {
+                    Person p = identifyFace(frame, faces.get(i));
+                    cachedFaceIdentities.put(i, p);
                 }
             }
+            // 使用缓存（或刚更新的）识别结果
+            faceIdentities = new HashMap<>(cachedFaceIdentities);
+            // 从缓存中获取 bestFace 的识别结果
+            for (int i = 0; i < faces.size(); i++) {
+                if (faces.get(i) == bestFace && cachedFaceIdentities.containsKey(i)) {
+                    identifiedPerson = cachedFaceIdentities.get(i);
+                    break;
+                }
+            }
+        } else {
+            faceIdentities = new HashMap<>();
+            cachedFaceIdentities.clear();
         }
 
         // Step 11: 人脸丢失超时检查

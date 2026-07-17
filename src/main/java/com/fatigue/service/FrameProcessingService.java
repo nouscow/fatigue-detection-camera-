@@ -97,8 +97,8 @@ public class FrameProcessingService {
         // Step 5: 帧计数
         frameCount++;
 
-        // Step 6: 周期性诊断日志（每 30 帧）
-        if (frameCount % 30 == 0) {
+        // Step 6: 周期性诊断日志（每 100 帧，减少 I/O 开销）
+        if (frameCount % 100 == 0) {
             logDiagnostic(frameCount, faceDetected, rawEar, smoothedEar, earValid, state);
         }
 
