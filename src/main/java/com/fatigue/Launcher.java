@@ -35,7 +35,8 @@ public class Launcher {
         //    - 检测网络连通性
         //    - 网络可用时自动下载 face_mesh.onnx / arcface.onnx / haarcascade XML
         //    - 网络不可用时跳过，应用降级运行（检测功能不可用，但不崩溃）
-        ModelFileManager.getInstance().initialize(() -> {
+        ModelFileManager modelFileManager = new ModelFileManager();
+        modelFileManager.initialize(() -> {
             System.out.println("[Launcher] 模型初始化完成");
         });
 

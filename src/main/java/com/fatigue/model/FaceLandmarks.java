@@ -179,9 +179,9 @@ public class FaceLandmarks {
 
         // 实测数据：正常眼睛 spreadX 0.03~0.10，spreadY 0.012~0.045
         // 遮挡时关键点聚集：spreadX < 0.01，spreadY < 0.005
-        // 阈值适当放宽，兼顾远距离小脸的情况
+        // 阈值适当放宽，兼顾远距离小脸和轻微侧脸的情况
         // 同时不能太宽松，否则遮挡/侧脸时会产生错误 EAR
-        if (spreadX < 0.005 || spreadY < 0.003) {
+        if (spreadX < 0.003 || spreadY < 0.003) {
             // 输出诊断信息：帮助判断是阈值太严还是关键点确实异常
             StringBuilder sb = new StringBuilder();
             sb.append(String.format("[FaceLandmarks] 眼部验证失败: spreadX=%.4f, spreadY=%.4f",
@@ -226,16 +226,22 @@ public class FaceLandmarks {
             }
         }
 
-        // P0: 左右眼水平对称约束 — 左眼中心 X 应 < 画面中心，右眼中心 X 应 > 画面中心
-        // 若某只眼的中心跑到画面另一侧（如右眼跑到左边），极可能是鼻孔误检
-        double eyeCenterX = (minX + maxX) / 2.0;
-        if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > 0.5) {
-            System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 左眼中心X=%.4f > 0.5%n", eyeCenterX);
-            return false;
-        }
-        if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < 0.5) {
-            System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 右眼中心X=%.4f < 0.5%n", eyeCenterX);
-            return false;
+        // P0: 左右眼水平位置约束 — 以鼻尖X为参考（而非画面中心0.5）
+        // 左眼中心 X 应 < 鼻尖 X + 容差，右眼中心 X 应 > 鼻尖 X - 容差
+        // 使用鼻尖而非画面中心，适应人脸侧转时的自然偏移
+        if (allPoints.size() > 1) {
+            double noseTipX = allPoints.get(1).x();
+            double eyeCenterX = (minX + maxX) / 2.0;
+            if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
+                System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 左眼中心X=%.4f > 鼻尖X+0.02=%.4f%n",
+                        eyeCenterX, noseTipX + 0.02);
+                return false;
+            }
+            if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
+                System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 右眼中心X=%.4f < 鼻尖X-0.02=%.4f%n",
+                        eyeCenterX, noseTipX - 0.02);
+                return false;
+            }
         }
 
         return true;
@@ -301,24 +307,11 @@ public class FaceLandmarks {
         }
 
         // 俯视跳点到额头：dist 绝对值过大（眼睛中心远高于鼻子）
-        // 阈值收紧到 -0.25，拦截 15° 仰角时的关键点跳至额头
-        if (dist < -0.25) {
+        // 阈值 -0.40：正常低头可达 -0.35，仅拦截极端跳点
+        if (dist < -0.40) {
             System.out.printf("[FaceLandmarks] 眼-鼻关系异常(俯视跳点): dist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
                     dist, eyeCenterY, noseY);
             return false;
-        }
-
-        // 比例校验：眼-鼻距离 / 眼-嘴距离 — 尺度无关，检测仰角时关键点跳至额头
-        // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
-        double mouthY = computeMouthCenterY();
-        if (mouthY > 0 && mouthY > eyeCenterY) {
-            double eyeMouthDist = mouthY - eyeCenterY; // 正值（嘴在眼睛下方）
-            double ratio = -dist / eyeMouthDist; // 正值
-            if (ratio > 0.7) {
-                System.out.printf("[FaceLandmarks] 眼-鼻比例异常(俯视跳点): ratio=%.4f, dist=%.4f, eyeMouth=%.4f%n",
-                        ratio, dist, -eyeMouthDist);
-                return false;
-            }
         }
 
         return true;
@@ -423,6 +416,43 @@ public class FaceLandmarks {
         double dx = earCenter.x() - contourCenter.x();
         double dy = earCenter.y() - contourCenter.y();
         return Math.sqrt(dx * dx + dy * dy);
+    }
+
+    /**
+     * 检查 EAR 8 点质心是否落在轮廓 16 点的包围盒内（含 50% 外扩容差）。
+     *
+     * <p>用于 D6 纵深防御第 4 层：当 EAR 关键点与轮廓关键点严重不一致时
+     * （如遮挡导致关键点跳位），判定为不可信。</p>
+     *
+     * @param earIndices     EAR 关键点索引（8 点）
+     * @param contourIndices 轮廓关键点索引（16 点）
+     * @return EAR 质心在轮廓包围盒（含容差）内时返回 true；参数无效时返回 false
+     */
+    public boolean isEyeContourConsistent(int[] earIndices, int[] contourIndices) {
+        if (earIndices == null || earIndices.length < 3) return false;
+        if (contourIndices == null || contourIndices.length < 3) return false;
+
+        // 计算轮廓包围盒
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (int idx : contourIndices) {
+            if (idx >= allPoints.size()) continue;
+            Point p = allPoints.get(idx);
+            minX = Math.min(minX, p.x());
+            maxX = Math.max(maxX, p.x());
+            minY = Math.min(minY, p.y());
+            maxY = Math.max(maxY, p.y());
+        }
+
+        // 50% 外扩容差
+        double padX = (maxX - minX) * 0.5;
+        double padY = (maxY - minY) * 0.5;
+
+        // 计算 EAR 质心
+        Point earCenter = computeCentroid(earIndices);
+
+        return earCenter.x() >= minX - padX && earCenter.x() <= maxX + padX
+                && earCenter.y() >= minY - padY && earCenter.y() <= maxY + padY;
     }
 
     /**

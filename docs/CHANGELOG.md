@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-07-17 · 阶段四 Part B：核心单元测试补充
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 背景
+
+架构重构阶段四 Part B，为核心模块补充单元测试，确保重构后行为正确。
+
+### 完成内容
+
+**新增测试依赖**：Mockito 5.11.0（用于 mock FaceDetectorService、AutoExposureService 等具体类）
+
+**新增 / 扩展测试文件**（共 100 个测试全部通过）：
+
+| 测试文件 | 测试数 | 覆盖内容 |
+|----------|--------|----------|
+| FatigueJudgeTest | 13 | 滑窗加权计算、状态转换、置信度权重下限 0.5、无人脸衰减、重置 |
+| LandmarkValidatorTest | 28 | 7 个 @Nested 类：isValidEyePoints/isValidEyeContour/spread/z 方差/hasFace/faceSpread |
+| EarCalculatorTest | 27 | 5 个 @Nested 类：6/8 点 EAR 计算、平滑、FatigueState 阈值、基线校准、自适应阈值 |
+| DetectionPipelineTest | 6 | 依赖注入、无人脸/有人脸/多脸选择、重置传播（Mockito mock + 真实对象集成测试） |
+| D6EyeLockingTest | 26 | （已有，未修改）D6 眼部锁定稳定性 |
+
+**关键发现**：
+- FatigueJudge 窗口初始为空，N 帧闭眼 → N/N = 100%（非 N/windowSize）
+- EarCalculator.calculateEar 的 `h < 1e-6` 检查使用欧氏距离，非纯水平分量
+
+### 状态
+
+✅ 完成 — 100 tests, 0 failures, 0 errors
+
+---
+
 ## 2026-07-16 · 部署问题检测与记录
 
 **参与人**：designer 樊

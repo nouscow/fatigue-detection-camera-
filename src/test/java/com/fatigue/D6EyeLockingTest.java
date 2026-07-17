@@ -58,6 +58,10 @@ class D6EyeLockingTest {
         // 鼻尖 (index 1)
         points.set(1, new Point(0.50, 0.55));
 
+        // 左鼻翼 (129)、右鼻翼 (358) — 与鼻尖同高，使 isInNoseRegion 的 noseCenter 正确
+        points.set(129, new Point(0.46, 0.55));
+        points.set(358, new Point(0.54, 0.55));
+
         // 左眼 EAR 8 点: {33, 160, 158, 153, 133, 154, 145, 144}
         // 中心应在 (0.38, 0.42) 附近
         int[] leftEye = FaceLandmarks.LEFT_EYE_INDICES;

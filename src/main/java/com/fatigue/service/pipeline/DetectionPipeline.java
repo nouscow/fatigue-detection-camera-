@@ -4,6 +4,7 @@ import com.fatigue.config.AppConfig;
 import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
+import com.fatigue.model.FatigueState;
 import com.fatigue.service.AutoExposureService;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FaceDetectorService;
@@ -17,10 +18,13 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
 
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 
 /**
  * 检测流水线编排器 - 串联从原始帧到疲劳判定的完整流程
@@ -52,6 +56,17 @@ public class DetectionPipeline {
 
     /** Frame ↔ Mat 转换器（用于提取人脸裁剪区域） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
+
+    // ========== EAR 平滑状态 ==========
+
+    /** EAR 平滑用的历史队列（最近 N 帧） */
+    private final Queue<Double> earHistory = new LinkedList<>();
+    private static final int EAR_SMOOTH_WINDOW = 5;
+
+    // ========== 人脸丢失追踪 ==========
+
+    /** 连续无人脸帧计数器 */
+    private int noFaceFrameCount = 0;
 
     /**
      * 构造检测流水线（兼容旧代码，无人脸识别）。
@@ -105,34 +120,46 @@ public class DetectionPipeline {
         // Step 2: 人脸检测（多脸模式）
         List<FaceLandmarks> faces = faceDetector.detectAll(frame);
 
-        // Step 3: 无人脸处理
+        // Step 3: 无人脸处理 — 注入伪睁眼EAR，执行平滑+疲劳判定后返回
         if (faces == null || faces.isEmpty()) {
-            // 注意：不再在此处调用 fatigueJudge.onNoFaceDetected()
-            // 由 MainController 统一管理疲劳判定，避免双重调用
-            return PipelineResult.noFace();
+            noFaceFrameCount++;
+            double smoothedEar = applyEarSmoothing(false, false, -1);
+            fatigueJudge.update(smoothedEar, AppConfig.getInstance().getEarThreshold(), 0.1);
+            checkFaceTimeout();
+            return new PipelineResult(
+                Collections.emptyList(), -1.0, false, FaceQuality.INVALID,
+                fatigueJudge.getFatigueIndex(), fatigueJudge.getCurrentState(),
+                AppConfig.getInstance().getEarThreshold(), 0.1, smoothedEar,
+                null, null
+            );
         }
 
         // Step 4: 选取最佳质量的人脸
         FaceLandmarks bestFace = selectBestFace(faces);
+        noFaceFrameCount = 0;
 
         // Step 5: EAR计算
         double avgEar = earCalculator.calculateAverageEar(bestFace);
         boolean earValid = avgEar >= 0;
 
-        // Step 6: 基线更新（仅当EAR有效时）
+        // Step 6: EAR 平滑（min-filter）
+        double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
+
+        // Step 7: 基线更新（仅当EAR有效时）+ 自适应阈值
         double threshold = AppConfig.getInstance().getEarThreshold();
         if (earValid) {
             earCalculator.updateBaseline(avgEar);
             threshold = earCalculator.getCalibratedThreshold(threshold);
         }
 
-        // Step 7: 确定置信度
-        double confidence = determineConfidence(bestFace.getQuality());
+        // Step 8: 确定置信度（基于人脸质量 + EAR有效性）
+        double confidence = computeConfidence(bestFace, earValid);
 
-        // Step 8: 疲劳判定 — 已由 MainController 统一管理（使用平滑后的 EAR + 回退机制）
-        // Pipeline 不再直接调用 fatigueJudge，避免绕过 Controller 的 EAR 平滑/回退逻辑
+        // Step 9: 疲劳判定（使用平滑后的EAR）
+        fatigueJudge.update(smoothedEar, threshold, confidence);
+        FatigueState fatigueState = fatigueJudge.getCurrentState();
 
-        // Step 9: 人脸识别（如果可用）— 对所有检测到的人脸执行识别
+        // Step 10: 人脸识别（如果可用）— 对所有检测到的人脸执行识别
         Person identifiedPerson = null;
         Map<Integer, Person> faceIdentities = new HashMap<>();
         if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
@@ -146,16 +173,20 @@ public class DetectionPipeline {
             }
         }
 
-        // Step 10: 构建结果
+        // Step 11: 人脸丢失超时检查
+        checkFaceTimeout();
+
+        // Step 12: 构建结果
         return new PipelineResult(
             faces,
             avgEar,
             earValid,
             bestFace.getQuality(),
             fatigueJudge.getFatigueIndex(),
-            fatigueJudge.getCurrentState(),
+            fatigueState,
             threshold,
             confidence,
+            smoothedEar,
             identifiedPerson,
             faceIdentities
         );
@@ -176,22 +207,78 @@ public class DetectionPipeline {
     }
 
     /**
-     * 根据人脸质量确定置信度。
+     * 根据人脸质量和 EAR 有效性计算置信度。
      *
-     * @param quality 人脸质量等级
+     * <p>质量映射：HIGH=1.0, MEDIUM=0.8, LOW=0.6, INVALID=0.3。
+     * EAR 无效时（关键点坍塌），置信度上限为 0.4。</p>
+     *
+     * @param face 最佳人脸
+     * @param earValid EAR 是否有效
      * @return 0.0-1.0的置信度值
      */
-    private double determineConfidence(FaceQuality quality) {
-        switch (quality) {
-            case HIGH:
-                return 1.0;
-            case MEDIUM:
-                return 0.6;
-            case LOW:
-                return 0.3;
-            case INVALID:
-            default:
-                return 0.1;
+    private double computeConfidence(FaceLandmarks face, boolean earValid) {
+        double confidence;
+        switch (face.getQuality()) {
+            case HIGH: confidence = 1.0; break;
+            case MEDIUM: confidence = 0.8; break;
+            case LOW: confidence = 0.6; break;
+            default: confidence = 0.3; break;
+        }
+        if (!earValid) {
+            confidence = Math.min(confidence, 0.4);
+        }
+        return confidence;
+    }
+
+    /**
+     * EAR 平滑 — 最小值滤波（min-filter）。
+     *
+     * <p>眨眼时 EAR 急剧下降，最小值保留此信号。
+     * 旧方案用均值，1帧低EAR + 4帧高EAR → 均值仍高于阈值，眨眼被稀释。</p>
+     *
+     * @param faceDetected 是否检测到人脸
+     * @param earValid EAR 是否有效
+     * @param rawEar 原始 EAR 值
+     * @return 平滑后的 EAR
+     */
+    private double applyEarSmoothing(boolean faceDetected, boolean earValid, double rawEar) {
+        if (faceDetected) {
+            if (earValid) {
+                earHistory.add(rawEar);
+            } else {
+                // EAR 无效（闭眼导致关键点坍塌）：注入伪闭眼 EAR
+                earHistory.add(0.005);
+            }
+        } else {
+            // 无人脸：注入伪睁眼 EAR 使疲劳指数自然衰减
+            earHistory.add(1.0);
+        }
+
+        // 保持滑窗大小
+        while (earHistory.size() > EAR_SMOOTH_WINDOW) {
+            earHistory.poll();
+        }
+
+        // 最小值滤波
+        if (earHistory.isEmpty()) {
+            return 0.0;
+        }
+        double min = Double.MAX_VALUE;
+        for (double v : earHistory) {
+            if (v < min) min = v;
+        }
+        return min;
+    }
+
+    /**
+     * 人脸丢失超时重置：连续无人脸超过阈值时重置疲劳判定器和 EAR 历史。
+     */
+    private void checkFaceTimeout() {
+        int timeout = AppConfig.getInstance().getFaceLostTimeout();
+        if (noFaceFrameCount >= timeout) {
+            fatigueJudge.reset("人脸丢失超时 (" + noFaceFrameCount + " 帧)");
+            earHistory.clear();
+            noFaceFrameCount = 0;
         }
     }
 
@@ -295,6 +382,8 @@ public class DetectionPipeline {
         if (exposureService != null) {
             exposureService.reset();
         }
+        earHistory.clear();
+        noFaceFrameCount = 0;
     }
 
     /**

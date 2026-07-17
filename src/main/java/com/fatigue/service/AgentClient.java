@@ -35,8 +35,7 @@ import java.util.function.Consumer;
  */
 public class AgentClient {
 
-    private static AgentClient instance;
-
+    private final AppConfigRepository appConfigRepo;
     private AgentProvider provider;
     private final ExecutorService executor;
     private boolean enabled;
@@ -49,20 +48,14 @@ public class AgentClient {
     /** 回调：请求失败 */
     private Consumer<String> onError;
 
-    private AgentClient() {
+    public AgentClient(AppConfigRepository appConfigRepo) {
+        this.appConfigRepo = appConfigRepo;
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "AgentClient-Thread");
             t.setDaemon(true);
             return t;
         });
         this.enabled = false;
-    }
-
-    public static synchronized AgentClient getInstance() {
-        if (instance == null) {
-            instance = new AgentClient();
-        }
-        return instance;
     }
 
     /**
@@ -107,8 +100,7 @@ public class AgentClient {
 
         // 优先级 1：数据库
         try {
-            AppConfigRepository repo = AppConfigRepository.getInstance();
-            java.util.Map<String, String> dbConfig = repo.loadAgentConfig();
+            java.util.Map<String, String> dbConfig = appConfigRepo.loadAgentConfig();
             if (dbConfig.containsKey("apiKey") && !dbConfig.get("apiKey").isEmpty()) {
                 endpoint = dbConfig.getOrDefault("endpoint", cfg.getAgentEndpoint());
                 apiKey = dbConfig.get("apiKey");
