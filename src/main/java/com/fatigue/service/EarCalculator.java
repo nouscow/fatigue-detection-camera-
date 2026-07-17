@@ -110,8 +110,32 @@ public class EarCalculator {
         double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
         double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
 
-        boolean leftUsable = leftD6Pass && leftSpread > 0.005;
-        boolean rightUsable = rightD6Pass && rightSpread > 0.005;
+        boolean leftUsable = leftSpread > 0.005;  // 放宽阈值，提高灵敏度
+        boolean rightUsable = rightSpread > 0.005;
+
+        // P0: 鼻孔误检排除 — 检查眼部关键点是否落在鼻部区域
+        if (leftUsable && landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
+
+        // P0: 左右眼位置校验 — 左眼应在鼻子左侧，右眼应在右侧
+        if (leftUsable && !landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && !landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
+
+        // P1: 眼-鼻垂直关系校验 — 防止仰视跳点到鼻孔、俯视跳点到额头
+        if (leftUsable && !landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)) {
+            leftUsable = false;
+        }
+        if (rightUsable && !landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)) {
+            rightUsable = false;
+        }
 
         if (!leftUsable && !rightUsable) return -1;
 
