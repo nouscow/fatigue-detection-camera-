@@ -70,8 +70,11 @@ public class FaceDetectorService {
     /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
     private int[] smoothedFaceRect = null;
 
-    /** 上一帧的眼-鼻归一化距离（eyeCenterY - noseY），用于时序一致性检查 */
-    private double prevEyeNoseDist = Double.NaN;
+    /** 上一帧左眼的眼-鼻归一化距离（leftEyeCenterY - noseY），用于逐眼时序一致性检查 */
+    private double prevEyeNoseDistLeft = Double.NaN;
+
+    /** 上一帧右眼的眼-鼻归一化距离（rightEyeCenterY - noseY），用于逐眼时序一致性检查 */
+    private double prevEyeNoseDistRight = Double.NaN;
 
     /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
     private int smoothedFrameCount = 0;
@@ -194,7 +197,8 @@ public class FaceDetectorService {
             if (allRects.isEmpty()) {
                 // 无人脸时重置时序平滑状态
                 smoothedFaceRect = null;
-                prevEyeNoseDist = Double.NaN;
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
                 smoothedFrameCount = 0;
                 return results;
             }
@@ -344,7 +348,22 @@ public class FaceDetectorService {
     }
 
     /**
-     * 质量评估。
+     * 质量评估 — 多层纵深防御判定人脸关键点质量。
+     *
+     * <p>验证层级（按优先级递降）：
+     * <ol>
+     *   <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
+     *   <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
+     *   <li>双眼对称性：左右眼 spread 比值是否合理</li>
+     *   <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
+     *   <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
+     *   <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
+     *   <li>人脸完整度：部分出画时降级为 LOW</li>
+     *   <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
+     * </ol>
+     *
+     * <p>【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID，
+     * 保证单眼可见时仍能输出有效的 EAR 值。</p>
      */
     private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
                                      boolean isEdgeClipped, double clipRatio) {
@@ -369,58 +388,83 @@ public class FaceDetectorService {
         if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
         if (symmetry < 0.2) return FaceQuality.LOW;
 
-        // P1: 眼-鼻关系硬拒绝 — 仰视/俯视导致关键点跳点到鼻孔/额头时直接判 INVALID
+        // P1: 逐眼检查眼-鼻空间关系 — 每只眼独立验证，一只眼bad landmark不连累整张脸
         // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
         if (points.size() > 1) {
             double noseY = points.get(1).y();
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
             double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
-            double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
-            double eyeNoseDist = avgEyeY - noseY;
+            double leftEyeNoseDist = leftEyeCenterY - noseY;
+            double rightEyeNoseDist = rightEyeCenterY - noseY;
 
-            // 极端俯仰角 → INVALID（关键点已跳点到非眼部区域）
-            // 上限 -0.25：拦截 15° 仰角时关键点跳至额头（原 -0.40 太宽松）
-            if (eyeNoseDist > -0.05 || eyeNoseDist < -0.25) {
-                prevEyeNoseDist = Double.NaN; // 重置时序状态，避免恢复帧误判
+            // 逐眼验证：每只眼独立检查眼-鼻距离
+            boolean leftEyeValid = (leftEyeNoseDist <= -0.05 && leftEyeNoseDist >= -0.25);
+            boolean rightEyeValid = (rightEyeNoseDist <= -0.05 && rightEyeNoseDist >= -0.25);
+
+            // 双眼都超出合理范围 → INVALID（关键点整体跳点）
+            if (!leftEyeValid && !rightEyeValid) {
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
                 return FaceQuality.INVALID;
             }
 
-            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
+            // P0: 逐眼左右位置校验 — 防止鼻孔被误认为眼睛
             if (!checkEyeLeftRightPosition(points, noseY)) {
                 return FaceQuality.INVALID;
             }
 
-            // 比例校验：眼-鼻距离 / 眼-嘴距离 — 尺度无关，防止仰角时检测框跳至额头
+            // 比例校验：对有效眼检查 眼-鼻距离 / 眼-嘴距离
             // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
             if (points.size() > 14) {
                 double mouthY = (points.get(13).y() + points.get(14).y()) / 2.0;
-                if (mouthY > avgEyeY) {
-                    double eyeMouthDist = mouthY - avgEyeY;
-                    double ratio = -eyeNoseDist / eyeMouthDist;
+                if (leftEyeValid && mouthY > leftEyeCenterY) {
+                    double ratio = -leftEyeNoseDist / (mouthY - leftEyeCenterY);
                     if (ratio > 0.7) {
-                        prevEyeNoseDist = Double.NaN;
-                        return FaceQuality.INVALID;
+                        leftEyeValid = false;
                     }
                 }
-            }
-
-            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
-            if (!checkEyeLeftRightPosition(points, noseY)) {
-                return FaceQuality.INVALID;
-            }
-
-            // P1: 时序一致性检查 — 眼-鼻距离帧间突变说明关键点跳点
-            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
-            if (!Double.isNaN(prevEyeNoseDist)) {
-                double jump = Math.abs(eyeNoseDist - prevEyeNoseDist);
-                if (jump > 0.06) {
-                    System.out.printf("[FaceDetectorService] 眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f → INVALID%n",
-                            prevEyeNoseDist, eyeNoseDist, jump);
-                    prevEyeNoseDist = eyeNoseDist;
+                if (rightEyeValid && mouthY > rightEyeCenterY) {
+                    double ratio = -rightEyeNoseDist / (mouthY - rightEyeCenterY);
+                    if (ratio > 0.7) {
+                        rightEyeValid = false;
+                    }
+                }
+                // 双眼比例都异常 → INVALID
+                if (!leftEyeValid && !rightEyeValid) {
+                    prevEyeNoseDistLeft = Double.NaN;
+                    prevEyeNoseDistRight = Double.NaN;
                     return FaceQuality.INVALID;
                 }
             }
-            prevEyeNoseDist = eyeNoseDist;
+
+            // P1: 逐眼时序一致性检查 — 每只眼独立追踪帧间变化
+            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
+            if (leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)) {
+                double jump = Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft);
+                if (jump > 0.06) {
+                    System.out.printf("[FaceDetectorService] 左眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
+                            prevEyeNoseDistLeft, leftEyeNoseDist, jump);
+                    leftEyeValid = false;
+                }
+            }
+            if (rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)) {
+                double jump = Math.abs(rightEyeNoseDist - prevEyeNoseDistRight);
+                if (jump > 0.06) {
+                    System.out.printf("[FaceDetectorService] 右眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
+                            prevEyeNoseDistRight, rightEyeNoseDist, jump);
+                    rightEyeValid = false;
+                }
+            }
+            // 双眼时序都异常 → INVALID
+            if (!leftEyeValid && !rightEyeValid) {
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
+                return FaceQuality.INVALID;
+            }
+
+            // 更新时序状态（仅对有效眼）
+            if (leftEyeValid) prevEyeNoseDistLeft = leftEyeNoseDist;
+            if (rightEyeValid) prevEyeNoseDistRight = rightEyeNoseDist;
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差

@@ -19,7 +19,6 @@ import java.util.concurrent.Executors;
  *
  * <p>设计模式：
  * <ul>
- *   <li><b>工厂模式</b>：通过 {@link #getInstance()} 获取单例实例</li>
  *   <li><b>策略模式</b>：下载策略由 {@link DownloadStrategy} 接口定义，支持不同下载源切换</li>
  * </ul>
  * </p>
@@ -35,8 +34,6 @@ import java.util.concurrent.Executors;
  * <p>【樊】此类在 App 启动时调用 {@link #initialize()}，不阻塞 UI 线程。</p>
  */
 public class ModelFileManager {
-
-    private static ModelFileManager instance;
 
     /** 模型文件目录名 */
     private static final String MODELS_DIR = "models";
@@ -65,19 +62,9 @@ public class ModelFileManager {
     private static final String ARCFACE_URL_MIRROR =
             "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
 
-    private ModelFileManager() {
+    public ModelFileManager() {
         downloadStrategy = new DefaultDownloadStrategy();
         initModelEntries();
-    }
-
-    /**
-     * 获取单例实例（线程安全的懒加载）。
-     */
-    public static synchronized ModelFileManager getInstance() {
-        if (instance == null) {
-            instance = new ModelFileManager();
-        }
-        return instance;
     }
 
     /**

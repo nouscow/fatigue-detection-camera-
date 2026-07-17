@@ -30,23 +30,11 @@ import java.util.stream.Collectors;
  */
 public class DatabaseManager {
 
-    private static DatabaseManager instance;
-
     private HikariDataSource dataSource;
     private boolean initialized = false;
     private boolean usingFallback = false;
 
-    private DatabaseManager() {}
-
-    /**
-     * 获取单例实例。
-     */
-    public static synchronized DatabaseManager getInstance() {
-        if (instance == null) {
-            instance = new DatabaseManager();
-        }
-        return instance;
-    }
+    public DatabaseManager() {}
 
     /**
      * 初始化数据库连接池。

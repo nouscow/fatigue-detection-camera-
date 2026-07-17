@@ -139,20 +139,23 @@ if (!leftContourOk || !rightContourOk) {
 
 **文件**：`FaceLandmarks.java`
 
-新增 P0 级检查：左眼中心 X 应 < 画面中心（0.5），右眼中心 X 应 > 画面中心。违反时直接返回 false。
+新增 P0 级检查：左眼中心 X 应 < 鼻尖 X + 容差，右眼中心 X 应 > 鼻尖 X - 容差。使用鼻尖而非画面中心作为参考，适应人脸侧转时的自然偏移。违反时直接返回 false。
 
 ```java
-// P0: 左右眼水平对称约束 — 左眼中心 X 应 < 画面中心，右眼中心 X 应 > 画面中心
-double eyeCenterX = (minX + maxX) / 2.0;
-if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > 0.5) {
-    return false;
-}
-if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < 0.5) {
-    return false;
+// P0: 左右眼水平位置约束 — 以鼻尖X为参考（而非画面中心0.5）
+if (allPoints.size() > 1) {
+    double noseTipX = allPoints.get(1).x();
+    double eyeCenterX = (minX + maxX) / 2.0;
+    if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
+        return false;
+    }
+    if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
+        return false;
+    }
 }
 ```
 
-**效果**：当左眼关键点跳到右侧鼻翼（X > 0.5）或右眼跳到左侧鼻翼（X < 0.5）时，直接拦截。
+**效果**：当左眼关键点跳到右侧鼻翼（越过鼻尖）或右眼跳到左侧鼻翼时，直接拦截。使用鼻尖参考比画面中心更准确，因为人脸侧转时眼睛自然偏移但相对鼻尖位置不变。
 
 #### 3b. isInNoseRegion() 纳入鼻翼关键点 + 收紧阈值
 

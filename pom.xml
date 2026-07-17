@@ -87,6 +87,13 @@
             <version>5.10.2</version>
             <scope>test</scope>
         </dependency>
+        <!-- Mock 框架：用于 DetectionPipeline 等依赖服务接口的测试 -->
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>5.11.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

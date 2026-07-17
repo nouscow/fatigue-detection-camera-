@@ -43,6 +43,9 @@ public class AutoExposureService {
     /** 是否已启用（从配置读取） */
     private boolean enabled = false;
 
+    /** Frame ↔ Mat 转换器（复用，避免每帧创建） */
+    private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
+
     /**
      * 处理一帧，更新自动曝光调整值。
      *
@@ -97,7 +100,6 @@ public class AutoExposureService {
             return -1;
         }
 
-        OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
         Mat bgr = converter.convert(frame);
         if (bgr == null || bgr.empty()) {
             return -1;

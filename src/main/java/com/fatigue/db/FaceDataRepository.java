@@ -37,11 +37,17 @@ import java.util.List;
  */
 public class FaceDataRepository {
 
+    private final DatabaseManager dbManager;
+
     /** Record 批量写入缓冲区 */
     private final List<Record> recordBuffer = new ArrayList<>();
 
     /** 批量写入阈值：缓冲区满此数量时自动 flush */
     private static final int BATCH_SIZE = 200;
+
+    public FaceDataRepository(DatabaseManager dbManager) {
+        this.dbManager = dbManager;
+    }
 
     // ========== Person CRUD ==========
 
@@ -53,7 +59,7 @@ public class FaceDataRepository {
      */
     public long insertPerson(Person person) {
         String sql = "INSERT INTO persons (name, employee_id, department, notes) VALUES (?, ?, ?, ?)";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, person.getName());
             ps.setString(2, person.getEmployeeId());
@@ -78,7 +84,7 @@ public class FaceDataRepository {
      */
     public Person getPersonById(long id) {
         String sql = "SELECT * FROM persons WHERE id = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -98,7 +104,7 @@ public class FaceDataRepository {
     public List<Person> getAllPersons() {
         List<Person> list = new ArrayList<>();
         String sql = "SELECT * FROM persons ORDER BY id";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -115,7 +121,7 @@ public class FaceDataRepository {
      */
     public boolean updatePerson(Person person) {
         String sql = "UPDATE persons SET name=?, employee_id=?, department=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, person.getName());
             ps.setString(2, person.getEmployeeId());
@@ -134,7 +140,7 @@ public class FaceDataRepository {
      */
     public boolean deletePerson(long id) {
         String sql = "DELETE FROM persons WHERE id = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             return ps.executeUpdate() > 0;
@@ -153,7 +159,7 @@ public class FaceDataRepository {
      */
     public boolean updateEmbedding(long personId, byte[] embedding) {
         String sql = "UPDATE persons SET embedding=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setBytes(1, embedding);
             ps.setLong(2, personId);
@@ -170,7 +176,7 @@ public class FaceDataRepository {
     public List<Person> getAllPersonsWithEmbedding() {
         List<Person> list = new ArrayList<>();
         String sql = "SELECT * FROM persons WHERE embedding IS NOT NULL ORDER BY id";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -196,7 +202,7 @@ public class FaceDataRepository {
                 "red_duration_seconds, yellow_duration_seconds, normal_duration_seconds, " +
                 "total_face_detections, no_face_frame_count) " +
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             if (session.getPersonId() != null) {
                 ps.setLong(1, session.getPersonId());
@@ -237,7 +243,7 @@ public class FaceDataRepository {
                 "final_state=?, red_duration_seconds=?, yellow_duration_seconds=?, " +
                 "normal_duration_seconds=?, total_face_detections=?, no_face_frame_count=? " +
                 "WHERE id=?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setTimestamp(1, Timestamp.valueOf(
                     session.getEndTime() != null ? session.getEndTime() : LocalDateTime.now()));
@@ -264,7 +270,7 @@ public class FaceDataRepository {
      */
     public Session getSessionById(long id) {
         String sql = "SELECT * FROM sessions WHERE id = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -284,7 +290,7 @@ public class FaceDataRepository {
     public List<Session> getSessionsByPerson(long personId) {
         List<Session> list = new ArrayList<>();
         String sql = "SELECT * FROM sessions WHERE person_id = ? ORDER BY start_time DESC";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, personId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -303,7 +309,7 @@ public class FaceDataRepository {
      */
     public boolean deleteSession(long sessionId) {
         String sql = "DELETE FROM sessions WHERE id = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             return ps.executeUpdate() > 0;
@@ -348,7 +354,7 @@ public class FaceDataRepository {
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         int count = 0;
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
 
             conn.setAutoCommit(false); // 关闭自动提交，提升批量写入性能
@@ -379,7 +385,7 @@ public class FaceDataRepository {
         } catch (SQLException e) {
             System.err.println("[FaceDataRepository] flushRecords 失败: " + e.getMessage());
             // 回滚：尝试恢复自动提交
-            try (Connection conn = DatabaseManager.getInstance().getConnection()) {
+            try (Connection conn = dbManager.getConnection()) {
                 conn.setAutoCommit(true);
             } catch (SQLException ignored) {}
         }
@@ -401,7 +407,7 @@ public class FaceDataRepository {
     public List<Record> getRecordsBySession(long sessionId) {
         List<Record> list = new ArrayList<>();
         String sql = "SELECT * FROM records WHERE session_id = ? ORDER BY timestamp";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             try (ResultSet rs = ps.executeQuery()) {
@@ -420,7 +426,7 @@ public class FaceDataRepository {
      */
     public int getRecordCount(long sessionId) {
         String sql = "SELECT COUNT(*) FROM records WHERE session_id = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             try (ResultSet rs = ps.executeQuery()) {
