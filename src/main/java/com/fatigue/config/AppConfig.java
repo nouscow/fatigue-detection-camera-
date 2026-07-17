@@ -359,7 +359,7 @@ public class AppConfig {
 
     /** 是否启用数据库 */
     public boolean isDatabaseEnabled() {
-        return getBoolean("database", "enabled", false);
+        return getBoolean("database", "enabled", true);
     }
 
     /** 数据库 JDBC URL */
@@ -482,36 +482,72 @@ public class AppConfig {
     private void generateDefaultConfig(Path path) {
         JsonObject root = new JsonObject();
 
+        // camera
         JsonObject camera = new JsonObject();
         camera.addProperty("index", DEFAULT_CAMERA_INDEX);
+        camera.addProperty("brightness", 0);
         camera.addProperty("autoExposure", true);
+        camera.addProperty("source", "camera");
+        camera.addProperty("videoPath", "");
+        camera.addProperty("videoLoop", true);
         root.add("camera", camera);
 
+        // model
         JsonObject model = new JsonObject();
         model.addProperty("path", DEFAULT_MODEL_PATH);
         root.add("model", model);
 
+        // ear
         JsonObject ear = new JsonObject();
         ear.addProperty("threshold", DEFAULT_EAR_THRESHOLD);
         ear.addProperty("closedFrames", DEFAULT_EAR_CLOSED_FRAMES);
         root.add("ear", ear);
 
+        // window
         JsonObject window = new JsonObject();
         window.addProperty("size", DEFAULT_WINDOW_SIZE);
+        window.addProperty("closeBehavior", "ask");
         root.add("window", window);
 
+        // fatigue
         JsonObject fatigue = new JsonObject();
         fatigue.addProperty("yellow", DEFAULT_FATIGUE_YELLOW);
         fatigue.addProperty("red", DEFAULT_FATIGUE_RED);
         root.add("fatigue", fatigue);
 
+        // face
         JsonObject face = new JsonObject();
         face.addProperty("lostTimeout", DEFAULT_FACE_LOST_TIMEOUT);
         root.add("face", face);
 
+        // alarm
         JsonObject alarm = new JsonObject();
         alarm.addProperty("sound", DEFAULT_ALARM_SOUND);
+        alarm.addProperty("trimStart", -1.0);
+        alarm.addProperty("trimEnd", -1.0);
         root.add("alarm", alarm);
+
+        // notification
+        JsonObject notification = new JsonObject();
+        notification.addProperty("enabled", true);
+        root.add("notification", notification);
+
+        // agent（默认关闭，配置留空不预填凭据）
+        JsonObject agent = new JsonObject();
+        agent.addProperty("enabled", false);
+        agent.addProperty("endpoint", "");
+        agent.addProperty("model", "");
+        root.add("agent", agent);
+
+        // database（默认启用 PostgreSQL + H2 降级）
+        JsonObject database = new JsonObject();
+        database.addProperty("enabled", true);
+        database.addProperty("url", "jdbc:postgresql://localhost:5432/fatigue");
+        database.addProperty("user", "fatigue");
+        database.addProperty("password", "fatigue123");
+        database.addProperty("maxPoolSize", 5);
+        database.addProperty("fallbackUrl", "jdbc:h2:mem:fatigue;MODE=PostgreSQL");
+        root.add("database", database);
 
         config = root;
 

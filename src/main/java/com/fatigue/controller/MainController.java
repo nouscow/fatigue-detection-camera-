@@ -1483,16 +1483,29 @@ public class MainController implements Initializable {
             boolean rightContourOk = rightEarValid && FaceDetector.isValidEye(
                     normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
 
+            // EAR 8 点与轮廓 16 点空间一致性校验 — 三档处理
+            // 距离 <= 0.05 → 可靠（正常绘制）
+            // 0.05 < 距离 <= 0.10 → 不可靠（半透明绘制）
+            // 距离 > 0.10 → 完全脱离（不绘制轮廓）
+            double leftContourDist = face.computeEyeContourCentroidDistance(
+                    FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
+            double rightContourDist = face.computeEyeContourCentroidDistance(
+                    FaceLandmarks.RIGHT_EYE_INDICES, FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
+            boolean leftContourReliable = leftContourDist <= 0.05;
+            boolean rightContourReliable = rightContourDist <= 0.05;
+            boolean leftContourVisible = leftContourDist <= 0.10;
+            boolean rightContourVisible = rightContourDist <= 0.10;
+
             double earValue = earCalculator.smoothEar(
                     new double[]{demoMode ? demoEarValue : currentSmoothedEar});
 
             // 绘制左眼 — 验证失败时不绘制
             if (leftEarValid) {
                 String color = contourColor;
-                if (leftContourOk) {
+                if (leftContourOk && leftContourVisible) {
                     drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
                                   landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  color, faceNumber, earValue);
+                                  color, faceNumber, earValue, leftContourReliable);
                 }
                 drawEARPoints(gc, leftEye, scaleX, scaleY, color);
             }
@@ -1500,10 +1513,10 @@ public class MainController implements Initializable {
             // 绘制右眼 — 验证失败时不绘制
             if (rightEarValid) {
                 String color = contourColor;
-                if (rightContourOk) {
+                if (rightContourOk && rightContourVisible) {
                     drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
                                   landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                                  color, faceNumber, earValue);
+                                  color, faceNumber, earValue, rightContourReliable);
                 }
                 drawEARPoints(gc, rightEye, scaleX, scaleY, color);
             }
@@ -1537,7 +1550,7 @@ public class MainController implements Initializable {
      */
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
                                 double canvasWidth, double canvasHeight, String color,
-                                int faceNumber, double earValue) {
+                                int faceNumber, double earValue, boolean reliable) {
         if (points.length < 3) return;
         // EAR < 0 表示无效，不显示眼睛轮廓
         if (earValue < 0) return;
@@ -1565,17 +1578,24 @@ public class MainController implements Initializable {
         double rectH = (maxY - minY) + padding * 2;
 
         if (earValue >= 0) {
-            // 实线矩形框（表示轮廓可用且 EAR 可用）
-            gc.setStroke(Color.web(color, 0.8));
-            gc.setLineWidth(1.5);
+            if (reliable) {
+                // 实线矩形框（轮廓可靠）
+                gc.setStroke(Color.web(color, 0.8));
+                gc.setLineWidth(1.5);
+            } else {
+                // 半透明细线（轮廓不可靠 — EAR-轮廓质心距离 > 0.05）
+                gc.setStroke(Color.web(color, 0.3));
+                gc.setLineWidth(0.8);
+            }
             gc.strokeRect(rectX, rectY, rectW, rectH);
 
             // EAR 标签
-            String earText = String.format("#%d EAR: %.3f", faceNumber, earValue);
+            String earText = String.format("#%d EAR: %.3f%s", faceNumber, earValue,
+                    reliable ? "" : " ?");
             double textX = rectX;
             double textY = rectY - 2;
             gc.setFill(Color.rgb(0, 0, 0, 0.6));
-            gc.fillRoundRect(textX, textY - 13, 95, 15, 4, 4);
+            gc.fillRoundRect(textX, textY - 13, reliable ? 95 : 108, 15, 4, 4);
             gc.setFill(Color.web("#E8E0F0"));
             gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
             gc.fillText(earText, textX + 3, textY - 2);
@@ -1653,19 +1673,7 @@ public class MainController implements Initializable {
     }
 
     private boolean checkNetwork() {
-        // 使用 TCP 连接检测代替 ICMP ping，避免 Windows 防火墙拦截 ICMP 导致误判
-        try (java.net.Socket socket = new java.net.Socket()) {
-            socket.connect(new java.net.InetSocketAddress("114.114.114.114", 53), 3000);
-            return true;
-        } catch (Exception e) {
-            // 如果第一个 DNS 不通，再试一个备用
-            try (java.net.Socket socket = new java.net.Socket()) {
-                socket.connect(new java.net.InetSocketAddress("223.5.5.5", 53), 3000);
-                return true;
-            } catch (Exception e2) {
-                return false;
-            }
-        }
+        return com.fatigue.util.NetworkUtils.isNetworkAvailable();
     }
 
     private void updateNetworkStatus(boolean online) {
