@@ -1,5 +1,8 @@
 package com.fatigue.tools;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import javax.sound.sampled.AudioFileFormat;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
@@ -11,6 +14,8 @@ import java.io.File;
  */
 public class GenSounds {
 
+    private static final Logger logger = LoggerFactory.getLogger(GenSounds.class);
+
     static final float SAMPLE_RATE = 44100;
     static final int SAMPLE_SIZE = 2; // 16-bit
     static final int CHANNELS = 1;
@@ -21,24 +26,24 @@ public class GenSounds {
         // 1. beep.wav — 短促蜂鸣 (800Hz, 0.3s)
         byte[] beep = generateTone(800, 0.3, 0.8);
         writeWav(beep, new File(dir, "beep.wav"));
-        System.out.println("Created beep.wav");
+        logger.info("Created beep.wav");
 
         // 2. chime.wav — 清脆铃声 (双音 1200Hz+1600Hz, 0.5s)
         byte[] chime = generateDualTone(1200, 1600, 0.5, 0.7);
         writeWav(chime, new File(dir, "chime.wav"));
-        System.out.println("Created chime.wav");
+        logger.info("Created chime.wav");
 
         // 3. alert.wav — 紧急警报 (交替频率 600↔1200Hz, 0.8s)
         byte[] alert = generateAlert(0.8, 0.9);
         writeWav(alert, new File(dir, "alert.wav"));
-        System.out.println("Created alert.wav");
+        logger.info("Created alert.wav");
 
         // 4. ding.wav — 温和叮声 (1000Hz, 衰减 0.4s)
         byte[] ding = generateDecayTone(1000, 0.4, 0.7);
         writeWav(ding, new File(dir, "ding.wav"));
-        System.out.println("Created ding.wav");
+        logger.info("Created ding.wav");
 
-        System.out.println("All sounds generated successfully!");
+        logger.info("All sounds generated successfully!");
     }
 
     /** 单音 */

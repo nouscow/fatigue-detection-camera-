@@ -11,6 +11,8 @@ import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.nio.ByteBuffer;
@@ -40,6 +42,8 @@ import java.util.*;
  * </p>
  */
 public class FaceRecognitionService {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceRecognitionService.class);
 
     /** ArcFace 模型文件路径（相对于项目根目录） */
     private static final String ARCFACE_MODEL = "models/arcface.onnx";
@@ -86,13 +90,13 @@ public class FaceRecognitionService {
      * @return 是否初始化成功
      */
     public boolean init() {
-        System.out.println("[FaceRecognitionService] 初始化 ArcFace 模型...");
+        logger.info("初始化 ArcFace 模型...");
 
         File modelFile = FileResolver.resolve(ARCFACE_MODEL);
         if (!modelFile.exists()) {
-            System.err.println("[FaceRecognitionService] ⚠️ ArcFace 模型文件未找到: " + modelFile.getAbsolutePath());
-            System.err.println("[FaceRecognitionService] 请下载 arcface.onnx 到 models/ 目录");
-            System.err.println("[FaceRecognitionService] 下载地址: https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx");
+            logger.error("ArcFace 模型文件未找到: {}", modelFile.getAbsolutePath());
+            logger.error("请下载 arcface.onnx 到 models/ 目录");
+            logger.error("下载地址: https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx");
             return false;
         }
 
@@ -103,7 +107,7 @@ public class FaceRecognitionService {
             session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
 
             inputName = session.getInputNames().iterator().next();
-            System.out.println("[FaceRecognitionService] ArcFace 模型输入: " + inputName);
+            logger.info("ArcFace 模型输入: {}", inputName);
 
             // 预热模型
             warmup();
@@ -111,11 +115,10 @@ public class FaceRecognitionService {
             // 加载已注册的人脸特征到内存缓存
             loadEmbeddingCache();
 
-            System.out.println("[FaceRecognitionService] ArcFace 模型初始化完成 ✓");
+            logger.info("ArcFace 模型初始化完成");
             return true;
         } catch (Exception e) {
-            System.err.println("[FaceRecognitionService] 模型加载失败: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("模型加载失败", e);
             session = null;
             return false;
         }
@@ -160,7 +163,7 @@ public class FaceRecognitionService {
 
             return embedding;
         } catch (Exception e) {
-            System.err.println("[FaceRecognitionService] 特征提取失败: " + e.getMessage());
+            logger.error("特征提取失败", e);
             return null;
         }
     }
@@ -191,13 +194,13 @@ public class FaceRecognitionService {
         }
 
         if (bestMatch != null && bestSimilarity >= threshold) {
-            System.out.printf("[FaceRecognitionService] 识别成功: %s (相似度=%.3f)%n",
-                    bestMatch.getName(), bestSimilarity);
+            logger.info("识别成功: {} (相似度={})",
+                    bestMatch.getName(), String.format("%.3f", bestSimilarity));
             return bestMatch;
         }
 
-        System.out.printf("[FaceRecognitionService] 未匹配 (最高相似度=%.3f, 阈值=%.3f)%n",
-                bestSimilarity, threshold);
+        logger.info("未匹配 (最高相似度={}, 阈值={})",
+                String.format("%.3f", bestSimilarity), String.format("%.3f", threshold));
         return null;
     }
 
@@ -210,7 +213,7 @@ public class FaceRecognitionService {
      */
     public boolean registerFace(long personId, float[] embedding) {
         if (embedding == null || embedding.length != EMBEDDING_DIM) {
-            System.err.println("[FaceRecognitionService] 特征向量维度错误: " +
+            logger.error("特征向量维度错误: {}",
                     (embedding == null ? "null" : embedding.length));
             return false;
         }
@@ -224,7 +227,7 @@ public class FaceRecognitionService {
         // 更新内存缓存
         if (success) {
             embeddingCache.put(personId, embedding);
-            System.out.println("[FaceRecognitionService] 人脸注册成功: personId=" + personId);
+            logger.info("人脸注册成功: personId={}", personId);
         }
 
         return success;
@@ -240,7 +243,7 @@ public class FaceRecognitionService {
         boolean success = repository.updateEmbedding(personId, null);
         if (success) {
             embeddingCache.remove(personId);
-            System.out.println("[FaceRecognitionService] 人脸特征已删除: personId=" + personId);
+            logger.info("人脸特征已删除: personId={}", personId);
         }
         return success;
     }
@@ -293,7 +296,7 @@ public class FaceRecognitionService {
      */
     public void setThreshold(float threshold) {
         this.threshold = Math.max(0f, Math.min(1f, threshold));
-        System.out.println("[FaceRecognitionService] 阈值已更新: " + this.threshold);
+        logger.info("阈值已更新: {}", this.threshold);
     }
 
     /**
@@ -324,7 +327,7 @@ public class FaceRecognitionService {
                 }
             }
         }
-        System.out.println("[FaceRecognitionService] 加载 " + embeddingCache.size() + " 个人脸特征");
+        logger.info("加载 {} 个人脸特征", embeddingCache.size());
     }
 
     /**
@@ -346,9 +349,9 @@ public class FaceRecognitionService {
             ortEnv = null;
             embeddingCache.clear();
         } catch (Exception e) {
-            System.err.println("[FaceRecognitionService] 释放资源失败: " + e.getMessage());
+            logger.error("释放资源失败", e);
         }
-        System.out.println("[FaceRecognitionService] 资源已释放");
+        logger.info("资源已释放");
     }
 
     // ========== 内部方法 ==========
@@ -365,9 +368,9 @@ public class FaceRecognitionService {
             OrtSession.Result result = session.run(Map.of(inputName, tensor));
             tensor.close();
             result.close();
-            System.out.println("[FaceRecognitionService] ArcFace 模型预热完成");
+            logger.info("ArcFace 模型预热完成");
         } catch (Exception e) {
-            System.err.println("[FaceRecognitionService] 预热失败（不影响运行）: " + e.getMessage());
+            logger.error("预热失败（不影响运行）", e);
         }
     }
 
@@ -416,7 +419,7 @@ public class FaceRecognitionService {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[FaceRecognitionService] 输出解析失败: " + e.getMessage());
+            logger.error("输出解析失败", e);
         }
         return null;
     }

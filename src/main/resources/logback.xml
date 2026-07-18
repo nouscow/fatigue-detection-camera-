@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    Logback 日志配置 — 人物疲劳监测系统
+
+    输出目标：
+    1. 控制台（彩色格式，开发调试用）
+    2. 文件 logs/app.log（按日期+大小归档，保留 30 天，总容量上限 100MB）
+-->
+<configuration>
+
+    <!-- ========== 变量定义 ========== -->
+    <property name="LOG_DIR" value="logs"/>
+    <property name="LOG_FILE" value="app"/>
+    <property name="MAX_FILE_SIZE" value="10MB"/>
+    <property name="MAX_TOTAL_SIZE" value="100MB"/>
+    <property name="MAX_HISTORY" value="30"/>
+
+    <!-- ========== 控制台输出（彩色格式） ========== -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} [%thread] %highlight(%-5level) %cyan(%logger{36}) - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <!-- ========== 文件输出（按日期+大小归档） ========== -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/${LOG_FILE}.log</file>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <!-- 按日期+序号归档，gzip 压缩 -->
+            <fileNamePattern>${LOG_DIR}/${LOG_FILE}.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>${MAX_FILE_SIZE}</maxFileSize>
+            <maxHistory>${MAX_HISTORY}</maxHistory>
+            <totalSizeCap>${MAX_TOTAL_SIZE}</totalSizeCap>
+        </rollingPolicy>
+    </appender>
+
+    <!-- ========== 包级别日志配置 ========== -->
+
+    <!-- 业务代码：INFO -->
+    <logger name="com.fatigue" level="INFO"/>
+
+    <!-- 高频模块：降级为 WARN 减少日志量 -->
+    <logger name="com.fatigue.service.detection" level="WARN"/>
+    <logger name="com.fatigue.service.EarCalculator" level="WARN"/>
+    <logger name="com.fatigue.service.AutoExposureService" level="WARN"/>
+
+    <!-- 第三方库：压制内部日志 -->
+    <logger name="org.bytedeco" level="WARN"/>
+    <logger name="com.microsoft.onnxruntime" level="WARN"/>
+    <logger name="com.zaxxer.hikari" level="INFO"/>
+    <logger name="org.postgresql" level="WARN"/>
+
+    <!-- ========== 根日志级别 ========== -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="FILE"/>
+    </root>
+
+</configuration>

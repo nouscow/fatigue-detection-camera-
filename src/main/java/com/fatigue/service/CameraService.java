@@ -3,6 +3,8 @@ package com.fatigue.service;
 import com.fatigue.config.AppConfig;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameGrabber;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 摄像头采集服务
@@ -25,6 +27,8 @@ import org.bytedeco.javacv.OpenCVFrameGrabber;
  * <p>【樊】在 MainController 中调用 start()/stop()，并注册回调处理帧。</p>
  */
 public class CameraService implements FrameSource {
+
+    private static final Logger logger = LoggerFactory.getLogger(CameraService.class);
 
     /**
      * 帧回调接口 — 每采集到一帧就调用一次。
@@ -60,7 +64,7 @@ public class CameraService implements FrameSource {
     @Override
     public void start() throws Exception {
         if (running) {
-            System.out.println("[CameraService] 已在运行中");
+            logger.info("已在运行中");
             return;
         }
 
@@ -75,7 +79,7 @@ public class CameraService implements FrameSource {
         captureThread.setDaemon(true); // 守护线程，主线程退出时自动结束
         captureThread.start();
 
-        System.out.println("[CameraService] 摄像头已启动 (index=" + cameraIndex + ")");
+        logger.info("摄像头已启动 (index={})", cameraIndex);
     }
 
     @Override
@@ -95,12 +99,12 @@ public class CameraService implements FrameSource {
                 grabber.stop();
                 grabber.release();
             } catch (Exception e) {
-                System.err.println("[CameraService] 释放摄像头失败: " + e.getMessage());
+                logger.error("释放摄像头失败", e);
             }
             grabber = null;
         }
 
-        System.out.println("[CameraService] 摄像头已停止");
+        logger.info("摄像头已停止");
     }
 
     @Override
@@ -138,13 +142,13 @@ public class CameraService implements FrameSource {
                 } else {
                     consecutiveGrabFailures++;
                     if (consecutiveGrabFailures == 10) {
-                        System.err.println("[CameraService] 连续 10 帧采集失败，摄像头可能已断开");
+                        logger.warn("连续 10 帧采集失败，摄像头可能已断开");
                     }
                     if (consecutiveGrabFailures >= MAX_GRAB_FAILURES) {
-                        System.err.println("[CameraService] 连续 " + MAX_GRAB_FAILURES + " 帧采集失败，尝试重启摄像头...");
+                        logger.warn("连续 {} 帧采集失败，尝试重启摄像头...", MAX_GRAB_FAILURES);
                         if (tryRestartGrabber()) {
                             consecutiveGrabFailures = 0;
-                            System.out.println("[CameraService] 摄像头重启成功");
+                            logger.info("摄像头重启成功");
                         }
                     }
                 }
@@ -159,10 +163,10 @@ public class CameraService implements FrameSource {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                System.err.println("[CameraService] 采集异常: " + e.getMessage());
+                logger.error("采集异常", e);
                 consecutiveGrabFailures++;
                 if (consecutiveGrabFailures >= MAX_GRAB_FAILURES) {
-                    System.err.println("[CameraService] 连续异常过多，尝试重启摄像头...");
+                    logger.warn("连续异常过多，尝试重启摄像头...");
                     if (tryRestartGrabber()) {
                         consecutiveGrabFailures = 0;
                     }
@@ -193,7 +197,7 @@ public class CameraService implements FrameSource {
             grabber.start();
             return true;
         } catch (Exception e) {
-            System.err.println("[CameraService] 重启摄像头失败: " + e.getMessage());
+            logger.error("重启摄像头失败", e);
             return false;
         }
     }
@@ -238,7 +242,7 @@ public class CameraService implements FrameSource {
             cameras.add("未检测到可用摄像头");
         }
         
-        System.out.println("[CameraService] 检测到 " + cameras.size() + " 个摄像头设备");
+        logger.info("检测到 {} 个摄像头设备", cameras.size());
         return cameras;
     }
 }

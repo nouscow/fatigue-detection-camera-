@@ -2,6 +2,8 @@ package com.fatigue.service;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FatigueState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.LinkedList;
 import java.util.Queue;
@@ -27,6 +29,8 @@ import java.util.Queue;
  * <p>【樊】在 MainController 中根据返回的 FatigueState 驱动 UI 预警效果。</p>
  */
 public class FatigueJudge {
+
+    private static final Logger logger = LoggerFactory.getLogger(FatigueJudge.class);
 
     /**
      * 加权布尔值 — 用于滑动窗口中记录每帧的闭眼判定及其置信度。
@@ -150,7 +154,7 @@ public class FatigueJudge {
         consecutiveClosedFrames = 0;
         fatigueIndex = 0.0;
         currentState = FatigueState.NORMAL;
-        System.out.println("[FatigueJudge] 状态已重置");
+        logger.info("状态已重置");
     }
 
     /**
@@ -163,7 +167,7 @@ public class FatigueJudge {
         consecutiveClosedFrames = 0;
         fatigueIndex = 0.0;
         currentState = FatigueState.NORMAL;
-        System.out.println("[FatigueJudge] 状态已重置: " + reason);
+        logger.info("状态已重置: {}", reason);
     }
 
     /**
