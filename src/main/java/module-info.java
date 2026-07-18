@@ -30,6 +30,9 @@ module com.fatigue {
     requires org.postgresql.jdbc;
     requires com.h2database;
 
+    // 日志框架（SLF4J 门面 + Logback 实现）
+    requires org.slf4j;
+
     // App 类（JavaFX LauncherImpl 需要反射构造 Application 实例）
     exports com.fatigue to javafx.graphics, javafx.fxml;
     opens com.fatigue to javafx.graphics, javafx.fxml;

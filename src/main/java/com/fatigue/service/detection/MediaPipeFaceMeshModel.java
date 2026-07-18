@@ -10,6 +10,8 @@ import com.fatigue.util.FileResolver;
 import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.nio.FloatBuffer;
@@ -26,6 +28,8 @@ import java.util.Map;
  * <p>从 FaceDetectorService 中提取，职责单一：模型加载 + 推理。</p>
  */
 public class MediaPipeFaceMeshModel implements FaceDetectionModel {
+
+    private static final Logger logger = LoggerFactory.getLogger(MediaPipeFaceMeshModel.class);
 
     /** 模型文件路径 */
     private static final String MODEL_PATH = "models/face_mesh.onnx";
@@ -52,7 +56,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
         String modelRelPath = AppConfig.getInstance().getModelPath();
         File modelFile = FileResolver.resolve(modelRelPath);
         if (!modelFile.exists()) {
-            System.err.println("[MediaPipeFaceMeshModel] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
+            logger.error("模型文件未找到: {}", modelFile.getAbsolutePath());
             return false;
         }
 
@@ -63,10 +67,10 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
             inputName = session.getInputNames().iterator().next();
             warmup();
-            System.out.println("[MediaPipeFaceMeshModel] 模型初始化完成 ✓");
+            logger.info("模型初始化完成");
             return true;
         } catch (Exception e) {
-            System.err.println("[MediaPipeFaceMeshModel] 模型加载失败: " + e.getMessage());
+            logger.error("模型加载失败", e);
             session = null;
             ortEnv = null;
             return false;
@@ -114,7 +118,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             }
             return mapped;
         } catch (Exception e) {
-            System.err.println("[MediaPipeFaceMeshModel] 推理失败: " + e.getMessage());
+            logger.error("推理失败", e);
             return new ArrayList<>();
         }
     }
@@ -128,9 +132,9 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             }
             ortEnv = null;
         } catch (Exception e) {
-            System.err.println("[MediaPipeFaceMeshModel] 释放资源失败: " + e.getMessage());
+            logger.error("释放资源失败", e);
         }
-        System.out.println("[MediaPipeFaceMeshModel] 资源已释放");
+        logger.info("资源已释放");
     }
 
     // ========== 内部方法 ==========
@@ -145,7 +149,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             tensor.close();
             result.close();
         } catch (Exception e) {
-            System.err.println("[MediaPipeFaceMeshModel] 预热失败（不影响运行）: " + e.getMessage());
+            logger.error("预热失败（不影响运行）", e);
         }
     }
 
@@ -194,7 +198,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[MediaPipeFaceMeshModel] 输出解析失败: " + e.getMessage());
+            logger.error("输出解析失败", e);
         }
         return points;
     }

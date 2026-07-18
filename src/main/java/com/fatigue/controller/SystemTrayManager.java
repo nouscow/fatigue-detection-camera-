@@ -3,6 +3,9 @@ package com.fatigue.controller;
 import javafx.application.Platform;
 import javafx.stage.Stage;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import javax.swing.*;
@@ -19,6 +22,8 @@ import javax.swing.*;
  * 因为 Windows 上 AWT 原生菜单不支持中文字体渲染（显示豆腐块）。</p>
  */
 public class SystemTrayManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(SystemTrayManager.class);
 
     private final Stage stage;
     private final Runnable onPauseToggle;
@@ -58,7 +63,7 @@ public class SystemTrayManager {
      */
     public void install() {
         if (!isSupported()) {
-            System.out.println("[SystemTray] 当前系统不支持托盘");
+            logger.info("当前系统不支持托盘");
             return;
         }
 
@@ -153,9 +158,9 @@ public class SystemTrayManager {
             tray.add(trayIcon);
             installed = true;
 
-            System.out.println("[SystemTray] 托盘图标已安装 (Swing 菜单)");
+            logger.info("托盘图标已安装 (Swing 菜单)");
         } catch (AWTException e) {
-            System.err.println("[SystemTray] 安装托盘图标失败: " + e.getMessage());
+            logger.error("安装托盘图标失败", e);
         }
     }
 
@@ -194,7 +199,7 @@ public class SystemTrayManager {
                 hiddenFrame.dispose();
                 hiddenFrame = null;
             }
-            System.out.println("[SystemTray] 托盘图标已移除");
+            logger.info("托盘图标已移除");
         }
     }
 

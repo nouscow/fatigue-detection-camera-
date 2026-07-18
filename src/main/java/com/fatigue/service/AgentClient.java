@@ -7,6 +7,8 @@ import com.fatigue.service.agent.DefaultPromptBuilder;
 import com.fatigue.service.agent.OpenAiProviderFactory;
 import com.fatigue.service.agent.PromptBuilder;
 import com.fatigue.util.NetworkUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +29,8 @@ import java.util.function.Consumer;
  * </p>
  */
 public class AgentClient {
+
+    private static final Logger logger = LoggerFactory.getLogger(AgentClient.class);
 
     private final AppConfigRepository appConfigRepo;
     private AgentProvider provider;
@@ -71,7 +75,7 @@ public class AgentClient {
     public void addFactory(AgentProviderFactory factory) {
         if (factory != null && !factories.contains(factory)) {
             factories.add(factory);
-            System.out.println("[AgentClient] 注册 Provider 工厂: " + factory.getName());
+            logger.info("注册 Provider 工厂: {}", factory.getName());
         }
     }
 
@@ -105,7 +109,7 @@ public class AgentClient {
             this.enabled = false;
             this.provider = null;
             this.configSource = "未启用";
-            System.out.println("[AgentClient] 云端智能体未启用（config.json → agent.enabled=false）");
+            logger.info("云端智能体未启用（config.json -> agent.enabled=false）");
             return;
         }
 
@@ -113,7 +117,7 @@ public class AgentClient {
             this.enabled = false;
             this.provider = null;
             this.configSource = "离线";
-            System.out.println("[AgentClient] 网络不可用，云端智能体已禁用");
+            logger.info("网络不可用，云端智能体已禁用");
             return;
         }
 
@@ -133,7 +137,7 @@ public class AgentClient {
                 source = "数据库";
             }
         } catch (Exception e) {
-            System.out.println("[AgentClient] 数据库读取失败，降级: " + e.getMessage());
+            logger.warn("数据库读取失败，降级: {}", e.getMessage());
         }
 
         // 优先级 2：secrets.properties
@@ -162,7 +166,7 @@ public class AgentClient {
             this.enabled = false;
             this.provider = null;
             this.configSource = "未配置";
-            System.out.println("[AgentClient] API Key 未配置，云端智能体已禁用");
+            logger.info("API Key 未配置，云端智能体已禁用");
             return;
         }
 
@@ -172,11 +176,10 @@ public class AgentClient {
         this.provider = createProvider(endpoint, apiKey, model);
 
         if (this.provider != null) {
-            System.out.println("[AgentClient] 已初始化: " + provider.getName()
-                    + " (来源: " + source
-                    + ", Key: " + AppConfigRepository.maskApiKey(apiKey) + ")");
+            logger.info("已初始化: {} (来源: {}, Key: {})",
+                    provider.getName(), source, AppConfigRepository.maskApiKey(apiKey));
         } else {
-            System.err.println("[AgentClient] 未找到匹配的 Provider 工厂: endpoint=" + endpoint);
+            logger.error("未找到匹配的 Provider 工厂: endpoint={}", endpoint);
             this.enabled = false;
         }
     }
@@ -187,14 +190,14 @@ public class AgentClient {
     private AgentProvider createProvider(String endpoint, String apiKey, String model) {
         for (AgentProviderFactory factory : factories) {
             if (factory.supports(endpoint, model)) {
-                System.out.println("[AgentClient] 使用工厂: " + factory.getName());
+                logger.info("使用工厂: {}", factory.getName());
                 return factory.create(endpoint, apiKey, model);
             }
         }
         // 所有工厂都不匹配 → 尝试最后一个工厂（兜底）
         if (!factories.isEmpty()) {
             AgentProviderFactory fallback = factories.get(factories.size() - 1);
-            System.out.println("[AgentClient] 使用兜底工厂: " + fallback.getName());
+            logger.info("使用兜底工厂: {}", fallback.getName());
             return fallback.create(endpoint, apiKey, model);
         }
         return null;
@@ -251,12 +254,12 @@ public class AgentClient {
             }
         }, executor).whenComplete((result, error) -> {
             if (error != null) {
-                System.err.println("[AgentClient] 请求失败: " + error.getMessage());
+                logger.error("请求失败", error);
                 if (onError != null) {
                     onError.accept("云端智能体请求失败: " + error.getMessage());
                 }
             } else {
-                System.out.println("[AgentClient] 收到建议");
+                logger.info("收到建议");
                 if (onAdviceReceived != null) {
                     onAdviceReceived.accept(result);
                 }

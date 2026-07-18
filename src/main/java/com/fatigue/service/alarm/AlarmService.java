@@ -2,6 +2,8 @@ package com.fatigue.service.alarm;
 
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.lifecycle.Lifecycle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +23,8 @@ import java.util.List;
  * </p>
  */
 public class AlarmService implements Lifecycle {
+
+    private static final Logger logger = LoggerFactory.getLogger(AlarmService.class);
 
     /** 所有注册的告警处理器 */
     private final List<AlarmHandler> handlers = new ArrayList<>();
@@ -43,7 +47,7 @@ public class AlarmService implements Lifecycle {
     public AlarmService addHandler(AlarmHandler handler) {
         if (handler != null && !handlers.contains(handler)) {
             handlers.add(handler);
-            System.out.println("[AlarmService] 注册告警处理器: " + handler.getName());
+            logger.info("注册告警处理器: {}", handler.getName());
         }
         return this;
     }
@@ -87,8 +91,7 @@ public class AlarmService implements Lifecycle {
                     anyTriggered = true;
                 }
             } catch (Exception e) {
-                System.err.println("[AlarmService] Handler " + handler.getName()
-                        + " 异常: " + e.getMessage());
+                logger.error("Handler {} 异常", handler.getName(), e);
             }
         }
 

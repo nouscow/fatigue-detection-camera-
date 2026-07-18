@@ -6,6 +6,8 @@ import com.fatigue.model.FatigueState;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.pipeline.DetectionPipeline;
 import com.fatigue.service.pipeline.PipelineResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.List;
 
@@ -25,6 +27,8 @@ import java.util.List;
  * <p>设计原则：Controller 只消费 FrameProcessingResult，不直接操作内部状态。
  */
 public class FrameProcessingService {
+
+    private static final Logger logger = LoggerFactory.getLogger(FrameProcessingService.class);
 
     private final DetectionPipeline detectionPipeline;
     private final AutoExposureService autoExposureService;
@@ -149,15 +153,14 @@ public class FrameProcessingService {
             consecutiveDarkNoFaceFrames++;
             if (consecutiveDarkNoFaceFrames >= CAMERA_OBSTRUCTION_THRESHOLD && !cameraObstructed) {
                 cameraObstructed = true;
-                System.out.println("[FrameProcessingService] 检测到摄像头可能被遮挡（连续 " +
-                        consecutiveDarkNoFaceFrames + " 帧暗帧无人脸，亮度=" +
-                        String.format("%.1f", brightness) + "）");
+                logger.warn("检测到摄像头可能被遮挡（连续 {} 帧暗帧无人脸，亮度={}）",
+                        consecutiveDarkNoFaceFrames, String.format("%.1f", brightness));
             }
         } else {
             consecutiveDarkNoFaceFrames = 0;
             if (cameraObstructed) {
                 cameraObstructed = false;
-                System.out.println("[FrameProcessingService] 摄像头遮挡已解除（亮度恢复正常）");
+                logger.info("摄像头遮挡已解除（亮度恢复正常）");
             }
         }
     }
@@ -167,18 +170,20 @@ public class FrameProcessingService {
         consecutiveDarkNoFaceFrames = 0;
         if (cameraObstructed) {
             cameraObstructed = false;
-            System.out.println("[FrameProcessingService] 摄像头遮挡已解除（检测到人脸）");
+            logger.info("摄像头遮挡已解除（检测到人脸）");
         }
     }
 
     /** 周期性诊断日志 */
     private void logDiagnostic(int frameCount, boolean faceDetected, double rawEar,
                                 double smoothedEar, boolean earValid, FatigueState state) {
-        System.out.printf("[DEBUG] 帧#%d | 人脸:%s | EAR原始:%.4f | EAR平滑:%.4f | " +
-                        "earValid:%s | 疲劳:%.1f | 状态:%s | 亮度:%.1f | 曝光调整:%d%n",
-                frameCount, faceDetected, rawEar, smoothedEar, earValid,
-                detectionPipeline.getFatigueJudge().getFatigueIndex(), state,
-                autoExposureService.getSmoothedBrightness(),
+        logger.debug("帧#{} | 人脸:{} | EAR原始:{} | EAR平滑:{} | earValid:{} | 疲劳:{} | 状态:{} | 亮度:{} | 曝光调整:{}",
+                frameCount, faceDetected,
+                String.format("%.4f", rawEar), String.format("%.4f", smoothedEar),
+                earValid,
+                String.format("%.1f", detectionPipeline.getFatigueJudge().getFatigueIndex()),
+                state,
+                String.format("%.1f", autoExposureService.getSmoothedBrightness()),
                 com.fatigue.config.AppConfig.getInstance().getAutoExposureAdjustment());
     }
 
