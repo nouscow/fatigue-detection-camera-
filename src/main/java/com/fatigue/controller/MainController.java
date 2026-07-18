@@ -522,55 +522,73 @@ public class MainController implements Initializable {
     public void shutdown() {
         logger.info("正在清理资源...");
 
-        // 1. 停止摄像头
-        if (cameraService.isRunning()) {
-            cameraService.stop();
-        }
+        // 每项资源独立 try-catch，单项失败不影响其他资源释放
+        safeCleanup("摄像头", () -> {
+            if (cameraService.isRunning()) {
+                cameraService.stop();
+            }
+        });
 
-        // 2. 释放人脸检测模型
-        faceDetectorService.release();
+        safeCleanup("人脸检测模型", () -> faceDetectorService.release());
 
-        // 3. 停止定时器
-        if (timerTimeline != null) {
-            timerTimeline.stop();
-        }
-        if (waveTimeline != null) {
-            waveTimeline.stop();
-        }
+        safeCleanup("定时器", () -> {
+            if (timerTimeline != null) {
+                timerTimeline.stop();
+            }
+            if (waveTimeline != null) {
+                waveTimeline.stop();
+            }
+        });
 
-        // 4. OCP: 通过 ServiceRegistry 释放所有已注册服务
-        serviceRegistry.shutdownAll();
+        safeCleanup("服务注册表", () -> serviceRegistry.shutdownAll());
 
-        // 5. 关闭智能体客户端
-        if (agentClient != null) {
-            agentClient.shutdown();
-        }
+        safeCleanup("智能体客户端", () -> {
+            if (agentClient != null) {
+                agentClient.shutdown();
+            }
+        });
 
-        // 5.1 停止网络状态监测
-        if (networkMonitor != null) {
-            networkMonitor.stop();
-        }
+        safeCleanup("网络状态监测", () -> {
+            if (networkMonitor != null) {
+                networkMonitor.stop();
+            }
+        });
 
-        // 6. 结束当前监测会话，刷新剩余记录
-        if (sessionService != null) {
-            sessionService.endCurrentSession(monitorStartTime, fatigueJudge.getCurrentState());
-        }
+        safeCleanup("监测会话", () -> {
+            if (sessionService != null) {
+                sessionService.endCurrentSession(monitorStartTime, fatigueJudge.getCurrentState());
+            }
+        });
 
-        // 7. 释放人脸识别服务
-        if (faceRecognitionService != null) {
-            faceRecognitionService.release();
-        }
+        safeCleanup("人脸识别服务", () -> {
+            if (faceRecognitionService != null) {
+                faceRecognitionService.release();
+            }
+        });
 
-        // 8. 关闭数据库连接池
-        try {
+        safeCleanup("数据库连接池", () -> {
             if (dbManager != null) {
                 dbManager.close();
             }
-        } catch (Exception e) {
-            // 忽略
-        }
+        });
 
         logger.info("资源清理完成");
+    }
+
+    /**
+     * 安全清理辅助方法 — 包装单项资源释放，异常不传播。
+     *
+     * <p>确保 shutdown() 中一个资源释放失败不会阻止其他资源的释放。</p>
+     *
+     * @param name 资源名称（用于日志）
+     * @param cleanup 清理操作
+     */
+    private void safeCleanup(String name, Runnable cleanup) {
+        try {
+            cleanup.run();
+        } catch (Exception e) {
+            logger.warn("清理 {} 失败: {}", name, e.getMessage());
+        }
     }
 
     /**
@@ -663,162 +681,166 @@ public class MainController implements Initializable {
      * @param frame 摄像头原始帧
      */
     private void processFrame(org.bytedeco.javacv.Frame frame) {
-        // 【Issue #5 修复】演示模式：如果处于演示模式，则跳过摄像头帧处理，直接生成模拟数据
-        if (demoMode) {
-            DemoService.DemoResult demoResult = demoService.processFrame();
-            List<FaceLandmarks> faces = demoResult.getFaces();
-            boolean faceDetected = demoResult.isFaceDetected();
-            FaceLandmarks primaryFace = demoResult.getPrimaryFace();
-            FatigueState state = demoResult.getFatigueState();
-            faceCardManager.setCurrentEar(demoResult.getRawEar(), demoResult.isEarValid());
+        try {
+            // 【Issue #5 修复】演示模式：如果处于演示模式，则跳过摄像头帧处理，直接生成模拟数据
+            if (demoMode) {
+                DemoService.DemoResult demoResult = demoService.processFrame();
+                List<FaceLandmarks> faces = demoResult.getFaces();
+                boolean faceDetected = demoResult.isFaceDetected();
+                FaceLandmarks primaryFace = demoResult.getPrimaryFace();
+                FatigueState state = demoResult.getFatigueState();
+                faceCardManager.setCurrentEar(demoResult.getRawEar(), demoResult.isEarValid());
 
-            // 演示模式下的帧率计算
+                // 演示模式下的帧率计算
+                fpsFrameCount++;
+                long now = System.currentTimeMillis();
+                double displayFps = 0;
+                if (now - lastFpsTime >= 1000) {
+                    displayFps = fpsFrameCount * 1000.0 / (now - lastFpsTime);
+                    fpsFrameCount = 0;
+                    lastFpsTime = now;
+                }
+
+                final double finalDisplayFps = displayFps;
+                final boolean detected = faceDetected;
+                final FaceLandmarks finalPrimaryFace = primaryFace;
+                final FatigueState finalState = state;
+
+                Platform.runLater(() -> {
+                    // 演示模式画面（复用 Canvas，避免每帧创建新对象）
+                    if (demoCanvas == null) {
+                        demoCanvas = new javafx.scene.canvas.Canvas(640, 480);
+                    }
+                    javafx.scene.canvas.GraphicsContext gc = demoCanvas.getGraphicsContext2D();
+                    gc.clearRect(0, 0, 640, 480);
+                    gc.setFill(javafx.scene.paint.Color.BLACK);
+                    gc.fillRect(0, 0, 640, 480);
+                    gc.setFill(javafx.scene.paint.Color.WHITE);
+                    gc.fillText("演示模式", 300, 240);
+                    gc.setFill(javafx.scene.paint.Color.GRAY);
+                    gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
+                    videoView.setImage(demoCanvas.snapshot(null, null));
+
+                    videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
+                    faceCardManager.updateFaceList(faces, null);
+
+                    if (faceCountBadge != null) {
+                        faceCountBadge.setText(String.valueOf(faces.size()));
+                    }
+                    if (finalDisplayFps > 0) {
+                        fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
+                    }
+                    if (detected && finalPrimaryFace != null) {
+                        resolutionLabel.setText(String.format("演示: %d×%d",
+                                finalPrimaryFace.getImageWidth(), finalPrimaryFace.getImageHeight()));
+                    } else {
+                        resolutionLabel.setText("演示: 模拟数据");
+                    }
+
+                    // 告警逻辑（委托给 AlarmService — OCP: 状态变化自动分发给所有 Handler）
+                    alarmService.update(finalState);
+
+                    if (detected) {
+                        modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
+                    } else {
+                        modelLabel.setText("演示: FaceMesh (模拟)");
+                    }
+                    statusIndicator.setFill(Color.web("#FFFF00"));
+                });
+                return;
+            }
+
+            // 【重构阶段二】使用 FrameProcessingService 处理帧（Pipeline + EAR平滑 + 疲劳判定 + 遮挡检测）
+            FrameProcessingResult result = frameProcessingService.processFrame(frame);
+
+            // 注意：frameConverter.convert() 仍需在 Pipeline 处理后调用，因为 Pipeline 不返回 JavaFX Image
+            javafx.scene.image.Image fxImage = frameConverter.convert(frame);
+
+            // 从 FrameProcessingResult 提取数据供后续使用
+            List<FaceLandmarks> faces = result.getFaces();
+            boolean faceDetected = result.isFaceDetected();
+            FaceLandmarks primaryFace = result.getPrimaryFace();
+            FatigueState state = result.getFatigueState();
+
+            faceCardManager.setCurrentEar(result.getSmoothedEar(), result.isEarValid());
+
+            // Step 5: 帧率计算
             fpsFrameCount++;
             long now = System.currentTimeMillis();
-            double displayFps = 0;
+            double fps = 0;
             if (now - lastFpsTime >= 1000) {
-                displayFps = fpsFrameCount * 1000.0 / (now - lastFpsTime);
+                fps = fpsFrameCount * 1000.0 / (now - lastFpsTime);
                 fpsFrameCount = 0;
                 lastFpsTime = now;
             }
 
-            final double finalDisplayFps = displayFps;
+            // Step 5.5: 人脸识别联动 — 更新识别到的人员、关联会话
+            PipelineResult pipelineResult = result.getPipelineResult();
+            Person identified = pipelineResult.getIdentifiedPerson();
+            if (identified != null && sessionService != null) {
+                sessionService.updateIdentifiedPerson(identified);
+            }
+
+            // Step 5.6: 缓冲当前帧检测记录到数据库
+            if (sessionService != null) {
+                sessionService.bufferCurrentRecord(pipelineResult);
+            }
+
+            // Step 6: 在 UI 线程更新界面
+            final double displayFps = fps;
             final boolean detected = faceDetected;
-            final FaceLandmarks finalPrimaryFace = primaryFace;
             final FatigueState finalState = state;
-
             Platform.runLater(() -> {
-                // 演示模式画面（复用 Canvas，避免每帧创建新对象）
-                if (demoCanvas == null) {
-                    demoCanvas = new javafx.scene.canvas.Canvas(640, 480);
+                // 更新视频画面
+                if (fxImage != null) {
+                    videoView.setImage(fxImage);
                 }
-                javafx.scene.canvas.GraphicsContext gc = demoCanvas.getGraphicsContext2D();
-                gc.clearRect(0, 0, 640, 480);
-                gc.setFill(javafx.scene.paint.Color.BLACK);
-                gc.fillRect(0, 0, 640, 480);
-                gc.setFill(javafx.scene.paint.Color.WHITE);
-                gc.fillText("演示模式", 300, 240);
-                gc.setFill(javafx.scene.paint.Color.GRAY);
-                gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
-                videoView.setImage(demoCanvas.snapshot(null, null));
 
-                videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
-                faceCardManager.updateFaceList(faces, null);
+                // 绘制所有人脸的眼部关键点叠加层
+                videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
 
+                // 更新多脸监测卡片列表（右侧面板）
+                faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
+
+                // 更新人脸计数徽标
                 if (faceCountBadge != null) {
                     faceCountBadge.setText(String.valueOf(faces.size()));
                 }
-                if (finalDisplayFps > 0) {
-                    fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
+
+                // 更新帧率
+                if (displayFps > 0) {
+                    fpsLabel.setText(String.format("%.1f fps", displayFps));
                 }
-                if (detected && finalPrimaryFace != null) {
-                    resolutionLabel.setText(String.format("演示: %d×%d",
-                            finalPrimaryFace.getImageWidth(), finalPrimaryFace.getImageHeight()));
-                } else {
-                    resolutionLabel.setText("演示: 模拟数据");
+
+                // 更新底部分辨率
+                if (detected && primaryFace != null) {
+                    resolutionLabel.setText(String.format("画境: %d×%d",
+                            primaryFace.getImageWidth(), primaryFace.getImageHeight()));
                 }
+
+                // 更新遮挡提示叠加层
+                videoRenderer.updateOcclusionHintUI();
 
                 // 告警逻辑（委托给 AlarmService — OCP: 状态变化自动分发给所有 Handler）
                 alarmService.update(finalState);
 
+                // 更新底部模型状态
                 if (detected) {
-                    modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
+                    modelLabel.setText(String.format("模型: FaceMesh (%d pts)", faces.size() * 478));
                 } else {
-                    modelLabel.setText("演示: FaceMesh (模拟)");
+                    modelLabel.setText("模型: FaceMesh (等待)");
                 }
-                statusIndicator.setFill(Color.web("#FFFF00"));
+
+                // 更新网络状态（仅在有网络检测功能时）
+                // 网络状态更新已在 startNetworkMonitor() 中处理
             });
-            return;
+        } catch (Exception e) {
+            logger.error("帧处理异常（不影响后续帧）", e);
+        } finally {
+            // 关键：确保克隆帧的原生内存始终释放（CameraService.clone() 分配的 ~920KB buffer）
+            // 即使处理过程中抛出异常，也必须释放，否则原生内存泄漏
+            frame.close();
         }
-
-        // 【重构阶段二】使用 FrameProcessingService 处理帧（Pipeline + EAR平滑 + 疲劳判定 + 遮挡检测）
-        FrameProcessingResult result = frameProcessingService.processFrame(frame);
-
-        // 注意：frameConverter.convert() 仍需在 Pipeline 处理后调用，因为 Pipeline 不返回 JavaFX Image
-        javafx.scene.image.Image fxImage = frameConverter.convert(frame);
-
-        // 从 FrameProcessingResult 提取数据供后续使用
-        List<FaceLandmarks> faces = result.getFaces();
-        boolean faceDetected = result.isFaceDetected();
-        FaceLandmarks primaryFace = result.getPrimaryFace();
-        FatigueState state = result.getFatigueState();
-
-        faceCardManager.setCurrentEar(result.getSmoothedEar(), result.isEarValid());
-
-        // Step 5: 帧率计算
-        fpsFrameCount++;
-        long now = System.currentTimeMillis();
-        double fps = 0;
-        if (now - lastFpsTime >= 1000) {
-            fps = fpsFrameCount * 1000.0 / (now - lastFpsTime);
-            fpsFrameCount = 0;
-            lastFpsTime = now;
-        }
-
-        // Step 5.5: 人脸识别联动 — 更新识别到的人员、关联会话
-        PipelineResult pipelineResult = result.getPipelineResult();
-        Person identified = pipelineResult.getIdentifiedPerson();
-        if (identified != null && sessionService != null) {
-            sessionService.updateIdentifiedPerson(identified);
-        }
-
-        // Step 5.6: 缓冲当前帧检测记录到数据库
-        if (sessionService != null) {
-            sessionService.bufferCurrentRecord(pipelineResult);
-        }
-
-        // Step 6: 在 UI 线程更新界面
-        final double displayFps = fps;
-        final boolean detected = faceDetected;
-        final FatigueState finalState = state;
-        Platform.runLater(() -> {
-            // 更新视频画面
-            if (fxImage != null) {
-                videoView.setImage(fxImage);
-            }
-
-            // 绘制所有人脸的眼部关键点叠加层
-            videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
-
-            // 更新多脸监测卡片列表（右侧面板）
-            faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
-
-            // 更新人脸计数徽标
-            if (faceCountBadge != null) {
-                faceCountBadge.setText(String.valueOf(faces.size()));
-            }
-
-            // 更新帧率
-            if (displayFps > 0) {
-                fpsLabel.setText(String.format("%.1f fps", displayFps));
-            }
-
-            // 更新底部分辨率
-            if (detected && primaryFace != null) {
-                resolutionLabel.setText(String.format("画境: %d×%d",
-                        primaryFace.getImageWidth(), primaryFace.getImageHeight()));
-            }
-
-            // 更新遮挡提示叠加层
-            videoRenderer.updateOcclusionHintUI();
-
-            // 告警逻辑（委托给 AlarmService — OCP: 状态变化自动分发给所有 Handler）
-            alarmService.update(finalState);
-
-            // 更新底部模型状态
-            if (detected) {
-                modelLabel.setText(String.format("模型: FaceMesh (%d pts)", faces.size() * 478));
-            } else {
-                modelLabel.setText("模型: FaceMesh (等待)");
-            }
-
-            // 更新网络状态（仅在有网络检测功能时）
-            // 网络状态更新已在 startNetworkMonitor() 中处理
-        });
-
-        // 释放克隆帧的原生内存（CameraService.clone() 分配的 buffer 必须手动释放）
-        // 必须在所有 frame 使用完成后才能释放（包括 frameConverter.convert）
-        frame.close();
     }
 
     // ========== 离线演示模式 ==========

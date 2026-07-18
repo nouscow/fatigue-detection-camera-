@@ -133,6 +133,28 @@ public class PipelineResult {
         );
     }
 
+    /**
+     * 创建异常兜底的空结果。
+     *
+     * <p>当检测管线发生未预期异常时返回此结果，
+     * 保证 UI 层始终能收到有效的 PipelineResult 而不会崩溃。</p>
+     */
+    public static PipelineResult empty() {
+        return new PipelineResult(
+            Collections.emptyList(),
+            -1.0,
+            false,
+            FaceQuality.INVALID,
+            0.0,
+            FatigueState.NORMAL,
+            0.0,
+            0.0,
+            0.0,
+            null,
+            null
+        );
+    }
+
     // ========== Getters ==========
 
     public List<FaceLandmarks> getDetectedFaces() {

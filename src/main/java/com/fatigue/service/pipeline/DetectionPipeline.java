@@ -127,98 +127,103 @@ public class DetectionPipeline {
      * @return 结构化的检测结果
      */
     public PipelineResult processFrame(Frame frame) {
-        // Step 1: 自动曝光调整
-        if (exposureService != null) {
-            exposureService.update(frame);
-        }
+        try {
+            // Step 1: 自动曝光调整
+            if (exposureService != null) {
+                exposureService.update(frame);
+            }
 
-        // Step 2: 人脸检测（多脸模式）
-        List<FaceLandmarks> faces = faceDetector.detectAll(frame);
+            // Step 2: 人脸检测（多脸模式）
+            List<FaceLandmarks> faces = faceDetector.detectAll(frame);
 
-        // Step 3: 无人脸处理 — 注入伪睁眼EAR，执行平滑+疲劳判定后返回
-        if (faces == null || faces.isEmpty()) {
-            noFaceFrameCount++;
-            double smoothedEar = applyEarSmoothing(false, false, -1);
-            fatigueJudge.update(smoothedEar, AppConfig.getInstance().getEarThreshold(), 0.1);
-            checkFaceTimeout();
-            return new PipelineResult(
-                Collections.emptyList(), -1.0, false, FaceQuality.INVALID,
-                fatigueJudge.getFatigueIndex(), fatigueJudge.getCurrentState(),
-                AppConfig.getInstance().getEarThreshold(), 0.1, smoothedEar,
-                null, null
-            );
-        }
+            // Step 3: 无人脸处理 — 注入伪睁眼EAR，执行平滑+疲劳判定后返回
+            if (faces == null || faces.isEmpty()) {
+                noFaceFrameCount++;
+                double smoothedEar = applyEarSmoothing(false, false, -1);
+                fatigueJudge.update(smoothedEar, AppConfig.getInstance().getEarThreshold(), 0.1);
+                checkFaceTimeout();
+                return new PipelineResult(
+                    Collections.emptyList(), -1.0, false, FaceQuality.INVALID,
+                    fatigueJudge.getFatigueIndex(), fatigueJudge.getCurrentState(),
+                    AppConfig.getInstance().getEarThreshold(), 0.1, smoothedEar,
+                    null, null
+                );
+            }
 
-        // Step 4: 选取最佳质量的人脸
-        FaceLandmarks bestFace = selectBestFace(faces);
-        noFaceFrameCount = 0;
+            // Step 4: 选取最佳质量的人脸
+            FaceLandmarks bestFace = selectBestFace(faces);
+            noFaceFrameCount = 0;
 
-        // Step 5: EAR计算
-        double avgEar = earCalculator.calculateAverageEar(bestFace);
-        boolean earValid = avgEar >= 0;
+            // Step 5: EAR计算
+            double avgEar = earCalculator.calculateAverageEar(bestFace);
+            boolean earValid = avgEar >= 0;
 
-        // Step 6: EAR 平滑（min-filter）
-        double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
+            // Step 6: EAR 平滑（min-filter）
+            double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
 
-        // Step 7: 基线更新（仅当EAR有效时）+ 自适应阈值
-        double threshold = AppConfig.getInstance().getEarThreshold();
-        if (earValid) {
-            earCalculator.updateBaseline(avgEar);
-            threshold = earCalculator.getCalibratedThreshold(threshold);
-        }
+            // Step 7: 基线更新（仅当EAR有效时）+ 自适应阈值
+            double threshold = AppConfig.getInstance().getEarThreshold();
+            if (earValid) {
+                earCalculator.updateBaseline(avgEar);
+                threshold = earCalculator.getCalibratedThreshold(threshold);
+            }
 
-        // Step 8: 确定置信度（基于人脸质量 + EAR有效性）
-        double confidence = computeConfidence(bestFace, earValid);
+            // Step 8: 确定置信度（基于人脸质量 + EAR有效性）
+            double confidence = computeConfidence(bestFace, earValid);
 
-        // Step 9: 疲劳判定（使用平滑后的EAR）
-        fatigueJudge.update(smoothedEar, threshold, confidence);
-        FatigueState fatigueState = fatigueJudge.getCurrentState();
+            // Step 9: 疲劳判定（使用平滑后的EAR）
+            fatigueJudge.update(smoothedEar, threshold, confidence);
+            FatigueState fatigueState = fatigueJudge.getCurrentState();
 
-        // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
-        Person identifiedPerson = null;
-        Map<Integer, Person> faceIdentities;
-        faceRecognitionFrameCount++;
-        if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
-            if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL) {
-                // 执行识别并更新缓存
-                faceRecognitionFrameCount = 0;
-                cachedFaceIdentities = new HashMap<>();
+            // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
+            Person identifiedPerson = null;
+            Map<Integer, Person> faceIdentities;
+            faceRecognitionFrameCount++;
+            if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
+                if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL) {
+                    // 执行识别并更新缓存
+                    faceRecognitionFrameCount = 0;
+                    cachedFaceIdentities = new HashMap<>();
+                    for (int i = 0; i < faces.size(); i++) {
+                        Person p = identifyFace(frame, faces.get(i));
+                        cachedFaceIdentities.put(i, p);
+                    }
+                }
+                // 使用缓存（或刚更新的）识别结果
+                faceIdentities = new HashMap<>(cachedFaceIdentities);
+                // 从缓存中获取 bestFace 的识别结果
                 for (int i = 0; i < faces.size(); i++) {
-                    Person p = identifyFace(frame, faces.get(i));
-                    cachedFaceIdentities.put(i, p);
+                    if (faces.get(i) == bestFace && cachedFaceIdentities.containsKey(i)) {
+                        identifiedPerson = cachedFaceIdentities.get(i);
+                        break;
+                    }
                 }
+            } else {
+                faceIdentities = new HashMap<>();
+                cachedFaceIdentities.clear();
             }
-            // 使用缓存（或刚更新的）识别结果
-            faceIdentities = new HashMap<>(cachedFaceIdentities);
-            // 从缓存中获取 bestFace 的识别结果
-            for (int i = 0; i < faces.size(); i++) {
-                if (faces.get(i) == bestFace && cachedFaceIdentities.containsKey(i)) {
-                    identifiedPerson = cachedFaceIdentities.get(i);
-                    break;
-                }
-            }
-        } else {
-            faceIdentities = new HashMap<>();
-            cachedFaceIdentities.clear();
+
+            // Step 11: 人脸丢失超时检查
+            checkFaceTimeout();
+
+            // Step 12: 构建结果
+            return new PipelineResult(
+                faces,
+                avgEar,
+                earValid,
+                bestFace.getQuality(),
+                fatigueJudge.getFatigueIndex(),
+                fatigueState,
+                threshold,
+                confidence,
+                smoothedEar,
+                identifiedPerson,
+                faceIdentities
+            );
+        } catch (Exception e) {
+            logger.error("检测管线处理帧时发生异常", e);
+            return PipelineResult.empty();
         }
-
-        // Step 11: 人脸丢失超时检查
-        checkFaceTimeout();
-
-        // Step 12: 构建结果
-        return new PipelineResult(
-            faces,
-            avgEar,
-            earValid,
-            bestFace.getQuality(),
-            fatigueJudge.getFatigueIndex(),
-            fatigueState,
-            threshold,
-            confidence,
-            smoothedEar,
-            identifiedPerson,
-            faceIdentities
-        );
     }
 
     /**
