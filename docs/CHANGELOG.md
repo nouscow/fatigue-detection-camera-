@@ -5,6 +5,41 @@
 
 ---
 
+## 2026-07-18 · 全局异常处理：ErrorCode + BusinessException + try-finally 帧释放
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 背景
+
+项目存在多处异常处理缺陷：`DetectionPipeline.processFrame()` 无 try-catch，异常直接向上传播；`MainController.processFrame()` 中 `frame.close()` 不在 finally 块中，异常时 ~920KB/帧原生内存泄漏；`MainController.shutdown()` 仅数据库关闭有 try-catch，其他资源释放无保护。本次引入结构化异常体系并修复关键内存泄漏。
+
+### 新增文件（2 个）
+
+| 文件 | 说明 |
+|------|------|
+| `src/main/java/com/fatigue/exception/ErrorCode.java` | 错误码枚举：18 个错误码覆盖 8 个模块（摄像头/模型/管线/识别/数据库/配置/智能体/视频 + 通用） |
+| `src/main/java/com/fatigue/exception/BusinessException.java` | 业务异常基类：携带 ErrorCode，支持 4 种构造方式（ErrorCode / +message / +cause / +message+cause） |
+
+### 修改文件（4 个）
+
+| 文件 | 改动 |
+|------|------|
+| `MainController.java` | **关键修复**：`processFrame()` 添加 try-catch-finally，确保 `frame.close()` 始终执行，消除 ~920KB/帧原生内存泄漏；`shutdown()` 重构为 `safeCleanup()` 模式，9 项资源各自独立 try-catch |
+| `DetectionPipeline.java` | `processFrame()` 外层 try-catch，异常时返回 `PipelineResult.empty()` 安全降级，保证管线不中断 |
+| `PipelineResult.java` | 新增 `static PipelineResult empty()` 工厂方法，用于异常恢复的安全降级结果 |
+| `module-info.java` | 添加 `opens com.fatigue.exception;` |
+
+### 关键修复
+
+**原生内存泄漏（严重）**：`MainController.processFrame()` 中 `frame.close()` 位于方法末尾，如果帧处理过程中任何步骤抛出异常，该行不会执行。`Frame.clone()` 分配的 ~920KB 原生内存不会被释放，30fps 下数分钟即可耗尽 RAM。修复方式：将方法体包裹在 try-finally 中，`frame.close()` 移入 finally 块。
+
+### 验证结果
+
+- 编译通过（78 个源文件）
+- 100 个单元测试全部通过
+
+---
+
 ## 2026-07-18 · 日志系统改造：引入 SLF4J + Logback 替换所有 System.out/err
 
 **参与人**：designer 樊（QoderWork 辅助）
