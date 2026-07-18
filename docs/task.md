@@ -136,6 +136,33 @@
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
 
+### D12-D16：工业级改造（并行推进）
+
+> 来源：advise.md 第十四项带 Y 的改造建议
+
+- [ ] ⬜ **[P1] 日志系统改造**（designer 樊）
+  - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
+  - 创建 `logback.xml` 配置（控制台 + 文件归档，保留 30 天，上限 100MB）
+  - 涉及 20+ 个文件：App, Launcher, MainController, SettingsDialog, FaceDetectorService, CameraService 等
+- [ ] ⬜ **[P1] 全局异常处理**（designer 樊）
+  - 定义 `ErrorCode` 错误码枚举（摄像头/模型/数据库/配置/检测等）
+  - 定义 `BusinessException` 业务异常基类
+  - 关键入口（DetectionPipeline、MainController）统一 try-catch
+- [ ] ⬜ **[P2] 审计日志**（designer 樊）
+  - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
+- [ ] ⬜ **[P1] 测试覆盖率提升**（coder 李）
+  - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
+  - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
+  - 目标：核心业务逻辑覆盖率 > 80%
+- [ ] ⬜ **[P2] 代码质量工具**（ppter 沈）
+  - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
+  - 接入 Spotless 代码格式化（Google Java Format）
+  - 执行 `mvnw spotless:apply` 格式化现有代码
+- [ ] ⬜ **[P2] README 优化**（ppter 沈）
+  - 补充项目架构说明、模块职责
+  - 补充快速启动指南（环境要求、构建命令、运行方式）
+  - 补充开发指南（目录结构、编码规范、测试方法）
+
 ---
 
 ## 四、D17-D20 答辩冲刺（07-24~07-27）⬜
@@ -218,7 +245,13 @@
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
 | **P1** | **UI 切换功能实现** | **coder 李** |
+| **P1** | **日志系统改造** | **designer 樊** |
+| **P1** | **全局异常处理** | **designer 樊** |
+| **P1** | **测试覆盖率提升** | **coder 李** |
 | P2 | **UI 切换配色设计** | **ppter 沈** |
+| P2 | **代码质量工具接入** | **ppter 沈** |
+| P2 | **README 优化** | **ppter 沈** |
+| P2 | 审计日志 | designer 樊 |
 | P2 | 录制 v2 演示视频 | ppter 沈 |
 | P2 | 整理用户手册反馈 | ppter 沈 |
 | P2 | 回归测试复测 | 全员 |
