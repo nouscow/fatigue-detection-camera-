@@ -35,10 +35,15 @@ import java.io.File;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * 「个人档案」设置面板 — 人员管理 + 历史会话。
  */
 public class ProfilePanel implements SettingsPanel {
+
+    private static final Logger logger = LoggerFactory.getLogger(ProfilePanel.class);
 
     private final SettingsContext ctx;
     private final VBox root;
@@ -256,7 +261,7 @@ public class ProfilePanel implements SettingsPanel {
                     );
                 }
             } catch (Exception ex) {
-                System.err.println("[ProfilePanel] 搜索失败: " + ex.getMessage());
+                logger.warn("搜索失败", ex);
             }
         });
 
@@ -278,7 +283,7 @@ public class ProfilePanel implements SettingsPanel {
             sessionListView.getItems().clear();
             profileStats.setText(String.format("共 %d 人 | 0 次会话 | 总监测 0 小时", persons.size()));
         } catch (Exception ex) {
-            System.err.println("[ProfilePanel] 加载人员列表失败: " + ex.getMessage());
+            logger.error("加载人员列表失败", ex);
             profileStats.setText("数据库连接失败: " + ex.getMessage());
         }
     }

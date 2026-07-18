@@ -1,5 +1,8 @@
 package com.fatigue.db;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.sql.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,6 +26,8 @@ import java.util.Map;
  */
 public class AppConfigRepository {
 
+    private static final Logger logger = LoggerFactory.getLogger(AppConfigRepository.class);
+
     /** XOR 伪加密密钥（简单混淆，防止数据库明文暴露） */
     private static final byte[] CRYPTO_KEY = "FatigueDetection2026".getBytes();
 
@@ -41,7 +46,7 @@ public class AppConfigRepository {
      */
     public void save(String key, String value, boolean sensitive) {
         if (!dbManager.isInitialized()) {
-            System.out.println("[AppConfigRepo] 数据库未初始化，跳过保存: " + key);
+            logger.info("数据库未初始化，跳过保存: {}", key);
             return;
         }
 
@@ -57,7 +62,7 @@ public class AppConfigRepository {
             ps.setBoolean(3, sensitive);
             ps.executeUpdate();
         } catch (SQLException e) {
-            System.err.println("[AppConfigRepo] 保存配置失败 (" + key + "): " + e.getMessage());
+            logger.error("保存配置失败 ({})", key, e);
         }
     }
 
@@ -86,7 +91,7 @@ public class AppConfigRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[AppConfigRepo] 读取配置失败 (" + key + "): " + e.getMessage());
+            logger.error("读取配置失败 ({})", key, e);
         }
         return defaultValue;
     }
@@ -103,7 +108,7 @@ public class AppConfigRepository {
             ps.setString(1, key);
             ps.executeUpdate();
         } catch (SQLException e) {
-            System.err.println("[AppConfigRepo] 删除配置失败 (" + key + "): " + e.getMessage());
+            logger.error("删除配置失败 ({})", key, e);
         }
     }
 
@@ -129,7 +134,7 @@ public class AppConfigRepository {
                 result.put(shortKey, encrypted ? decrypt(value) : value);
             }
         } catch (SQLException e) {
-            System.err.println("[AppConfigRepo] 加载 agent 配置失败: " + e.getMessage());
+            logger.error("加载 agent 配置失败", e);
         }
         return result;
     }
@@ -192,7 +197,7 @@ public class AppConfigRepository {
             }
             return new String(decrypted, java.nio.charset.StandardCharsets.UTF_8);
         } catch (Exception e) {
-            System.err.println("[AppConfigRepo] 解密失败: " + e.getMessage());
+            logger.error("解密失败", e);
             return "";
         }
     }

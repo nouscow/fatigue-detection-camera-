@@ -2,6 +2,8 @@ package com.fatigue.service;
 
 import org.bytedeco.javacv.FFmpegFrameGrabber;
 import org.bytedeco.javacv.Frame;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 
@@ -14,6 +16,8 @@ import java.io.File;
  * <p>用途：无摄像头环境下的离线演示（答辩展示、功能测试等）。</p>
  */
 public class VideoFileService implements FrameSource {
+
+    private static final Logger logger = LoggerFactory.getLogger(VideoFileService.class);
 
     /** 帧回调 */
     private CameraService.FrameCallback callback;
@@ -68,15 +72,14 @@ public class VideoFileService implements FrameSource {
         grabber.setImageHeight(480);
         grabber.start();
 
-        System.out.println("[VideoFileService] 视频已加载: " + videoFile.getName()
-                + " (" + grabber.getImageWidth() + "x" + grabber.getImageHeight()
-                + ", " + grabber.getFrameRate() + " fps)");
+        logger.info("视频已加载: {} ({}x{}, {} fps)", videoFile.getName(),
+                grabber.getImageWidth(), grabber.getImageHeight(), grabber.getFrameRate());
     }
 
     @Override
     public void start() throws Exception {
         if (running) {
-            System.out.println("[VideoFileService] 已在播放中");
+            logger.info("已在播放中");
             return;
         }
 
@@ -89,8 +92,7 @@ public class VideoFileService implements FrameSource {
         playThread.setDaemon(true);
         playThread.start();
 
-        System.out.println("[VideoFileService] 开始播放: " + currentFile.getName()
-                + (loop ? " (循环)" : ""));
+        logger.info("开始播放: {}{}", currentFile.getName(), loop ? " (循环)" : "");
     }
 
     @Override
@@ -110,12 +112,12 @@ public class VideoFileService implements FrameSource {
                 grabber.stop();
                 grabber.release();
             } catch (Exception e) {
-                System.err.println("[VideoFileService] 释放资源失败: " + e.getMessage());
+                logger.error("释放资源失败", e);
             }
             grabber = null;
         }
 
-        System.out.println("[VideoFileService] 已停止播放");
+        logger.info("已停止播放");
     }
 
     @Override
@@ -164,11 +166,11 @@ public class VideoFileService implements FrameSource {
                 if (frame == null) {
                     // 视频播放完毕
                     if (loop) {
-                        System.out.println("[VideoFileService] 视频播放完毕，重新开始");
+                        logger.info("视频播放完毕，重新开始");
                         grabber.restart();
                         continue;
                     } else {
-                        System.out.println("[VideoFileService] 视频播放完毕");
+                        logger.info("视频播放完毕");
                         running = false;
                         break;
                     }
@@ -193,7 +195,7 @@ public class VideoFileService implements FrameSource {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                System.err.println("[VideoFileService] 播放异常: " + e.getMessage());
+                logger.error("播放异常", e);
             }
         }
     }

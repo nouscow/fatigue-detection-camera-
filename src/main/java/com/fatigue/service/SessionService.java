@@ -7,6 +7,8 @@ import com.fatigue.db.entity.Record;
 import com.fatigue.db.entity.Session;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.pipeline.PipelineResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 会话管理服务 — 管理监测会话的生命周期与记录缓冲。
@@ -21,6 +23,8 @@ import com.fatigue.service.pipeline.PipelineResult;
  * <p>从 MainController 提取（阶段二 2d），原 startNewSession / endCurrentSession / bufferCurrentRecord。</p>
  */
 public class SessionService {
+
+    private static final Logger logger = LoggerFactory.getLogger(SessionService.class);
 
     private static final int RECORD_FLUSH_INTERVAL = 30;
 
@@ -57,16 +61,16 @@ public class SessionService {
             dbManager.init();
 
             if (!dbManager.isInitialized()) {
-                System.out.println("[SessionService] 数据库未启用，Session/Record 持久化不可用");
+                logger.info("数据库未启用，Session/Record 持久化不可用");
                 return false;
             }
 
             faceDataRepository = new FaceDataRepository(dbManager);
-            System.out.println("[SessionService] FaceDataRepository 已初始化" +
-                    (dbManager.isUsingFallback() ? "（H2 降级模式）" : ""));
+            logger.info("FaceDataRepository 已初始化{}",
+                    dbManager.isUsingFallback() ? "（H2 降级模式）" : "");
             return true;
         } catch (Exception e) {
-            System.err.println("[SessionService] 数据库初始化失败: " + e.getMessage());
+            logger.error("数据库初始化失败", e);
             faceDataRepository = null;
             return false;
         }
@@ -87,10 +91,10 @@ public class SessionService {
             long sessionId = faceDataRepository.insertSession(currentSession);
             if (sessionId > 0) {
                 currentSession.setId(sessionId);
-                System.out.println("[SessionService] 新会话已创建: sessionId=" + sessionId);
+                logger.info("新会话已创建: sessionId={}", sessionId);
             }
         } catch (Exception e) {
-            System.err.println("[SessionService] 创建会话失败: " + e.getMessage());
+            logger.error("创建会话失败", e);
             currentSession = null;
         }
     }
@@ -107,7 +111,7 @@ public class SessionService {
             // 刷新缓冲区中剩余的 Record
             int flushed = faceDataRepository.flushRecords();
             if (flushed > 0) {
-                System.out.println("[SessionService] 刷新剩余 " + flushed + " 条记录");
+                logger.info("刷新剩余 {} 条记录", flushed);
             }
 
             // 汇总会话统计
@@ -118,13 +122,12 @@ public class SessionService {
             currentSession.setFinalState(currentState.name());
 
             faceDataRepository.endSession(currentSession);
-            System.out.println("[SessionService] 会话已结束: sessionId=" + currentSession.getId() +
-                    ", 时长=" + elapsed + "s");
+            logger.info("会话已结束: sessionId={}, 时长={}s", currentSession.getId(), elapsed);
             currentSession = null;
             recordFlushCounter = 0;
             lastIdentifiedPerson = null;
         } catch (Exception e) {
-            System.err.println("[SessionService] 结束会话失败: " + e.getMessage());
+            logger.error("结束会话失败", e);
             currentSession = null;
         }
     }

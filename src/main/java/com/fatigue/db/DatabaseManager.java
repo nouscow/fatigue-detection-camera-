@@ -4,6 +4,9 @@ import com.fatigue.config.AppConfig;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -30,6 +33,8 @@ import java.util.stream.Collectors;
  */
 public class DatabaseManager {
 
+    private static final Logger logger = LoggerFactory.getLogger(DatabaseManager.class);
+
     private HikariDataSource dataSource;
     private boolean initialized = false;
     private boolean usingFallback = false;
@@ -49,7 +54,7 @@ public class DatabaseManager {
 
         // 检查数据库是否启用
         if (!config.isDatabaseEnabled()) {
-            System.out.println("[DatabaseManager] 数据库已禁用，跳过初始化");
+            logger.info("数据库已禁用，跳过初始化");
             return;
         }
 
@@ -58,15 +63,15 @@ public class DatabaseManager {
             dataSource = createPostgresDataSource(config);
             // 测试连接
             try (Connection conn = dataSource.getConnection()) {
-                System.out.println("[DatabaseManager] PostgreSQL 连接成功");
+                logger.info("PostgreSQL 连接成功");
             }
             initialized = true; // 先标记，让 initSchema() 内的 getConnection() 可用
             usingFallback = false;
             initSchema();
-            System.out.println("[DatabaseManager] 数据库初始化完成 (PostgreSQL)");
+            logger.info("数据库初始化完成 (PostgreSQL)");
         } catch (Exception e) {
-            System.err.println("[DatabaseManager] PostgreSQL 连接失败: " + e.getMessage());
-            System.out.println("[DatabaseManager] 尝试降级到 H2 内存数据库...");
+            logger.error("PostgreSQL 连接失败", e);
+            logger.info("尝试降级到 H2 内存数据库...");
             initialized = false;
 
             try {
@@ -76,15 +81,15 @@ public class DatabaseManager {
                 }
                 dataSource = createH2DataSource(config);
                 try (Connection conn = dataSource.getConnection()) {
-                    System.out.println("[DatabaseManager] H2 内存数据库连接成功");
+                    logger.info("H2 内存数据库连接成功");
                 }
                 initialized = true; // 先标记
                 usingFallback = true;
                 initSchema();
-                System.out.println("[DatabaseManager] 数据库初始化完成 (H2 降级模式)");
+                logger.info("数据库初始化完成 (H2 降级模式)");
             } catch (Exception h2Ex) {
-                System.err.println("[DatabaseManager] H2 降级也失败: " + h2Ex.getMessage());
-                System.err.println("[DatabaseManager] 数据库功能将不可用");
+                logger.error("H2 降级也失败", h2Ex);
+                logger.error("数据库功能将不可用");
                 initialized = false;
             }
         }
@@ -123,7 +128,7 @@ public class DatabaseManager {
     public synchronized void close() {
         if (dataSource != null && !dataSource.isClosed()) {
             dataSource.close();
-            System.out.println("[DatabaseManager] 连接池已关闭");
+            logger.info("连接池已关闭");
         }
         initialized = false;
     }
@@ -134,7 +139,7 @@ public class DatabaseManager {
     private void initSchema() {
         String sql = loadSchemaSql();
         if (sql == null || sql.isEmpty()) {
-            System.err.println("[DatabaseManager] 未找到 schema.sql，跳过建表");
+            logger.warn("未找到 schema.sql，跳过建表");
             return;
         }
 
@@ -148,9 +153,9 @@ public class DatabaseManager {
                     stmt.execute(trimmed);
                 }
             }
-            System.out.println("[DatabaseManager] 数据库表结构初始化完成");
+            logger.info("数据库表结构初始化完成");
         } catch (SQLException e) {
-            System.err.println("[DatabaseManager] 建表失败: " + e.getMessage());
+            logger.error("建表失败", e);
         }
     }
 
@@ -164,7 +169,7 @@ public class DatabaseManager {
                 return reader.lines().collect(Collectors.joining("\n"));
             }
         } catch (Exception e) {
-            System.err.println("[DatabaseManager] 加载 schema.sql 失败: " + e.getMessage());
+            logger.error("加载 schema.sql 失败", e);
             return null;
         }
     }

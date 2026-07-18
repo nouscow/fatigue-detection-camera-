@@ -3,6 +3,8 @@ package com.fatigue.service;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
 import org.bytedeco.opencv.opencv_core.Mat;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +26,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>【李】这是拓展二的核心管理模块，串联 FaceRecognitionService 和 FaceDetectorService。</p>
  */
 public class PersonRegistry {
+
+    private static final Logger logger = LoggerFactory.getLogger(PersonRegistry.class);
 
     /** 人脸识别服务 */
     private final FaceRecognitionService recognitionService;
@@ -91,7 +95,7 @@ public class PersonRegistry {
         if (faceCrop != null) {
             pendingFaceCrops.put(trackingId, faceCrop);
         }
-        System.out.println("[PersonRegistry] 记录未知脸: " + trackingId);
+        logger.info("记录未知脸: {}", trackingId);
     }
 
     /**
@@ -128,7 +132,7 @@ public class PersonRegistry {
         pendingFaceCrops.remove(trackingId);
 
         if (embedding == null) {
-            System.err.println("[PersonRegistry] 未找到待注册的 embedding: " + trackingId);
+            logger.error("未找到待注册的 embedding: {}", trackingId);
             return null;
         }
 
@@ -140,16 +144,16 @@ public class PersonRegistry {
             person.setId(personId);
             // 注册人脸
             if (recognitionService.registerFace(personId, embedding)) {
-                System.out.println("[PersonRegistry] 人脸注册成功: " + name + " (ID=" + personId + ")");
+                logger.info("人脸注册成功: {} (ID={})", name, personId);
                 return person;
             } else {
-                System.err.println("[PersonRegistry] 人脸特征写入失败: " + name);
+                logger.error("人脸特征写入失败: {}", name);
                 repository.deletePerson(personId);
                 return null;
             }
         }
 
-        System.err.println("[PersonRegistry] 人员创建失败: " + name);
+        logger.error("人员创建失败: {}", name);
         return null;
     }
 
@@ -161,7 +165,7 @@ public class PersonRegistry {
     public void cancelRegistration(String trackingId) {
         pendingRegistrations.remove(trackingId);
         pendingFaceCrops.remove(trackingId);
-        System.out.println("[PersonRegistry] 取消注册: " + trackingId);
+        logger.info("取消注册: {}", trackingId);
     }
 
     /**

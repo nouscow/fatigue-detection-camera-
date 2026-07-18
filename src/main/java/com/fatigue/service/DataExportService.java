@@ -1,6 +1,8 @@
 package com.fatigue.service;
 
 import com.fatigue.db.entity.Session;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.io.FileWriter;
@@ -16,6 +18,8 @@ import java.util.List;
  * <p>不导出敏感个人信息（姓名、工号等）。</p>
  */
 public class DataExportService {
+
+    private static final Logger logger = LoggerFactory.getLogger(DataExportService.class);
 
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -45,9 +49,9 @@ public class DataExportService {
                         String.valueOf(s.getRedDurationSeconds() != null ? s.getRedDurationSeconds() : 0)
                 ));
             }
-            System.out.println("[DataExportService] 已导出 " + sessions.size() + " 条记录到 " + file.getAbsolutePath());
+            logger.info("已导出 {} 条记录到 {}", sessions.size(), file.getAbsolutePath());
         } catch (Exception e) {
-            System.err.println("[DataExportService] 导出失败: " + e.getMessage());
+            logger.error("导出失败", e);
         }
     }
 }

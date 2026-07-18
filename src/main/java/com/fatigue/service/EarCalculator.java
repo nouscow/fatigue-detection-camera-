@@ -2,6 +2,8 @@ package com.fatigue.service;
 
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * EAR（Eye Aspect Ratio）计算器
@@ -26,6 +28,8 @@ import com.fatigue.model.FaceLandmarks.Point;
  * 只需确保 FaceLandmarks 中的眼部关键点索引正确。</p>
  */
 public class EarCalculator {
+
+    private static final Logger logger = LoggerFactory.getLogger(EarCalculator.class);
 
     /**
      * 计算单只眼睛的 EAR 值。
@@ -362,7 +366,7 @@ public class EarCalculator {
             if (baselineSamples >= BASELINE_MIN_SAMPLES) {
                 baselineEar /= baselineSamples;
                 baselineReady = true;
-                System.out.println("[EarCalculator] EAR 基线校准完成: " + String.format("%.4f", baselineEar));
+                logger.debug("EAR 基线校准完成: {}", String.format("%.4f", baselineEar));
             }
             return;
         }
@@ -457,7 +461,7 @@ public class EarCalculator {
         baselineReady = false;
         baselineSamples = 0;
         earRangeHistory.clear();
-        System.out.println("[EarCalculator] EAR 基线已重置");
+        logger.debug("EAR 基线已重置");
     }
 
     /**

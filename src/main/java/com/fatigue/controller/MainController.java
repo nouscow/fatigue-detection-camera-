@@ -36,6 +36,9 @@ import javafx.animation.Timeline;
 import javafx.stage.FileChooser;
 import javafx.util.Duration;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.File;
 import java.net.URL;
 import java.util.Collections;
@@ -67,6 +70,8 @@ import java.util.ResourceBundle;
  * <p>【注意】UI 更新必须通过 Platform.runLater()，因为摄像头回调在非 UI 线程。</p>
  */
 public class MainController implements Initializable {
+
+    private static final Logger logger = LoggerFactory.getLogger(MainController.class);
 
     // ========== FXML 绑定的 UI 组件（与 main.fxml 中的 fx:id 对应） ==========
 
@@ -235,7 +240,7 @@ public class MainController implements Initializable {
                 autoExposureService
         );
         frameProcessingService = new FrameProcessingService(detectionPipeline, autoExposureService);
-        System.out.println("[MainController] DetectionPipeline + FrameProcessingService 已初始化");
+        logger.info("DetectionPipeline + FrameProcessingService 已初始化");
 
         // 2.2 初始化数据库 + 人脸识别（可选，不影响核心功能）
         initDatabaseAndRecognition(faceDetectorService);
@@ -303,7 +308,7 @@ public class MainController implements Initializable {
                     try {
                         videoFileService.loadFile(videoFile);
                     } catch (Exception e) {
-                        System.err.println("[MainController] 预加载视频失败: " + e.getMessage());
+                        logger.error("预加载视频失败", e);
                         activeSource = cameraService;
                     }
                 }
@@ -353,9 +358,9 @@ public class MainController implements Initializable {
                 updateSourceModeLabel();
                 sessionService.startNewSession(monitorStartTime); // 创建数据库监测会话
             } catch (Exception e) {
-                System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+                logger.error("自动启动摄像头失败", e);
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
-                System.out.println("[MainController] 进入演示模式...");
+                logger.info("进入演示模式...");
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
@@ -365,7 +370,7 @@ public class MainController implements Initializable {
                 alert.setTitle("演示模式");
                 alert.setHeaderText(null);
                 alert.showAndWait();
-                System.err.println("[MainController] 自动启动失败: " + e.getMessage());
+                logger.warn("自动启动失败", e);
                 // 如果视频源启动失败，回退到摄像头
                 if (activeSource == videoFileService) {
                     activeSource = cameraService;
@@ -377,7 +382,7 @@ public class MainController implements Initializable {
                         statusIndicator.setFill(Color.web("#A8E6CF"));
                         updateSourceModeLabel();
                     } catch (Exception e2) {
-                        System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                        logger.error("摄像头启动也失败", e2);
                     }
                 }
             }
@@ -389,7 +394,7 @@ public class MainController implements Initializable {
         // 12. 初始化主题管理器
         com.fatigue.config.ThemeManager.getInstance().initialize();
 
-        System.out.println("[MainController] 初始化完成");
+        logger.info("初始化完成");
     }
 
     /**
@@ -407,7 +412,7 @@ public class MainController implements Initializable {
             boolean dbReady = sessionService.initDatabase();
 
             if (!dbReady) {
-                System.out.println("[MainController] 数据库未启用，Session/Record 持久化和人脸识别不可用");
+                logger.info("数据库未启用，Session/Record 持久化和人脸识别不可用");
                 return;
             }
 
@@ -419,10 +424,9 @@ public class MainController implements Initializable {
 
             if (recognitionReady) {
                 personRegistry = new PersonRegistry(faceRecognitionService, faceDataRepository);
-                System.out.println("[MainController] PersonRegistry 已初始化，已注册 " +
-                        personRegistry.getRegisteredCount() + " 个人脸");
+                logger.info("PersonRegistry 已初始化，已注册 {} 个人脸", personRegistry.getRegisteredCount());
             } else {
-                System.out.println("[MainController] ArcFace 模型未就绪，人脸识别不可用");
+                logger.info("ArcFace 模型未就绪，人脸识别不可用");
                 faceRecognitionService = null;
             }
 
@@ -437,10 +441,10 @@ public class MainController implements Initializable {
             );
             // 同步重建 FrameProcessingService，使其引用新 Pipeline
             frameProcessingService = new FrameProcessingService(detectionPipeline, autoExposureService);
-            System.out.println("[MainController] DetectionPipeline 已升级（含人脸识别）");
+            logger.info("DetectionPipeline 已升级（含人脸识别）");
 
         } catch (Exception e) {
-            System.err.println("[MainController] 数据库/人脸识别初始化失败（不影响核心功能）: " + e.getMessage());
+            logger.warn("数据库/人脸识别初始化失败（不影响核心功能）", e);
             faceRecognitionService = null;
             personRegistry = null;
         }
@@ -493,9 +497,9 @@ public class MainController implements Initializable {
                     sessionService.startNewSession(monitorStartTime);
                 }
             } catch (Exception e) {
-                System.err.println("[MainController] 自动启动摄像头失败: " + e.getMessage());
+                logger.error("自动启动摄像头失败", e);
                 // 【Issue #5 修复】摄像头启动失败时进入演示模式
-                System.out.println("[MainController] 进入演示模式...");
+                logger.info("进入演示模式...");
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
@@ -516,7 +520,7 @@ public class MainController implements Initializable {
      * <p>停止摄像头、释放模型、停止动画定时器、清理音效播放器。</p>
      */
     public void shutdown() {
-        System.out.println("[MainController] 正在清理资源...");
+        logger.info("正在清理资源...");
 
         // 1. 停止摄像头
         if (cameraService.isRunning()) {
@@ -566,7 +570,7 @@ public class MainController implements Initializable {
             // 忽略
         }
 
-        System.out.println("[MainController] 资源清理完成");
+        logger.info("资源清理完成");
     }
 
     /**
@@ -583,7 +587,7 @@ public class MainController implements Initializable {
         }
         boolean saved = SettingsDialog.show(owner, faceDetectorService, personRegistry, agentClient, dbManager);
         if (saved) {
-            System.out.println("[MainController] 设置已保存，配置已热加载");
+            logger.info("设置已保存，配置已热加载");
             // 重新加载告警服务
             for (var handler : alarmService.getHandlers()) {
                 handler.reload();
@@ -607,13 +611,13 @@ public class MainController implements Initializable {
                             videoFileService.loadFile(videoFile);
                             videoFileService.setLoop(AppConfig.getInstance().isVideoLoop());
                         } catch (Exception e) {
-                            System.err.println("[MainController] 切换到视频源失败: " + e.getMessage());
+                            logger.error("切换到视频源失败", e);
                             newActiveSource = cameraService;
                             AppConfig.getInstance().setCameraSource("camera");
                             AppConfig.getInstance().save();
                         }
                     } else {
-                        System.err.println("[MainController] 视频文件不存在，回退到摄像头");
+                        logger.warn("视频文件不存在，回退到摄像头");
                         newActiveSource = cameraService;
                         AppConfig.getInstance().setCameraSource("camera");
                         AppConfig.getInstance().save();
@@ -634,14 +638,14 @@ public class MainController implements Initializable {
                 try {
                     activeSource.start();
                 } catch (Exception e) {
-                    System.err.println("[MainController] 切换数据源后启动失败: " + e.getMessage());
+                    logger.error("切换数据源后启动失败", e);
                     // 如果视频源启动失败，回退到摄像头
                     if (activeSource == videoFileService) {
                         activeSource = cameraService;
                         try {
                             cameraService.start();
                         } catch (Exception e2) {
-                            System.err.println("[MainController] 摄像头启动也失败: " + e2.getMessage());
+                            logger.error("摄像头启动也失败", e2);
                         }
                     }
                 }
@@ -889,7 +893,7 @@ public class MainController implements Initializable {
                 statusIndicator.setFill(Color.web("#A8E6CF"));
             }
 
-            System.out.println("[MainController] 已切换到离线演示: " + selected.getName());
+            logger.info("已切换到离线演示: {}", selected.getName());
         } catch (Exception e) {
             new Alert(Alert.AlertType.ERROR, "视频加载失败: " + e.getMessage()).showAndWait();
             // 回退到摄像头

@@ -6,6 +6,8 @@ import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Scalar;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 自动曝光服务 — 根据画面亮度自动调节亮度补偿
@@ -21,6 +23,8 @@ import org.bytedeco.opencv.opencv_core.Scalar;
  * <p>线程安全：所有方法仅在摄像头采集线程（单线程）中调用，无需同步。</p>
  */
 public class AutoExposureService {
+
+    private static final Logger logger = LoggerFactory.getLogger(AutoExposureService.class);
 
     /** 目标亮度（8-bit 灰度图中间值） */
     private static final double TARGET_BRIGHTNESS = 128.0;
@@ -138,6 +142,6 @@ public class AutoExposureService {
         currentAdjustment = 0.0;
         smoothedBrightness = TARGET_BRIGHTNESS;
         AppConfig.getInstance().setAutoExposureAdjustment(0);
-        System.out.println("[AutoExposure] 自动曝光已重置");
+        logger.debug("自动曝光已重置");
     }
 }

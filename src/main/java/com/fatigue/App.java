@@ -2,6 +2,8 @@ package com.fatigue;
 
 import com.fatigue.controller.MainController;
 import com.fatigue.controller.SystemTrayManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
@@ -26,6 +28,8 @@ import javafx.stage.Stage;
  * </ul>
  */
 public class App extends Application {
+
+    private static final Logger logger = LoggerFactory.getLogger(App.class);
 
     /** 持有 Controller 引用，用于关闭时清理资源 */
     private MainController controller;
@@ -82,7 +86,7 @@ public class App extends Application {
         }
 
         primaryStage.show();
-        System.out.println("[App] 应用已启动");
+        logger.info("应用已启动");
     }
 
     /**
@@ -146,7 +150,7 @@ public class App extends Application {
         if (controller != null) {
             controller.shutdown();
         }
-        System.out.println("[App] 应用已关闭");
+        logger.info("应用已关闭");
     }
 
     /**

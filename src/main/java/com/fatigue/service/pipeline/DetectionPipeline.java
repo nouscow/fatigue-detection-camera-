@@ -17,6 +17,8 @@ import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,6 +48,8 @@ import java.util.Queue;
  * </ul>
  */
 public class DetectionPipeline {
+
+    private static final Logger logger = LoggerFactory.getLogger(DetectionPipeline.class);
 
     private final FaceDetectorService faceDetector;
     private final EarCalculator earCalculator;
@@ -350,7 +354,7 @@ public class DetectionPipeline {
             // 5. 识别
             return personRegistry.identify(embedding);
         } catch (Exception e) {
-            System.err.println("[DetectionPipeline] 人脸识别失败: " + e.getMessage());
+            logger.error("人脸识别失败", e);
             return null;
         }
     }
