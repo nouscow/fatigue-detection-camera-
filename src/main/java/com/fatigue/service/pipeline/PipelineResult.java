@@ -99,7 +99,7 @@ public class PipelineResult {
                          FaceQuality quality, double fatigueIdx, FatigueState state,
                          double threshold, double conf, double smoothedEar,
                          Person person, Map<Integer, Person> faceIdentities) {
-        this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
+        this.detectedFaces = faces != null ? Collections.unmodifiableList(new java.util.ArrayList<>(faces)) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
         this.bestFaceQuality = quality != null ? quality : FaceQuality.INVALID;

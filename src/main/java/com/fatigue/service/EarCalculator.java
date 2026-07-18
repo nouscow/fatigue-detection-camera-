@@ -129,6 +129,19 @@ public class EarCalculator {
             rightUsable = false;
         }
 
+        // E4: 左右眼对称性检查 — spread 比值过小时，较小 spread 的眼更可能是噪声
+        // 回归测试清单 E4 要求：左右眼 spread 比值 > 0.3
+        if (leftUsable && rightUsable && leftSpread > 0 && rightSpread > 0) {
+            double symmetryRatio = Math.min(leftSpread, rightSpread) / Math.max(leftSpread, rightSpread);
+            if (symmetryRatio < 0.3) {
+                if (leftSpread < rightSpread) {
+                    leftUsable = false;
+                } else {
+                    rightUsable = false;
+                }
+            }
+        }
+
         if (!leftUsable && !rightUsable) return -1;
 
         // 只对可用的眼睛计算 EAR
@@ -218,6 +231,50 @@ public class EarCalculator {
 
     /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
     private static final double BASELINE_MIN_EAR = 0.05;
+
+    // ========== EAR 跳变抑制（E8） ==========
+
+    /** EAR 单帧跳变抑制阈值：变化量超过此值视为跳变 */
+    private static final double EAR_SPIKE_THRESHOLD = 0.18;
+
+    /** 上一帧有效 EAR 值（用于跳变抑制） */
+    private double lastValidEar = -1;
+
+    /**
+     * 检测并抑制 EAR 单帧突变。
+     *
+     * <p>回归测试清单 E8 要求：单帧 EAR 突变 > 0.18 时丢弃，
+     * 返回上一帧有效值以平滑过渡。防止仰视/俯视时关键点跳变
+     * 导致的 EAR 尖峰触发误报。</p>
+     *
+     * @param currentEar 当前帧的 EAR 值（-1 表示无效）
+     * @return 抑制后的 EAR 值
+     */
+    public double suppressEarSpike(double currentEar) {
+        if (currentEar < 0) {
+            // 无效 EAR 不更新 lastValidEar，直接透传
+            return currentEar;
+        }
+        if (lastValidEar < 0) {
+            // 首帧，直接接受
+            lastValidEar = currentEar;
+            return currentEar;
+        }
+        double jump = Math.abs(currentEar - lastValidEar);
+        if (jump > EAR_SPIKE_THRESHOLD) {
+            // 跳变：返回上一帧有效值，不更新 lastValidEar
+            return lastValidEar;
+        }
+        lastValidEar = currentEar;
+        return currentEar;
+    }
+
+    /**
+     * 重置 EAR 跳变抑制状态（切换摄像头或重新校准时调用）。
+     */
+    public void resetSpikeState() {
+        lastValidEar = -1;
+    }
 
     // ========== 自适应 EAR 阈值（基于 EAR 范围） ==========
 
