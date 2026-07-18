@@ -559,4 +559,4 @@ opencv_project/
 | 原生内存泄漏 | ✅ 已解决 | RectVector 及时释放 |
 | 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载，设置面板可切换帧源 |
 | JavaFX 模块警告 | ✅ 已解决 | 添加 module-info.java 或忽略（当前采用方案 A） |
-| ArcFace 模型未下载 | ⏳ 待解决 | 需手动下载 arcface.onnx 到 models/ 目录 |
+| ArcFace 模型未下载 | ✅ 已解决 | 支持自动下载 arcface.onnx 到 models/ 目录，首次启动自动获取 |
