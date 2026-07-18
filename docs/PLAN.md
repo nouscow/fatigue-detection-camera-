@@ -1,14 +1,13 @@
 
-
 # 迭代计划 · 人物疲劳监测系统
 
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | 🎯 里程碑
 >
-> 最后更新：2026-07-16（检测更新）
+> 最后更新：2026-07-18（D11）
 
 ---
 
-## 🎯 D4 里程碑：v1 发布（已完成）
+## 🎯 D4 里程碑：v1 发布（✅ 已完成 07-11）
 
 **v1 核心能力：**
 - 摄像头实时画面采集与显示（640×480，15fps）
@@ -26,89 +25,126 @@
 
 ## 第一阶段：稳定性打磨（D5–D7）
 
-> **目标**：修复 D5 端到端测试发现的关键问题，补齐核心体验短板，录制演示视频。
+> **目标**：修复端到端测试发现的关键问题，补齐核心体验短板。
 
-### D5（已完成 ✅）
+### D5（07-12）✅ 已完成
 
 | 角色 | 完成事项 |
 |------|----------|
-| designer 樊 | ✅ 代码审查（近期 13 项功能），发现 5 个潜在问题；✅ 端到端实测，发现 5 个交互问题（详见交互问题记录） |
-| coder 李 | ✅ 阈值微调（EAR/闭眼帧数/滑窗大小） |
+| designer 樊 | ✅ 遮挡提示优化（"请勿遮挡人脸"）；✅ 离线演示模式（FrameSource 抽象 + VideoFileService + 设置面板切换） |
+| coder 李 | ✅ 修复半手遮脸眼部置信度过滤；✅ 修复抬头/低头 Z 值/索引验证；✅ 默认启用自动曝光 |
 | ppter 沈 | ✅ 真机体验 |
 
 **D5 发现的关键问题：**
 
 | # | 问题 | 优先级 | 负责人 | 状态 |
 |---|------|--------|--------|------|
-| 1 | 半手遮脸时模型错误猜测眼部位置（产生错误 EAR） | P1 | 李 | ✅ 已修复（D6） |
-| 2 | 抬头关键点跳到鼻孔，低头跳到额头 | P1 | 李 | ✅ 已修复（D6） |
-| 3 | 无摄像头时无法演示，需支持视频文件加载 | P1 | 樊+李 | ✅ 已完成 |
+| 1 | 半手遮脸时模型错误猜测眼部位置 | P1 | 李 | ✅ 已修复 |
+| 2 | 抬头关键点跳到鼻孔，低头跳到额头 | P1 | 李 | ✅ 已修复 |
+| 3 | 无摄像头时无法演示 | P1 | 樊+李 | ✅ 已完成 |
 | 4 | 摄像头前有遮挡物时无提示 | P2 | 樊 | ✅ 已完成 |
 | 5 | 默认配置未启用自动曝光 | P2 | 李 | ✅ 已完成 |
 
-### D6（Bug 修复 ✅ + 演示准备 🔄）- 已完成
+### D6（07-13）✅ 已完成
 
 | 角色 | 任务 | 状态 |
 |------|------|------|
-| designer 樊 | 遮挡提示优化（"请勿遮挡人脸"）；离线演示模式（视频文件加载 UI） | ✅ 已完成 |
-| coder 李 | ✅ 修复 #1 眼部置信度过滤；✅ 修复 #2 Z 值/索引验证；✅ 默认启用自动曝光 | ✅ 已完成 |
-| ppter 沈 | ~~录制第一阶段演示视频~~ → 改为 D16 录制 v2 演示视频 | ⏳ 排期调整至 D16 |
+| designer 樊 | D6 编译修复 + 音频截取优化 + 视频切换修复 | ✅ 已完成 |
+| coder 李 | D7 编译修复配合 | ✅ 已完成 |
+| ppter 沈 | — | — |
 
-### D7（阶段审查）- 已完成 ✅
+### D7（07-14）✅ 已完成
 
 | 角色 | 任务 | 状态 |
 |------|------|------|
-| designer 樊 | 回归测试：光照/角度/遮挡场景全面复测，确认 D6 修复验证通过 | ✅ 已完成（回归测试清单已创建，发现 3 个问题待修复） |
-| coder 李 | ✅ 软件单体式重构；✅ config 首次启动生成；✅ 重新启用 D6 眼部位置校验；✅ 个人档案名称联动 | ✅ 已完成 |
-| ppter 沈 | 整理用户手册反馈，补充遗漏截图 | ⏳ 待完成 |
+| designer 樊 | ✅ 回归测试：光照/角度/遮挡场景全面复测；✅ 拓展功能技术方案设计；✅ 重新启用 D6 眼部位置校验；✅ 部署问题检测（config.json 缺失段 + models 路径）；✅ 个人档案名称显示修复 | ✅ 已完成 |
+| coder 李 | ✅ 软件单体式重构；✅ config 首次启动生成；✅ Fat Jar 瘦身（排除移动端平台）；✅ JavaFX 警告 Bug 修复；✅ D6 交互问题修复（#1/#2/#3） | ✅ 已完成 |
+| ppter 沈 | ⏳ 整理用户手册反馈，补充遗漏截图 → 移至 D12 | ✅ D12 已完成 |
 
-**D7 代码审查发现的部署问题（2026-07-16）：**
+**D7 代码审查发现的部署问题（已修复）：**
 
-| # | 问题 | 优先级 | 负责人 | 状态 |
-|---|------|--------|--------|------|
-| 1 | config.json 默认生成缺少关键配置段（database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd） | P1 | 樊 | ✅ 已修复（D7） |
-| 2 | models 文件夹不存在时人脸识别功能失效（resolveProjectFile 从 jar 运行时找不到 models 文件夹） | P1 | 樊 | ✅ 已修复（D7） |
+| # | 问题 | 负责人 | 状态 |
+|---|------|--------|------|
+| 1 | config.json 默认生成缺少关键配置段 | 樊 | ✅ 已修复 |
+| 2 | models 文件夹不存在时人脸识别功能失效 | 樊 | ✅ 已修复 |
 
 ---
 
-## 第二阶段：拓展功能开发（D8–D16）
+## 第二阶段：拓展功能开发（D8–D14）
 
-> **目标**：并行推进三个拓展方向，D16 完成全部代码开发。
+> **目标**：并行推进三个拓展方向，D14 完成全部代码开发。
 
-### D8–D10：拓展一 — 云端智能体 API（已完成 ✅）
-
-> ✅ AgentClient 抽象层、OpenAiCompatibleProvider、secrets.properties、异步调用、超时/重试（MAX_RETRIES=2, 30s）、设置面板配置、adviceBar 展示均已实现。
+### D8–D10：拓展一 — 云端智能体 API（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D8** | ✅ 已完成 | ✅ 已完成 | — |
-| **D9** | ✅ 已完成 | ✅ 已完成 | — |
-| **D10** | ✅ 已完成 | ✅ 已完成 | ✅ 用户手册补充 API 配置说明 |
+| **D8**（07-15） | ✅ AgentClient 抽象层 + OpenAiCompatibleProvider + 异步调用 | ✅ 超时/重试机制 | — |
+| **D9**（07-16） | ✅ 设置面板配置 + adviceBar 展示 | ✅ secrets.properties | — |
+| **D10**（07-17） | ✅ 全部完成 | ✅ 全部完成 | ✅ 用户手册补充 API 配置说明 |
 
-### D10–D13：拓展三 — 数据库存储（已完成 ✅）
-
-| 天数 | designer 樊 | coder 李 | ppter 沈 |
-|------|-------------|----------|----------|
-| **D10** | ✅ PostgreSQL 选型；✅ JDBC 依赖（HikariCP）；✅ docker-compose；✅ H2 降级方案；✅ PostgreSQL 容器启动验证 | — | — |
-| **D11** | — | ✅ 表结构设计：persons/sessions/records | — |
-| **D12** | ✅ 新增「个人档案/历史记录」面板 | ✅ FaceDataRepository（DAO） | — |
-| **D13** | ✅ 识别到的人 → 自动关联历史记录（Session personId 自动更新） | ✅ 批量写入优化（每 30 帧定期 flush + shutdown 时 flush） | ✅ 数据隐私与导出说明文档 |
-
-### D11–D14：拓展二 — 人脸识别（已完成 ✅）
+### D8–D10：拓展三 — 数据库存储（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D11** | ✅ FaceNet/ArcFace ONNX 选型；✅ 实现 embedding 提取 | — | — |
-| **D12** | ✅ detectAndRecognize()：embedding + 余弦相似度比对；✅ NHWC/NCHW 输入格式修复 | — | — |
-| **D13** | ✅ PersonRegistry：未知脸提示命名并保存 embedding；✅ 监测卡片用「人名」替代 #N；✅ 个人档案名称联动 PipelineResult | — | — |
-| **D14** | ✅ 设置面板「人脸库管理」UI（人员列表 + 注册/删除人脸） | embedding 比对阈值实测标定 | ✅ 用户手册人脸识别章节 |
+| **D8**（07-15） | ✅ PostgreSQL 选型；✅ JDBC 依赖（HikariCP）；✅ docker-compose；✅ H2 降级；✅ 容器启动验证 | — | — |
+| **D9**（07-16） | ✅ 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI | ✅ FaceDataRepository DAO | — |
+| **D10**（07-17） | ✅ 识别到的人 → 自动关联历史记录 | ✅ 批量写入优化（每 30 帧 flush） | ✅ 数据隐私与导出说明文档 |
 
-### D15–D16：拓展联调 + 收尾（进行中 🔄）
+### D8–D9：拓展二 — 人脸识别（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D15** | 端到端回归测试：三个拓展功能串联验证 | 三拓展 Bug 修复 + 性能调优 | 更新全部文档 |
-| **D16** | 🎯 **v2 发布** | Fat Jar 打包验证（已排除移动端平台，待重新测量体积） | 录制 v2 演示视频 |
+| **D8**（07-15） | ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取 + FaceRecognitionService + PersonRegistry | — | — |
+| **D9**（07-16） | ✅ detectAndRecognize() + 余弦相似度比对；✅ NHWC/NCHW 修复；✅ ArcFace 模型下载；✅ 监测卡片「人名」替代 #N | — | ✅ 用户手册人脸识别章节 |
+
+### D10：阶段四 Part B — 核心单元测试 + 项目进度报告（✅ 已完成）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| **D10**（07-17） | — | ✅ 核心单元测试补充（100 tests 全部通过：FatigueJudge 13 + LandmarkValidator 28 + EarCalculator 27 + DetectionPipeline 6 + D6EyeLocking 26） | ✅ **项目进度报告完成 + 线上讲解** |
+
+### D11：OCP 开闭原则重构（✅ 已完成）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| **D11**（07-18） | ✅ **OCP 开闭原则重构**（12 个新文件 + 5 个修改文件，消除 God Class） | ✅ 配合重构（AlarmService/FaceDetectorService/AgentClient） | — |
+
+**D11 OCP 重构完成记录：**
+
+| 模块 | 新增文件 | 职责 |
+|------|---------|------|
+| `service.lifecycle` | Lifecycle.java, Resettable.java, ServiceRegistry.java | 服务生命周期管理 |
+| `service.alarm` | AlarmHandler.java, SoundAlarmHandler.java, AlarmService.java | Handler 链模式告警分发 |
+| `service.detection` | FaceDetectionModel.java, MediaPipeFaceMeshModel.java | 人脸检测模型抽象 |
+| `service.agent` | AgentProviderFactory.java, OpenAiProviderFactory.java, PromptBuilder.java, DefaultPromptBuilder.java | AI 提供者工厂 + 提示词构建 |
+
+**OCP 扩展场景（重构后）：**
+
+| 新增功能 | 操作 | 需修改现有代码 |
+|---------|------|--------------|
+| 新增告警渠道（短信/振动/推送） | 创建 `XxxAlarmHandler implements AlarmHandler` | **无** |
+| 换用 YOLO-Face 检测器 | 创建 `YoloFaceModel implements FaceDetectionModel` | **无** |
+| 新增 AI 提供者（本地 LLM） | 创建 `XxxProviderFactory implements AgentProviderFactory` | **无** |
+| 定制提示词策略 | 创建 `XxxPromptBuilder implements PromptBuilder` | **无** |
+
+---
+
+## D12–D16：收尾 + UI 切换（🔄 进行中）
+
+| 天数 | designer 樊 | coder 李 | ppter 沈 |
+|------|-------------|----------|----------|
+| **D12** | 端到端回归测试 | 三拓展 Bug 修复 | ✅ 整理用户手册反馈+补充截图+更新全部文档 |
+| **D13** | OCP 重构验证 + 性能调优 | Fat Jar 打包验证 | 录制 v2 演示视频 |
+| **D14** | 🎯 **v2 发布** | — | — |
+| **D15** | UI 切换功能联调 | **UI 切换功能实现** | **UI 切换配色设计** |
+| **D16** | UI 切换功能验证 | UI 切换 Bug 修复 | 配色方案最终确认 |
+
+**UI 切换功能分配：**
+
+| 任务 | 负责人 | 说明 |
+|------|--------|------|
+| UI 切换功能实现 | **coder 李** | SettingsDialog 新增主题切换；MainController 动态切换 CSS；config.json 新增 `ui.theme` 字段 |
+| UI 切换配色设计 | **ppter 沈** | 设计新主题配色方案；输出配色文档（色值表 + 效果预览）；确保与薄荷/浅琥珀/珊瑚粉三态兼容 |
 
 ---
 
@@ -152,116 +188,25 @@
 
 | 优先级 | 任务 | 负责人 | 状态 |
 |--------|------|--------|------|
-| P1 | 眼部关键点误跳修复（遮脸猜测/抬头鼻孔/低头额头） | 李 | 🔄 缓解中（D6 三项位置校验已重新启用，待真机回归复测） |
-| P1 | 眼部关键点误跳修复（遮脸猜测/抬头鼻孔/低头额头） | 李 | 🔄 缓解中（D6 三项位置校验已重新启用，待真机回归复测） |
-| P2 | ~~录制第一阶段演示视频~~ → 录制 v2 演示视频 | 沈 | ⏳ 排期调整至 D16 |
+| P1 | **UI 切换功能实现** | **李** | ⏳ D15 |
+| P2 | **UI 切换配色设计** | **沈** | ⏳ D15 |
+| P2 | 录制 v2 演示视频 | 沈 | ⏳ D13 |
 | P2 | 整理用户手册反馈，补充遗漏截图 | 沈 | ⏳ 待完成 |
-| P2 | 回归测试：光照/角度/遮挡场景全面复测 | 全员 | 🔄 进行中（回归测试清单已创建，部分用例待执行） |
+| P2 | 回归测试：光照/角度/遮挡场景全面复测 | 全员 | 🔄 进行中 |
 
 ### 已解决阻塞项
 
 | 优先级 | 任务 | 负责人 | 状态 |
 |--------|------|--------|------|
-| P1 | 离线演示模式（视频文件加载） | 樊+李 | ✅ D6 已完成 |
-| P2 | 遮挡提示优化 | 樊 | ✅ D6 已完成 |
-| P2 | 默认启用自动曝光 | 李 | ✅ D6 已完成 |
+| P1 | 修复 config.json 默认生成缺少关键配置段 | 樊 | ✅ D7 已修复 |
+| P1 | 修复 models 文件夹不存在时人脸识别功能失效 | 樊 | ✅ D7 已修复 |
+| P1 | 离线演示模式（视频文件加载） | 樊+李 | ✅ D5 已完成 |
+| P1 | 眼部关键点误跳修复 | 李 | ✅ D5 已修复 |
+| P1 | OCP 开闭原则重构（消除 God Class） | 樊 | ✅ D11 已完成 |
+| P1 | 核心单元测试补充（100 tests） | 李 | ✅ D10 已完成 |
+| P2 | 遮挡提示优化 | 樊 | ✅ D5 已完成 |
+| P2 | 默认启用自动曝光 | 李 | ✅ D5 已完成 |
 | P2 | 用户手册补充 API 配置说明 | 沈 | ✅ D10 已完成 |
-| P2 | 数据隐私与导出说明文档 | 沈 | ✅ D13 已完成 |
-| P2 | 用户手册人脸识别章节 | 沈 | ✅ D14 已完成 |
-| P3 | 拓展功能 DB 依赖 | 樊+李 | ✅ D10 基础设施已完成 |
-
----
-
-## 🐛 Bug 修复：JavaFX "Unsupported JavaFX configuration" 警告 ✅ 已修复
-
-> 排期：D5（插入） | 优先级：P2（不影响功能，影响部署专业度） | 负责人：李 | 状态：✅ 已修复
-
-### 问题现象
-
-启动时控制台输出：
-```
-警告: Unsupported JavaFX configuration: classes were loaded from 'unnamed module @b8c50df'
-```
-程序功能不受影响，正常运行。
-
-### 根因分析
-
-| 项目 | 说明 |
-|------|------|
-| **直接原因** | JavaFX 17 的类被加载到了 JVM 的"未命名模块"（unnamed module）中 |
-| **深层原因** | 项目没有 `module-info.java`，运行在传统 classpath 模式下；而 JavaFX 17 自身是 JPMS 模块（`javafx.controls` 等），两者加载方式冲突 |
-| **触发位置** | `com.sun.javafx.application.PlatformImpl.startup()` 在初始化时检测到 JavaFX 模块不在 `module-path` 上 |
-| **影响范围** | 仅输出一条警告，不影响 UI 渲染、摄像头、算法等全部功能 |
-| **为何 Launcher 无效** | `Launcher.java` 解决的是 `Application.launch()` 从 classpath 调用时报错的问题，与模块加载警告是两个独立问题 |
-
-### 修复方案
-
-#### 方案 A：忽略（推荐当前阶段采用）
-
-此警告为 **warning 级别**，不影响任何功能。当前项目处于答辩冲刺阶段，改动模块系统可能引入新风险，建议：
-
-- 记录此问题，暂不修复
-- 在答辩演示时如被问到，可解释为"JavaFX 11+ 模块化迁移的已知兼容性提示"
-
-#### 方案 B：添加 module-info.java（彻底修复，建议 v2 后实施）
-
-为项目引入 JPMS 模块声明，让 JavaFX 以命名模块方式加载。
-
-**步骤：**
-
-1. 新建 `src/main/java/module-info.java`：
-```java
-module fatigue.camera {
-    requires javafx.controls;
-    requires javafx.fxml;
-    requires javafx.media;
-    requires onnxruntime;
-    requires com.google.gson;
-    requires org.bytedeco.javacv.platform;
-
-    opens com.fatigue to javafx.fxml;
-    opens com.fatigue.controller to javafx.fxml;
-    opens com.fatigue.model to javafx.fxml;
-
-    exports com.fatigue;
-}
-```
-
-2. 移除 `Launcher.java`（不再需要 classpath workaround）
-
-3. 更新 `pom.xml` 的 `javafx-maven-plugin`，将 mainClass 改回 `com.fatigue.App`
-
-4. 重新 `mvn clean compile` 验证
-
-**风险：** JPMS 与 JavaCV/ONNX Runtime 的模块兼容性需要逐个验证，可能需要额外的 `--add-opens` / `--add-reads` 参数。
-
-#### 方案 C：运行时添加 JVM 参数抑制警告（中等方案）
-
-在 `javafx-maven-plugin` 中添加：
-```xml
-<options>
-    <option>--add-opens</option>
-    <option>javafx.graphics/com.sun.javafx.application=ALL-UNNAMED</option>
-</options>
-```
-或在 `java -jar` 启动时添加：
-```
---add-opens javafx.graphics/com.sun.javafx.application=ALL-UNNAMED
-```
-
-此方案可抑制部分警告，但不一定完全消除 `PlatformImpl` 的输出。
-
-### 推荐执行计划
-
-| 阶段 | 行动 | 理由 |
-|------|------|------|
-| **当前（D5–D7）** | 采用方案 A，忽略警告 | 稳定性优先，避免模块化迁移引入新 Bug |
-| **v2 发布后（D16+）** | 采用方案 B，添加 module-info.java | 有充足时间测试 JPMS 兼容性 |
-| **临时** | 如演示时需要干净控制台，可采用方案 C | 零风险抑制输出 |
-
-### 验证方法
-
-修复后验证：
-1. `mvn clean javafx:run` — 控制台无警告
-2. `mvn clean package && java -jar target/fatigue-detection-camera-1.0-SNAPSHOT.jar` — 同上
-3. 所有功能回归：摄像头、人脸检测、疲劳预警、托盘、音频
+| P2 | 数据隐私与导出说明文档 | 沈 | ✅ D10 已完成 |
+| P2 | 用户手册人脸识别章节 | 沈 | ✅ D9 已完成 |
+| P3 | 拓展功能 DB 依赖 | 樊+李 | ✅ D8 基础设施已完成 |

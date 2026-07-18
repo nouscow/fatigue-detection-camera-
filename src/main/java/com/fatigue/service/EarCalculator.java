@@ -98,14 +98,6 @@ public class EarCalculator {
      * @return 有效眼睛的平均 EAR 值；双眼都无效时返回 -1
      */
     public double calculateAverageEar(FaceLandmarks landmarks) {
-        // D6: 位置校验 — 眼部关键点是否在合理位置（鼻孔/额头/越界）
-        boolean leftD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES)
-                && !landmarks.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES)
-                && landmarks.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES);
-        boolean rightD6Pass = landmarks.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES)
-                && !landmarks.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES)
-                && landmarks.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES);
-
         // B2: 预校验 — 检查每只眼睛的关键点展开度
         double leftSpread = computeEyePointSpread(landmarks.getLeftEyePoints());
         double rightSpread = computeEyePointSpread(landmarks.getRightEyePoints());
@@ -225,7 +217,7 @@ public class EarCalculator {
     private static final double BASELINE_ALPHA = 0.05;
 
     /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
-    private static final double BASELINE_MIN_EAR = 0.10;
+    private static final double BASELINE_MIN_EAR = 0.05;
 
     // ========== 自适应 EAR 阈值（基于 EAR 范围） ==========
 
@@ -281,9 +273,9 @@ public class EarCalculator {
             return getCalibratedThreshold(fallbackThreshold);
         }
 
-        // 阈值设在 EAR 范围的 40% 位置
-        // 正常眨眼 EAR 下降 30-50%，40% 处能有效区分
-        double threshold = min + 0.4 * range;
+        // 阈值设在 EAR 范围的 50% 位置（中点）
+        // 戴眼镜时 EAR 范围被压缩，40% 太靠近闭眼端导致不灵敏
+        double threshold = min + 0.5 * range;
 
         // 安全边界
         threshold = Math.max(threshold, 0.03);
@@ -338,12 +330,52 @@ public class EarCalculator {
      */
     public double getCalibratedThreshold(double fallbackThreshold) {
         if (!baselineReady) {
+            // 采样不足，尝试使用EAR范围自适应
+            if (earRangeHistory.size() >= 20) {
+                double adaptiveThreshold = getAdaptiveThresholdFromRange(fallbackThreshold);
+                if (adaptiveThreshold > 0) {
+                    return adaptiveThreshold;
+                }
+            }
             return fallbackThreshold;
         }
-        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 65% 作为判定线
-        double calibrated = baselineEar * 0.65;
+        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 75% 作为判定线
+        // 戴眼镜时 EAR 范围被压缩，0.65 太低导致闭眼检测不灵敏
+        double calibrated = baselineEar * 0.75;
         // 取绝对阈值和比例阈值的较大值，避免过于敏感
         return Math.max(calibrated, fallbackThreshold * 0.8);
+    }
+
+    /**
+     * 基于EAR范围计算自适应阈值。
+     *
+     * @param fallbackThreshold 回退默认阈值
+     * @return 自适应阈值，采样不足时返回-1
+     */
+    private double getAdaptiveThresholdFromRange(double fallbackThreshold) {
+        if (earRangeHistory.size() < 20) {
+            return -1;
+        }
+
+        double min = Double.MAX_VALUE, max = Double.MIN_VALUE;
+        for (double v : earRangeHistory) {
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+
+        double range = max - min;
+        if (range < 0.01) {
+            return -1;
+        }
+
+        // 阈值设在 EAR 范围的 50% 位置（中点）
+        double threshold = min + 0.5 * range;
+
+        // 安全边界
+        threshold = Math.max(threshold, 0.03);
+        threshold = Math.min(threshold, 0.35);
+
+        return threshold;
     }
 
     /**

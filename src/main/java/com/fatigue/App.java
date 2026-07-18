@@ -55,6 +55,9 @@ public class App extends Application {
         primaryStage.setMinWidth(1000);
         primaryStage.setMinHeight(600);
 
+        // 注册 Scene 到 ThemeManager，使主题切换生效
+        com.fatigue.config.ThemeManager.getInstance().registerScene(scene);
+
         // 设置窗口图标
         primaryStage.getIcons().add(new Image(getClass().getResourceAsStream("/images/icon.png")));
 

@@ -48,6 +48,9 @@ public class PipelineResult {
     /** 置信度（用于加权计算） */
     private final double confidence;
 
+    /** 平滑后的 EAR 值（min-filter） */
+    private final double smoothedEar;
+
     /** 是否无人脸 */
     private final boolean noFace;
 
@@ -63,7 +66,7 @@ public class PipelineResult {
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
                          double threshold, double conf) {
-        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, null, null);
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, 0.0, null, null);
     }
 
     /**
@@ -74,7 +77,7 @@ public class PipelineResult {
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
                          double threshold, double conf, Person person) {
-        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, person, null);
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, 0.0, person, null);
     }
 
     /**
@@ -88,13 +91,14 @@ public class PipelineResult {
      * @param state 疲劳状态
      * @param threshold 使用的EAR阈值
      * @param conf 置信度
+     * @param smoothedEar 平滑后的EAR值（min-filter）
      * @param person 最佳人脸识别到的人员（可为 null）
      * @param faceIdentities 所有人脸识别结果映射（faceIndex → Person），可为 null
      */
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
                          FaceQuality quality, double fatigueIdx, FatigueState state,
-                         double threshold, double conf, Person person,
-                         Map<Integer, Person> faceIdentities) {
+                         double threshold, double conf, double smoothedEar,
+                         Person person, Map<Integer, Person> faceIdentities) {
         this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
@@ -103,6 +107,7 @@ public class PipelineResult {
         this.fatigueState = state != null ? state : FatigueState.NORMAL;
         this.usedThreshold = threshold;
         this.confidence = conf;
+        this.smoothedEar = smoothedEar;
         this.noFace = faces == null || faces.isEmpty();
         this.identifiedPerson = person;
         this.faceIdentities = faceIdentities != null ?
@@ -121,7 +126,10 @@ public class PipelineResult {
             0.0,
             FatigueState.NORMAL,
             0.0,
-            0.0
+            0.0,
+            0.0,
+            null,
+            null
         );
     }
 
@@ -157,6 +165,10 @@ public class PipelineResult {
 
     public double getConfidence() {
         return confidence;
+    }
+
+    public double getSmoothedEar() {
+        return smoothedEar;
     }
 
     public boolean isNoFace() {

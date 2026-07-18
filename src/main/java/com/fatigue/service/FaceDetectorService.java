@@ -1,19 +1,14 @@
 package com.fatigue.service;
 
-import ai.onnxruntime.NodeInfo;
-import ai.onnxruntime.OnnxTensor;
-import ai.onnxruntime.OnnxValue;
-import ai.onnxruntime.OrtEnvironment;
-import ai.onnxruntime.OrtSession;
-
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.model.FaceQuality;
+import com.fatigue.service.detection.FaceDetectionModel;
+import com.fatigue.util.FileResolver;
 import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
-import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
@@ -22,36 +17,28 @@ import org.bytedeco.opencv.opencv_core.Size;
 import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 
 import java.io.File;
-import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
- * 人脸检测服务 - 基于 ONNX Runtime + MediaPipe Face Mesh ONNX 模型
+ * 人脸检测服务 - 协调器模式（OCP 重构版）
  *
- * <p>此类从原 FaceDetector 重构而来，专注于核心检测逻辑。
- * 图像预处理、质量评估等职责已分离到独立工具类。</p>
+ * <p>职责：
+ * <ul>
+ *   <li>协调 FaceDetectionModel（可插拔检测引擎）+ Haar 级联 + 质量评估</li>
+ *   <li>Haar 级联定位人脸区域，FaceDetectionModel 推理关键点</li>
+ *   <li>时序平滑、NMS 去重、质量评估等编排逻辑</li>
+ * </ul>
  *
- * <p>技术方案：使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型，
- * 原生支持 NHWC 输入布局，无需修改模型图结构。</p>
+ * <p>OCP 保证：换用 YOLO-Face → 创建 YoloFaceModel implements FaceDetectionModel，
+ * 注入即可，此协调器无需任何修改。</p>
+ *
+ * <p>从原 FaceDetector 重构，ONNX 推理逻辑已下沉到 MediaPipeFaceMeshModel。</p>
  */
 public class FaceDetectorService {
 
-    /** 模型文件路径（相对于项目根目录） */
-    private static final String FACE_MESH_MODEL = "models/face_mesh.onnx";
-
-    /** Face Mesh 模型的输入尺寸：256×256 */
-    private static final int INPUT_SIZE = 256;
-
-    /** ONNX Runtime 环境 */
-    private OrtEnvironment ortEnv;
-
-    /** ONNX Runtime 推理会话 */
-    private OrtSession session;
-
-    /** 模型输入 tensor 的名称 */
-    private String inputName;
+    /** 可插拔的人脸检测模型（OCP 扩展点） */
+    private FaceDetectionModel detectionModel;
 
     /** Haar 级联人脸检测器（用于 detectAll 多人脸检测） */
     private CascadeClassifier faceCascade;
@@ -62,58 +49,54 @@ public class FaceDetectorService {
     /** Frame ↔ Mat 转换器 */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
-    /** 项目根目录缓存 */
-    private static File projectRoot;
-
     // ===== 时序平滑状态 =====
 
     /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
     private int[] smoothedFaceRect = null;
 
-    /** 上一帧的眼-鼻归一化距离（eyeCenterY - noseY），用于时序一致性检查 */
-    private double prevEyeNoseDist = Double.NaN;
+    /** 上一帧左眼的眼-鼻归一化距离（leftEyeCenterY - noseY），用于逐眼时序一致性检查 */
+    private double prevEyeNoseDistLeft = Double.NaN;
+
+    /** 上一帧右眼的眼-鼻归一化距离（rightEyeCenterY - noseY），用于逐眼时序一致性检查 */
+    private double prevEyeNoseDistRight = Double.NaN;
 
     /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
     private int smoothedFrameCount = 0;
 
     /**
+     * 构造函数 — 使用默认的 MediaPipeFaceMeshModel。
+     */
+    public FaceDetectorService() {
+        this(new com.fatigue.service.detection.MediaPipeFaceMeshModel());
+    }
+
+    /**
+     * 构造函数 — 注入可插拔的检测模型（OCP 扩展点）。
+     *
+     * <p>换用其他检测模型只需传入不同的 FaceDetectionModel 实现。</p>
+     *
+     * @param detectionModel 人脸检测模型
+     */
+    public FaceDetectorService(FaceDetectionModel detectionModel) {
+        this.detectionModel = detectionModel;
+    }
+
+    /**
      * 初始化人脸关键点模型。
      */
     public void init() {
-        System.out.println("[FaceDetectorService] 模型初始化 (ONNX Runtime)...");
+        System.out.println("[FaceDetectorService] 初始化 (" + detectionModel.getName() + ")...");
 
-        // Step 1: 检查模型文件
-        String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = resolveProjectFile(modelRelPath);
-        if (!modelFile.exists()) {
-            System.err.println("[FaceDetectorService] ⚠️ 模型文件未找到: " + modelFile.getAbsolutePath());
+        // Step 1: 加载可插拔模型
+        if (!detectionModel.load()) {
+            System.err.println("[FaceDetectorService] ⚠️ 模型加载失败");
             return;
         }
 
-        try {
-            // Step 2: 创建 ONNX Runtime 环境和会话
-            ortEnv = OrtEnvironment.getEnvironment();
-            OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
-            session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
+        System.out.println("[FaceDetectorService] 模型初始化完成 ✓");
 
-            // Step 3: 读取模型输入名称
-            inputName = session.getInputNames().iterator().next();
-
-            // Step 4: 预热
-            warmup();
-
-            System.out.println("[FaceDetectorService] 模型初始化完成 ✓");
-
-            // Step 5: 加载 Haar 级联
-            loadHaarCascades();
-
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 模型加载失败: " + e.getMessage());
-            e.printStackTrace();
-            session = null;
-            ortEnv = null;
-        }
+        // Step 2: 加载 Haar 级联
+        loadHaarCascades();
     }
 
     /**
@@ -136,7 +119,7 @@ public class FaceDetectorService {
     public List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
 
-        if (session == null || faceCascade == null || faceCascade.empty()) {
+        if (detectionModel == null || faceCascade == null || faceCascade.empty()) {
             return results;
         }
 
@@ -165,7 +148,7 @@ public class FaceDetectorService {
         Size minSize = new Size(80, 80);
         Size maxSize = new Size();
         Mat resized = new Mat();
-        Size inputSize = new Size(INPUT_SIZE, INPUT_SIZE);
+        Size inputSize = new Size(detectionModel.getInputSize(), detectionModel.getInputSize());
 
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
@@ -194,7 +177,8 @@ public class FaceDetectorService {
             if (allRects.isEmpty()) {
                 // 无人脸时重置时序平滑状态
                 smoothedFaceRect = null;
-                prevEyeNoseDist = Double.NaN;
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
                 smoothedFrameCount = 0;
                 return results;
             }
@@ -298,53 +282,41 @@ public class FaceDetectorService {
 
         Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
         opencv_imgproc.resize(faceROI, resized, inputSize);
-        float[] nhwcData = matToNHWC(resized);
         faceROI.release();
 
-        try {
-            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
-            OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
-            OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
-            List<Point> rawPoints = parseOutput(result);
-            inputTensor.close();
-            result.close();
+        // OCP: 通过可插拔模型推理关键点
+        List<Point> mappedPoints = detectionModel.inferLandmarks(resized, x, y, w, h, imgW, imgH);
 
-            if (rawPoints.isEmpty() || !LandmarkValidator.hasFace(rawPoints)) {
-                return null;
-            }
-
-            // 映射回原图坐标
-            List<Point> mappedPoints = mapPointsToOriginal(rawPoints, x, y, w, h, imgW, imgH);
-
-            FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
-
-            // 质量评估
-            FaceQuality quality = assessQuality(mappedPoints, imgW, imgH, isEdgeClipped, clipRatio);
-            face.setQuality(quality);
-
-            return face;
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 人脸推理失败: " + e.getMessage());
+        if (mappedPoints.isEmpty()) {
             return null;
         }
+
+        FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
+
+        // 质量评估
+        FaceQuality quality = assessQuality(mappedPoints, imgW, imgH, isEdgeClipped, clipRatio);
+        face.setQuality(quality);
+
+        return face;
     }
 
     /**
-     * 将归一化关键点映射回原图像素坐标。
-     */
-    private List<Point> mapPointsToOriginal(List<Point> rawPoints, int offsetX, int offsetY,
-                                            int width, int height, int imgW, int imgH) {
-        List<Point> mapped = new ArrayList<>();
-        for (Point p : rawPoints) {
-            double mappedX = (offsetX + p.x() * width) / imgW;
-            double mappedY = (offsetY + p.y() * height) / imgH;
-            mapped.add(new Point(mappedX, mappedY, p.z()));
-        }
-        return mapped;
-    }
-
-    /**
-     * 质量评估。
+     * 质量评估 — 多层纵深防御判定人脸关键点质量。
+     *
+     * <p>验证层级（按优先级递降）：
+     * <ol>
+     *   <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
+     *   <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
+     *   <li>双眼对称性：左右眼 spread 比值是否合理</li>
+     *   <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
+     *   <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
+     *   <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
+     *   <li>人脸完整度：部分出画时降级为 LOW</li>
+     *   <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
+     * </ol>
+     *
+     * <p>【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID，
+     * 保证单眼可见时仍能输出有效的 EAR 值。</p>
      */
     private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
                                      boolean isEdgeClipped, double clipRatio) {
@@ -369,58 +341,83 @@ public class FaceDetectorService {
         if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
         if (symmetry < 0.2) return FaceQuality.LOW;
 
-        // P1: 眼-鼻关系硬拒绝 — 仰视/俯视导致关键点跳点到鼻孔/额头时直接判 INVALID
+        // P1: 逐眼检查眼-鼻空间关系 — 每只眼独立验证，一只眼bad landmark不连累整张脸
         // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
         if (points.size() > 1) {
             double noseY = points.get(1).y();
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
             double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
-            double avgEyeY = (leftEyeCenterY + rightEyeCenterY) / 2.0;
-            double eyeNoseDist = avgEyeY - noseY;
+            double leftEyeNoseDist = leftEyeCenterY - noseY;
+            double rightEyeNoseDist = rightEyeCenterY - noseY;
 
-            // 极端俯仰角 → INVALID（关键点已跳点到非眼部区域）
-            // 上限 -0.25：拦截 15° 仰角时关键点跳至额头（原 -0.40 太宽松）
-            if (eyeNoseDist > -0.05 || eyeNoseDist < -0.25) {
-                prevEyeNoseDist = Double.NaN; // 重置时序状态，避免恢复帧误判
+            // 逐眼验证：每只眼独立检查眼-鼻距离
+            boolean leftEyeValid = (leftEyeNoseDist <= -0.05 && leftEyeNoseDist >= -0.25);
+            boolean rightEyeValid = (rightEyeNoseDist <= -0.05 && rightEyeNoseDist >= -0.25);
+
+            // 双眼都超出合理范围 → INVALID（关键点整体跳点）
+            if (!leftEyeValid && !rightEyeValid) {
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
                 return FaceQuality.INVALID;
             }
 
-            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
+            // P0: 逐眼左右位置校验 — 防止鼻孔被误认为眼睛
             if (!checkEyeLeftRightPosition(points, noseY)) {
                 return FaceQuality.INVALID;
             }
 
-            // 比例校验：眼-鼻距离 / 眼-嘴距离 — 尺度无关，防止仰角时检测框跳至额头
+            // 比例校验：对有效眼检查 眼-鼻距离 / 眼-嘴距离
             // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
             if (points.size() > 14) {
                 double mouthY = (points.get(13).y() + points.get(14).y()) / 2.0;
-                if (mouthY > avgEyeY) {
-                    double eyeMouthDist = mouthY - avgEyeY;
-                    double ratio = -eyeNoseDist / eyeMouthDist;
+                if (leftEyeValid && mouthY > leftEyeCenterY) {
+                    double ratio = -leftEyeNoseDist / (mouthY - leftEyeCenterY);
                     if (ratio > 0.7) {
-                        prevEyeNoseDist = Double.NaN;
-                        return FaceQuality.INVALID;
+                        leftEyeValid = false;
                     }
                 }
-            }
-
-            // P0: 左右眼水平位置校验 — 防止鼻孔被误认为眼睛
-            if (!checkEyeLeftRightPosition(points, noseY)) {
-                return FaceQuality.INVALID;
-            }
-
-            // P1: 时序一致性检查 — 眼-鼻距离帧间突变说明关键点跳点
-            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
-            if (!Double.isNaN(prevEyeNoseDist)) {
-                double jump = Math.abs(eyeNoseDist - prevEyeNoseDist);
-                if (jump > 0.06) {
-                    System.out.printf("[FaceDetectorService] 眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f → INVALID%n",
-                            prevEyeNoseDist, eyeNoseDist, jump);
-                    prevEyeNoseDist = eyeNoseDist;
+                if (rightEyeValid && mouthY > rightEyeCenterY) {
+                    double ratio = -rightEyeNoseDist / (mouthY - rightEyeCenterY);
+                    if (ratio > 0.7) {
+                        rightEyeValid = false;
+                    }
+                }
+                // 双眼比例都异常 → INVALID
+                if (!leftEyeValid && !rightEyeValid) {
+                    prevEyeNoseDistLeft = Double.NaN;
+                    prevEyeNoseDistRight = Double.NaN;
                     return FaceQuality.INVALID;
                 }
             }
-            prevEyeNoseDist = eyeNoseDist;
+
+            // P1: 逐眼时序一致性检查 — 每只眼独立追踪帧间变化
+            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
+            if (leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)) {
+                double jump = Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft);
+                if (jump > 0.06) {
+                    System.out.printf("[FaceDetectorService] 左眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
+                            prevEyeNoseDistLeft, leftEyeNoseDist, jump);
+                    leftEyeValid = false;
+                }
+            }
+            if (rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)) {
+                double jump = Math.abs(rightEyeNoseDist - prevEyeNoseDistRight);
+                if (jump > 0.06) {
+                    System.out.printf("[FaceDetectorService] 右眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
+                            prevEyeNoseDistRight, rightEyeNoseDist, jump);
+                    rightEyeValid = false;
+                }
+            }
+            // 双眼时序都异常 → INVALID
+            if (!leftEyeValid && !rightEyeValid) {
+                prevEyeNoseDistLeft = Double.NaN;
+                prevEyeNoseDistRight = Double.NaN;
+                return FaceQuality.INVALID;
+            }
+
+            // 更新时序状态（仅对有效眼）
+            if (leftEyeValid) prevEyeNoseDistLeft = leftEyeNoseDist;
+            if (rightEyeValid) prevEyeNoseDistRight = rightEyeNoseDist;
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
@@ -634,11 +631,10 @@ public class FaceDetectorService {
      */
     public void release() {
         try {
-            if (session != null) {
-                session.close();
-                session = null;
+            // 释放可插拔模型
+            if (detectionModel != null) {
+                detectionModel.release();
             }
-            ortEnv = null;
             if (faceCascade != null) {
                 faceCascade.close();
                 faceCascade = null;
@@ -659,62 +655,28 @@ public class FaceDetectorService {
     public boolean reloadModel() {
         System.out.println("[FaceDetectorService] 重新加载模型...");
 
-        try {
-            if (session != null) {
-                session.close();
-                session = null;
-            }
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 释放旧会话失败: " + e.getMessage());
+        // 释放旧模型
+        if (detectionModel != null) {
+            detectionModel.release();
         }
 
-        String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = resolveProjectFile(modelRelPath);
-        if (!modelFile.exists()) {
-            System.err.println("[FaceDetectorService] ⚠️ 新模型文件未找到: " + modelFile.getAbsolutePath());
-            return false;
-        }
-
-        try {
-            if (ortEnv == null) {
-                ortEnv = OrtEnvironment.getEnvironment();
-            }
-            OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
-            session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
-
-            inputName = session.getInputNames().iterator().next();
-            warmup();
-            System.out.println("[FaceDetectorService] 模型切换完成 ✓ → " + modelRelPath);
+        // 重新加载
+        if (detectionModel.load()) {
+            System.out.println("[FaceDetectorService] 模型切换完成 ✓");
             return true;
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 新模型加载失败: " + e.getMessage());
-            session = null;
+        } else {
+            System.err.println("[FaceDetectorService] 新模型加载失败");
             return false;
         }
     }
 
     // ========== 私有辅助方法 ==========
 
-    private void warmup() {
-        if (session == null) return;
-        try {
-            float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
-            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
-            OnnxTensor tensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(dummy), shape);
-            OrtSession.Result result = session.run(Map.of(inputName, tensor));
-            tensor.close();
-            result.close();
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 预热失败（不影响运行）: " + e.getMessage());
-        }
-    }
-
     private void loadHaarCascades() {
-        File cascadeFile = resolveProjectFile("models/haarcascade_frontalface_default.xml");
+        File cascadeFile = FileResolver.resolve("models/haarcascade_frontalface_default.xml");
         if (cascadeFile.exists()) {
             File loadFile = cascadeFile;
-            if (!isAsciiPath(cascadeFile.getAbsolutePath())) {
+            if (!FileResolver.isAsciiPath(cascadeFile.getAbsolutePath())) {
                 try {
                     File tempCascade = new File(System.getProperty("java.io.tmpdir"),
                             "haarcascade_frontalface_default.xml");
@@ -733,10 +695,10 @@ public class FaceDetectorService {
             }
         }
 
-        File profileCascadeFile = resolveProjectFile("models/haarcascade_profileface.xml");
+        File profileCascadeFile = FileResolver.resolve("models/haarcascade_profileface.xml");
         if (profileCascadeFile.exists()) {
             File profileLoadFile = profileCascadeFile;
-            if (!isAsciiPath(profileCascadeFile.getAbsolutePath())) {
+            if (!FileResolver.isAsciiPath(profileCascadeFile.getAbsolutePath())) {
                 try {
                     File tempProfile = new File(System.getProperty("java.io.tmpdir"),
                             "haarcascade_profileface.xml");
@@ -754,129 +716,4 @@ public class FaceDetectorService {
         }
     }
 
-    private float[] matToNHWC(Mat bgrMat) {
-        Mat floatMat = new Mat();
-        bgrMat.convertTo(floatMat, opencv_core.CV_32F);
-
-        FloatBuffer buffer = floatMat.createBuffer();
-        int pixelCount = INPUT_SIZE * INPUT_SIZE;
-        float[] nhwc = new float[pixelCount * 3];
-
-        for (int i = 0; i < pixelCount; i++) {
-            nhwc[i * 3]     = buffer.get(i * 3 + 2) / 255.0f; // R
-            nhwc[i * 3 + 1] = buffer.get(i * 3 + 1) / 255.0f; // G
-            nhwc[i * 3 + 2] = buffer.get(i * 3)     / 255.0f; // B
-        }
-
-        floatMat.release();
-        return nhwc;
-    }
-
-    private List<Point> parseOutput(OrtSession.Result result) {
-        List<Point> points = new ArrayList<>();
-
-        try {
-            for (Map.Entry<String, OnnxValue> entry : result) {
-                OnnxValue value = entry.getValue();
-                if (!(value instanceof OnnxTensor tensor)) {
-                    continue;
-                }
-                long[] tensorShape = tensor.getInfo().getShape();
-
-                long totalElements = 1;
-                for (long dim : tensorShape) {
-                    totalElements *= dim;
-                }
-
-                if (totalElements >= 478 * 3) {
-                    float[] data = new float[(int) totalElements];
-                    Object rawValue = tensor.getValue();
-                    flattenFloatArray(rawValue, data);
-
-                    int numLandmarks = (int) (totalElements / 3);
-
-                    for (int i = 0; i < numLandmarks; i++) {
-                        float x = data[i * 3]     / INPUT_SIZE;
-                        float y = data[i * 3 + 1] / INPUT_SIZE;
-                        float z = data[i * 3 + 2];
-                        points.add(new Point(x, y, z));
-                    }
-                    break;
-                }
-            }
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 输出解析失败: " + e.getMessage());
-        }
-
-        return points;
-    }
-
-    private void flattenFloatArray(Object raw, float[] dest) {
-        int[] offset = {0};
-        flattenRecursive(raw, dest, offset);
-    }
-
-    private void flattenRecursive(Object obj, float[] dest, int[] offset) {
-        if (obj instanceof float[] arr) {
-            System.arraycopy(arr, 0, dest, offset[0], arr.length);
-            offset[0] += arr.length;
-        } else if (obj instanceof Object[] arr) {
-            for (Object element : arr) {
-                flattenRecursive(element, dest, offset);
-            }
-        } else if (obj instanceof FloatBuffer fb) {
-            fb.rewind();
-            fb.get(dest, offset[0], dest.length - offset[0]);
-            offset[0] = dest.length;
-        }
-    }
-
-    private static boolean isAsciiPath(String path) {
-        for (int i = 0; i < path.length(); i++) {
-            if (path.charAt(i) > 127) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static File resolveProjectFile(String relativePath) {
-        File direct = new File(relativePath);
-        if (direct.exists()) {
-            return direct;
-        }
-
-        if (projectRoot == null) {
-            File dir = new File(System.getProperty("user.dir"));
-            for (int i = 0; i < 10 && dir != null; i++) {
-                if (new File(dir, "pom.xml").exists()) {
-                    projectRoot = dir;
-                    break;
-                }
-                dir = dir.getParentFile();
-            }
-        }
-
-        if (projectRoot != null) {
-            File resolved = new File(projectRoot, relativePath);
-            if (resolved.exists()) {
-                return resolved;
-            }
-        }
-
-        String resourcePath = "/" + relativePath.replace("\\", "/");
-        try (java.io.InputStream is = FaceDetectorService.class.getResourceAsStream(resourcePath)) {
-            if (is != null) {
-                File tempFile = new File(System.getProperty("java.io.tmpdir"),
-                        relativePath.replace("/", "_").replace("\\", "_"));
-                java.nio.file.Files.copy(is, tempFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                return tempFile;
-            }
-        } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 从 classpath 提取资源失败: " + e.getMessage());
-        }
-
-        return direct;
-    }
 }

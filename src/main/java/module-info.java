@@ -48,6 +48,16 @@ module com.fatigue {
     // 服务层（可能被反射或代理访问）
     opens com.fatigue.service;
     opens com.fatigue.service.pipeline;
+    opens com.fatigue.service.lifecycle;
+    opens com.fatigue.service.alarm;
+    opens com.fatigue.service.detection;
+    opens com.fatigue.service.agent;
     opens com.fatigue.util;
     opens com.fatigue.tools;
+
+    // 导出扩展点接口供外部插件使用
+    exports com.fatigue.service.lifecycle;
+    exports com.fatigue.service.alarm;
+    exports com.fatigue.service.detection;
+    exports com.fatigue.service.agent;
 }

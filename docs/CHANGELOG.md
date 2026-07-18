@@ -5,6 +5,100 @@
 
 ---
 
+## 2026-07-18 · OCP 开闭原则重构：消除 God Class + 可插拔扩展点
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+项目审计发现 MainController 是 God Class（1/5 OCP 评分），FaceDetectorService、AlarmService、AgentClient 等核心模块硬编码严重，新增功能必须修改现有代码。本次重构目标：**追加新功能时不需要修改源代码**。
+
+### 新增文件（12 个）
+
+| 文件 | 包 | 职责 |
+|------|-----|------|
+| `Lifecycle.java` | `service.lifecycle` | 服务生命周期接口（start/stop/shutdown） |
+| `Resettable.java` | `service.lifecycle` | 可重置服务接口（reset） |
+| `ServiceRegistry.java` | `service.lifecycle` | 服务注册表，统一管理 startAll/stopAll/shutdownAll/resetAll |
+| `AlarmHandler.java` | `service.alarm` | 告警处理器接口（OCP 扩展点） |
+| `SoundAlarmHandler.java` | `service.alarm` | 声音告警实现（从旧 AlarmService 提取） |
+| `AlarmService.java` | `service.alarm` | 告警调度器（遍历所有 Handler 分发状态变化） |
+| `FaceDetectionModel.java` | `service.detection` | 人脸检测模型接口（OCP 扩展点） |
+| `MediaPipeFaceMeshModel.java` | `service.detection` | MediaPipe FaceMesh ONNX 实现（从旧 FaceDetectorService 提取） |
+| `AgentProviderFactory.java` | `service.agent` | AI 提供者工厂接口（OCP 扩展点） |
+| `OpenAiProviderFactory.java` | `service.agent` | OpenAI 兼容工厂实现 |
+| `PromptBuilder.java` | `service.agent` | 提示词构建器接口（OCP 扩展点） |
+| `DefaultPromptBuilder.java` | `service.agent` | 默认提示词实现（从旧 AgentClient 提取） |
+
+### 修改文件
+
+| 文件 | 变更 |
+|------|------|
+| `FatigueState.java` | 新增 `triggersAlarm()` / `getAgentStateLabel()` 方法，行为内聚到枚举常量 |
+| `FaceDetectorService.java` | 注入 `FaceDetectionModel` 接口，协调器模式，ONNX 推理下沉到模型实现 |
+| `AgentClient.java` | 使用 `AgentProviderFactory` + `PromptBuilder` 接口，不再硬编码 Provider |
+| `MainController.java` | 使用 `ServiceRegistry` 管理生命周期，`AlarmService` 改用 Handler 链模式 |
+| `module-info.java` | 新增 lifecycle/alarm/detection/agent 包的 opens 和 exports |
+
+### 删除文件
+
+| 文件 | 原因 |
+|------|------|
+| `service/AlarmService.java` | 已迁移至 `service/alarm/AlarmService.java`（Handler 链模式） |
+
+### OCP 扩展场景（重构后）
+
+| 新增功能 | 操作 | 需修改现有代码 |
+|---------|------|--------------|
+| 新增告警渠道（短信/振动/推送） | 创建 `XxxAlarmHandler implements AlarmHandler`，注册 | **无** |
+| 换用 YOLO-Face 检测器 | 创建 `YoloFaceModel implements FaceDetectionModel`，注入 | **无** |
+| 新增 AI 提供者（本地 LLM） | 创建 `XxxProviderFactory implements AgentProviderFactory`，注册 | **无** |
+| 定制提示词策略 | 创建 `XxxPromptBuilder implements PromptBuilder`，注入 | **无** |
+| 新增疲劳算法（多信号融合） | 创建 `XxxFatigueJudge`，注入到 Pipeline | **无** |
+| 新增帧源（RTSP 流） | 创建 `RtspService implements FrameSource` | **无** |
+| 新增设置面板页 | 创建 `XxxPanel implements SettingsPanel`，注册 | **无** |
+
+### 编译验证
+
+```
+mvnw compile → BUILD SUCCESS (0 errors)
+mvnw test    → ALL PASS
+```
+
+---
+
+## 2026-07-17 · 阶段四 Part B：核心单元测试补充
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 背景
+
+架构重构阶段四 Part B，为核心模块补充单元测试，确保重构后行为正确。
+
+### 完成内容
+
+**新增测试依赖**：Mockito 5.11.0（用于 mock FaceDetectorService、AutoExposureService 等具体类）
+
+**新增 / 扩展测试文件**（共 100 个测试全部通过）：
+
+| 测试文件 | 测试数 | 覆盖内容 |
+|----------|--------|----------|
+| FatigueJudgeTest | 13 | 滑窗加权计算、状态转换、置信度权重下限 0.5、无人脸衰减、重置 |
+| LandmarkValidatorTest | 28 | 7 个 @Nested 类：isValidEyePoints/isValidEyeContour/spread/z 方差/hasFace/faceSpread |
+| EarCalculatorTest | 27 | 5 个 @Nested 类：6/8 点 EAR 计算、平滑、FatigueState 阈值、基线校准、自适应阈值 |
+| DetectionPipelineTest | 6 | 依赖注入、无人脸/有人脸/多脸选择、重置传播（Mockito mock + 真实对象集成测试） |
+| D6EyeLockingTest | 26 | （已有，未修改）D6 眼部锁定稳定性 |
+
+**关键发现**：
+- FatigueJudge 窗口初始为空，N 帧闭眼 → N/N = 100%（非 N/windowSize）
+- EarCalculator.calculateEar 的 `h < 1e-6` 检查使用欧氏距离，非纯水平分量
+
+### 状态
+
+✅ 完成 — 100 tests, 0 failures, 0 errors
+
+---
+
 ## 2026-07-16 · 部署问题检测与记录
 
 **参与人**：designer 樊

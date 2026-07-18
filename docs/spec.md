@@ -403,46 +403,62 @@ opencv_project/
 │   │   ├── SessionDetailDialog.java      # 会话详情对话框
 │   │   └── NotificationPopup.java        # 通知弹窗
 │   ├── service/
-│   │   ├── FrameSource.java
-│   │   ├── CameraService.java
-│   │   ├── VideoFileService.java
-│   │   ├── FaceDetector.java
-│   │   ├── FaceDetectorService.java
-│   │   ├── FaceRecognitionService.java  # 人脸识别（ArcFace ONNX）
-│   │   ├── PersonRegistry.java          # 人脸注册管理
-│   │   ├── EarCalculator.java
-│   │   ├── EarBaselineManager.java
-│   │   ├── FatigueJudge.java
-│   │   ├── AutoExposureService.java
-│   │   ├── DataExportService.java       # 数据导出服务
-│   │   ├── AgentProvider.java           # 智能体接口
-│   │   ├── AgentClient.java             # 智能体客户端
-│   │   ├── AgentException.java          # 智能体异常
-│   │   ├── OpenAiCompatibleProvider.java # OpenAI兼容提供者
+│   │   ├── lifecycle/                     # 服务生命周期管理（OCP 扩展点）
+│   │   │   ├── Lifecycle.java             # start/stop/shutdown 接口
+│   │   │   ├── Resettable.java            # reset 接口
+│   │   │   └── ServiceRegistry.java       # 服务注册表（统一生命周期管理）
+│   │   ├── alarm/                         # 告警子系统（Handler 链模式，OCP 扩展点）
+│   │   │   ├── AlarmHandler.java          # 告警处理器接口
+│   │   │   ├── SoundAlarmHandler.java     # 声音告警实现
+│   │   │   └── AlarmService.java          # 告警调度器（遍历 Handler 分发）
+│   │   ├── detection/                     # 人脸检测抽象层（OCP 扩展点）
+│   │   │   ├── FaceDetectionModel.java    # 人脸检测模型接口
+│   │   │   └── MediaPipeFaceMeshModel.java # MediaPipe ONNX 实现
+│   │   ├── agent/                         # AI 智能体（工厂模式，OCP 扩展点）
+│   │   │   ├── AgentProviderFactory.java  # 提供者工厂接口
+│   │   │   ├── OpenAiProviderFactory.java # OpenAI 兼容工厂
+│   │   │   ├── PromptBuilder.java         # 提示词构建器接口
+│   │   │   └── DefaultPromptBuilder.java  # 默认提示词实现
+│   │   ├── FrameSource.java               # 帧源抽象接口
+│   │   ├── CameraService.java             # 摄像头采集线程（实现 FrameSource）
+│   │   ├── VideoFileService.java          # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
+│   │   ├── FaceDetector.java              # ONNX Runtime + Face Mesh ONNX（关键点检测）
+│   │   ├── FaceDetectorService.java       # 人脸检测服务（含质量评估，注入 FaceDetectionModel）
+│   │   ├── FaceRecognitionService.java    # ArcFace ONNX 人脸识别（embedding 提取 + 比对）
+│   │   ├── PersonRegistry.java            # 人脸注册管理（未知脸跟踪 + 注册流程）
+│   │   ├── EarCalculator.java             # EAR 计算
+│   │   ├── EarBaselineManager.java        # EAR 基线管理（自适应阈值）
+│   │   ├── FatigueJudge.java              # 疲劳指数 + 预警判定
+│   │   ├── AutoExposureService.java       # 自动曝光调节
+│   │   ├── DataExportService.java         # 数据导出服务
+│   │   ├── AgentProvider.java             # 智能体接口
+│   │   ├── AgentClient.java              # 智能体客户端（使用 AgentProviderFactory + PromptBuilder）
+│   │   ├── AgentException.java            # 智能体异常
+│   │   ├── OpenAiCompatibleProvider.java  # OpenAI兼容提供者
 │   │   └── pipeline/
-│   │       ├── DetectionPipeline.java
-│   │       └── PipelineResult.java
+│   │       ├── DetectionPipeline.java     # 检测流水线编排（串联所有 Service）
+│   │       └── PipelineResult.java        # 流水线结果（含人脸识别结果）
 │   ├── model/
-│   │   ├── FaceLandmarks.java
-│   │   ├── FaceQuality.java
-│   │   ├── FatigueState.java
-│   │   ├── OcclusionHint.java
-│   │   ├── FatigueReport.java           # 疲劳报告模型
-│   │   └── DetectionResult.java         # 检测结果模型
+│   │   ├── FaceLandmarks.java             # 关键点数据类（支持多人脸）
+│   │   ├── FaceQuality.java               # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
+│   │   ├── FatigueState.java              # 疲劳状态枚举（含 triggersAlarm/getAgentStateLabel）
+│   │   ├── OcclusionHint.java             # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY）
+│   │   ├── FatigueReport.java             # 疲劳报告模型
+│   │   └── DetectionResult.java           # 检测结果模型
 │   ├── db/
-│   │   ├── DatabaseManager.java
-│   │   ├── FaceDataRepository.java
+│   │   ├── DatabaseManager.java           # 数据库连接管理（PostgreSQL/H2 降级）
+│   │   ├── FaceDataRepository.java        # 数据访问层（persons/sessions/records CRUD）
 │   │   └── entity/
-│   │       ├── Person.java
-│   │       ├── Session.java
-│   │       └── Record.java
+│   │       ├── Person.java                # 人员实体（含 embedding 字段）
+│   │       ├── Session.java               # 会话实体
+│   │       └── Record.java                # 检测记录实体
 │   ├── config/
-│   │   └── AppConfig.java
+│   │   └── AppConfig.java                 # JSON 配置读取与热加载
 │   ├── util/
-│   │   ├── FrameConverter.java
-│   │   └── LandmarkValidator.java
+│   │   ├── FrameConverter.java            # JavaCV Frame → JavaFX Image
+│   │   └── LandmarkValidator.java         # 关键点验证工具
 │   └── tools/
-│       └── GenSounds.java               # 声音生成工具
+│       └── GenSounds.java                 # 声音生成工具
 ├── src/main/resources/
 │   ├── fxml/main.fxml
 │   ├── css/style.css
@@ -489,7 +505,37 @@ opencv_project/
 - UI 更新统一通过 `Platform.runLater()`
 - 双缓冲避免画面撕裂
 
-### 9.4 Git 规范
+### 9.4 设计原则（SOLID）
+
+本项目遵循 SOLID 设计原则，确保代码可维护、可扩展：
+
+| 原则 | 定义 | 项目中的实践 |
+|------|------|-------------|
+| **S** — 单一职责 | 一个类只做一件事 | `FaceDetector` 只做 ONNX 推理，`FaceDetectorService` 负责编排；`AlarmService` 只调度告警，`SoundAlarmHandler` 只发声音 |
+| **O** — 开闭原则 | 对扩展开放、对修改关闭 | 新增告警渠道只需实现 `AlarmHandler`，新增检测模型只需实现 `FaceDetectionModel`，无需改现有代码 |
+| **L** — 里氏替换 | 子类可替换父类使用 | `CameraService` / `VideoFileService` 均实现 `FrameSource`，`DetectionPipeline` 可无差别使用 |
+| **I** — 接口隔离 | 接口小而专一 | `Lifecycle` 与 `Resettable` 分离；`AlarmHandler` 与 `FaceDetectionModel` 独立 |
+| **D** — 依赖倒置 | 依赖抽象而非具体 | `MainController` 依赖 `ServiceRegistry`、`AlarmHandler` 接口；`FaceDetectorService` 注入 `FaceDetectionModel` 接口 |
+
+### 9.5 KISS 原则
+
+> Keep It Simple, Stupid — 保持简单，避免过度设计
+
+- **简单优先**：能用简单方案解决的，不引入复杂架构
+- **最小接口**：每个接口只暴露调用方需要的方法
+- **避免提前抽象**：只有当第二个具体实现出现时才提取接口（Rule of Three）
+- **配置驱动**：通过 `config.json` 控制行为，而非代码硬编码
+
+### 9.6 DRY 原则
+
+> Don't Repeat Yourself — 避免重复代码
+
+- **逻辑复用**：EAR 计算、疲劳判定等核心逻辑只在一个类中实现
+- **配置复用**：`AppConfig` 作为全局配置入口，避免各模块各自读取配置文件
+- **常量复用**：`FatigueState` 枚举集中管理状态、阈值和 UI 映射
+- **模板复用**：Handler 链模式复用告警分发逻辑，避免每个告警渠道写重复调度代码
+
+### 9.7 Git 规范
 
 | type | 含义 |
 |------|------|
@@ -500,6 +546,78 @@ opencv_project/
 | `test` | 测试 |
 | `style` | 代码格式 |
 | `chore` | 构建/依赖 |
+
+### 9.8 AI 开发规范
+
+本项目使用 AI 辅助开发工具（QoderWork / opencode），以下规范确保 AI 生成代码的质量与一致性。
+
+#### 9.8.1 基本原则
+
+| 原则 | 说明 |
+|------|------|
+| **人类决策优先** | AI 提供方案建议，最终架构决策由团队成员做出 |
+| **最小改动** | AI 生成的代码只修改必要的部分，不做超出任务范围的重构 |
+| **保持现有风格** | AI 生成的代码必须匹配当前文件的缩进、命名、注释风格 |
+| **不引入新依赖** | AI 不得自行添加 Maven 依赖，除非明确要求或经团队确认 |
+
+#### 9.8.2 AI 辅助流程
+
+```
+1. 人类明确任务目标和约束条件
+2. AI 提供方案（含风险评估）
+3. 人类审核并选择方案
+4. AI 生成代码 + 测试
+5. 人类 review 代码（重点检查 AI 常见问题）
+6. 编译验证 + 运行测试
+7. 人类决定是否提交
+```
+
+#### 9.8.3 AI 代码审查清单
+
+AI 生成代码后，人类必须检查以下项目：
+
+| 检查项 | 说明 |
+|--------|------|
+| **资源释放** | JavaCV/ONNX 原生对象是否在 finally/try-with-resources 中关闭 |
+| **线程安全** | UI 操作是否通过 `Platform.runLater()`，共享变量是否需要同步 |
+| **异常处理** | 是否吞掉异常（空 catch），是否需要向上传播 |
+| **魔法值** | 魔法数字/字符串是否提取为常量或配置项 |
+| **循环边界** | for/while 循环是否有正确的退出条件，防止死循环 |
+| **向后兼容** | 是否破坏现有 API 签名或配置格式 |
+| **包结构** | 新文件是否放在正确的包下，module-info.java 是否需要更新 |
+
+#### 9.8.4 AI 禁止事项
+
+| 禁止行为 | 原因 |
+|----------|------|
+| 删除未被要求修改的代码 | 可能引入回归 Bug |
+| 修改测试用例的预期结果 | 掩盖真实问题 |
+| 在未运行测试的情况下声称"已修复" | 无法验证正确性 |
+| 硬编码密码/密钥/Token | 安全风险 |
+| 使用 `System.out.println` 替代日志 | 生产环境不应有调试输出 |
+| 修改 `pom.xml` 依赖版本（除非明确要求） | 可能引入兼容性问题 |
+
+#### 9.8.5 AI 辅助编码的 Commit 规范
+
+AI 辅助完成的代码提交，commit message 需标注辅助工具：
+
+```
+feat: 新增 XXX 功能（AI 辅助实现）
+fix: 修复 XXX Bug（AI 辅助定位）
+refactor: 重构 XXX（AI 辅助重构）
+```
+
+在 CHANGELOG 中记录时，参与人标注格式：`负责人（AI 工具名 辅助）`
+
+#### 9.8.6 AI 辅助范围
+
+| 适用场景 | 不适用场景 |
+|---------|-----------|
+| 单元测试编写 | 架构设计决策 |
+| 代码重构（保持行为不变） | 安全关键代码（加密/认证） |
+| Bug 定位与修复 | 数据库迁移脚本 |
+| 文档生成与更新 | 生产环境配置变更 |
+| 重复性代码模式 | 性能关键路径优化 |
 
 ---
 
@@ -513,4 +631,4 @@ opencv_project/
 | 原生内存泄漏 | ✅ 已解决 | RectVector 及时释放 |
 | 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载，设置面板可切换帧源 |
 | JavaFX 模块警告 | ✅ 已解决 | 添加 module-info.java 或忽略（当前采用方案 A） |
-| ArcFace 模型未下载 | ⏳ 待解决 | 需手动下载 arcface.onnx 到 models/ 目录 |
+| ArcFace 模型未下载 | ✅ 已解决 | 支持自动下载 arcface.onnx 到 models/ 目录，首次启动自动获取 |

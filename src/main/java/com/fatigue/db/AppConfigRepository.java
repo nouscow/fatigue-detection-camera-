@@ -23,18 +23,13 @@ import java.util.Map;
  */
 public class AppConfigRepository {
 
-    private static AppConfigRepository instance;
-
     /** XOR 伪加密密钥（简单混淆，防止数据库明文暴露） */
     private static final byte[] CRYPTO_KEY = "FatigueDetection2026".getBytes();
 
-    private AppConfigRepository() {}
+    private final DatabaseManager dbManager;
 
-    public static synchronized AppConfigRepository getInstance() {
-        if (instance == null) {
-            instance = new AppConfigRepository();
-        }
-        return instance;
+    public AppConfigRepository(DatabaseManager dbManager) {
+        this.dbManager = dbManager;
     }
 
     /**
@@ -45,7 +40,7 @@ public class AppConfigRepository {
      * @param sensitive 是否为敏感字段（true 时加密存储）
      */
     public void save(String key, String value, boolean sensitive) {
-        if (!DatabaseManager.getInstance().isInitialized()) {
+        if (!dbManager.isInitialized()) {
             System.out.println("[AppConfigRepo] 数据库未初始化，跳过保存: " + key);
             return;
         }
@@ -55,7 +50,7 @@ public class AppConfigRepository {
 
         String storedValue = sensitive ? encrypt(value) : value;
 
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, key);
             ps.setString(2, storedValue);
@@ -74,13 +69,13 @@ public class AppConfigRepository {
      * @return 配置值（敏感字段自动解密）
      */
     public String load(String key, String defaultValue) {
-        if (!DatabaseManager.getInstance().isInitialized()) {
+        if (!dbManager.isInitialized()) {
             return defaultValue;
         }
 
         String sql = "SELECT config_value, encrypted FROM app_config WHERE config_key = ?";
 
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, key);
             try (ResultSet rs = ps.executeQuery()) {
@@ -100,10 +95,10 @@ public class AppConfigRepository {
      * 删除配置项。
      */
     public void delete(String key) {
-        if (!DatabaseManager.getInstance().isInitialized()) return;
+        if (!dbManager.isInitialized()) return;
 
         String sql = "DELETE FROM app_config WHERE config_key = ?";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, key);
             ps.executeUpdate();
@@ -119,10 +114,10 @@ public class AppConfigRepository {
      */
     public Map<String, String> loadAgentConfig() {
         Map<String, String> result = new LinkedHashMap<>();
-        if (!DatabaseManager.getInstance().isInitialized()) return result;
+        if (!dbManager.isInitialized()) return result;
 
         String sql = "SELECT config_key, config_value, encrypted FROM app_config WHERE config_key LIKE 'agent.%'";
-        try (Connection conn = DatabaseManager.getInstance().getConnection();
+        try (Connection conn = dbManager.getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             while (rs.next()) {

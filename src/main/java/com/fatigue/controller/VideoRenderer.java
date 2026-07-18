@@ -1,0 +1,252 @@
+package com.fatigue.controller;
+
+import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.OcclusionHint;
+import com.fatigue.service.EarCalculator;
+import com.fatigue.service.FrameProcessingService;
+import com.fatigue.util.LandmarkValidator;
+import javafx.scene.canvas.Canvas;
+import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.control.Label;
+import javafx.scene.paint.Color;
+
+import java.util.List;
+
+/**
+ * 视频渲染器 - 负责眼部关键点叠加层绘制
+ *
+ * <p>从 MainController 提取，职责：
+ * <ul>
+ *   <li>在 Canvas 上绘制眼部轮廓、EAR 特征点、辅助线</li>
+ *   <li>根据 EAR 有效性和轮廓可靠性选择绘制样式</li>
+ *   <li>管理空状态提示文案</li>
+ * </ul>
+ *
+ * <p>OCP 扩展点：
+ * <ul>
+ *   <li>可通过替换 {@link DrawStyle} 实现不同的绘制风格</li>
+ *   <li>可扩展为支持全脸网格、面部朝向等可视化</li>
+ * </ul>
+ */
+public class VideoRenderer {
+
+    /**
+     * 绘制风格策略接口 - 支持替换绘制逻辑。
+     */
+    public interface DrawStyle {
+        String getPrimaryColor();
+        String getSecondaryColor();
+        double getLineWidth(boolean reliable);
+        double getOpacity(boolean reliable);
+    }
+
+    /** 默认绘制风格（薄荷绿主色调） */
+    private static final DrawStyle DEFAULT_STYLE = new DrawStyle() {
+        @Override public String getPrimaryColor() { return "#A8E6CF"; }
+        @Override public String getSecondaryColor() { return "#FFD3B6"; }
+        @Override public double getLineWidth(boolean reliable) { return reliable ? 1.5 : 0.8; }
+        @Override public double getOpacity(boolean reliable) { return reliable ? 0.8 : 0.3; }
+    };
+
+    private final Canvas landmarkCanvas;
+    private final EarCalculator earCalculator;
+    private final FrameProcessingService frameProcessingService;
+    private final Label occlusionHintLabel;
+    private DrawStyle drawStyle = DEFAULT_STYLE;
+
+    public VideoRenderer(Canvas landmarkCanvas, EarCalculator earCalculator,
+                         FrameProcessingService frameProcessingService,
+                         Label occlusionHintLabel) {
+        this.landmarkCanvas = landmarkCanvas;
+        this.earCalculator = earCalculator;
+        this.frameProcessingService = frameProcessingService;
+        this.occlusionHintLabel = occlusionHintLabel;
+    }
+
+    /**
+     * 设置绘制风格（支持运行时切换）。
+     */
+    public void setDrawStyle(DrawStyle style) {
+        this.drawStyle = style != null ? style : DEFAULT_STYLE;
+    }
+
+    /**
+     * 获取当前绘制风格。
+     */
+    public DrawStyle getDrawStyle() {
+        return drawStyle;
+    }
+
+    /**
+     * 绘制所有人脸的眼部关键点叠加层。
+     *
+     * @param faces 检测到的人脸列表
+     * @param currentSmoothedEar 当前平滑 EAR 值
+     */
+    public void drawEyeLandmarks(List<FaceLandmarks> faces, double currentSmoothedEar) {
+        if (landmarkCanvas == null || faces == null) return;
+
+        GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
+        gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
+
+        if (faces.isEmpty()) return;
+
+        for (int fi = 0; fi < faces.size(); fi++) {
+            FaceLandmarks face = faces.get(fi);
+            int faceNumber = fi + 1;
+
+            double scaleX = landmarkCanvas.getWidth() / face.getImageWidth();
+            double scaleY = landmarkCanvas.getHeight() / face.getImageHeight();
+
+            String contourColor = (fi == 0) ? drawStyle.getPrimaryColor() : drawStyle.getSecondaryColor();
+
+            FaceLandmarks.Point[] leftEye = face.getLeftEyePoints();
+            FaceLandmarks.Point[] rightEye = face.getRightEyePoints();
+            boolean leftEarValid = face.isLeftEyeValid();
+            boolean rightEarValid = face.isRightEyeValid();
+
+            FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
+            FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
+            boolean leftContourOk = leftEarValid && LandmarkValidator.isValidEyeContour(
+                    normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
+            boolean rightContourOk = rightEarValid && LandmarkValidator.isValidEyeContour(
+                    normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
+
+            double leftContourDist = face.computeEyeContourCentroidDistance(
+                    FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
+            double rightContourDist = face.computeEyeContourCentroidDistance(
+                    FaceLandmarks.RIGHT_EYE_INDICES, FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
+            boolean leftContourReliable = leftContourDist <= 0.05;
+            boolean rightContourReliable = rightContourDist <= 0.05;
+            boolean leftContourVisible = leftContourDist <= 0.10;
+            boolean rightContourVisible = rightContourDist <= 0.10;
+
+            double earValue = earCalculator.smoothEar(new double[]{currentSmoothedEar});
+
+            if (leftEarValid) {
+                if (leftContourOk && leftContourVisible) {
+                    drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
+                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                            contourColor, faceNumber, earValue, leftContourReliable);
+                }
+                drawEARPoints(gc, leftEye, scaleX, scaleY, contourColor);
+            }
+
+            if (rightEarValid) {
+                if (rightContourOk && rightContourVisible) {
+                    drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
+                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
+                            contourColor, faceNumber, earValue, rightContourReliable);
+                }
+                drawEARPoints(gc, rightEye, scaleX, scaleY, contourColor);
+            }
+        }
+    }
+
+    /**
+     * 更新遮挡提示叠加层。
+     */
+    public void updateOcclusionHintUI() {
+        if (occlusionHintLabel == null) return;
+
+        OcclusionHint hint = frameProcessingService != null
+                ? frameProcessingService.getCurrentOcclusionHint() : OcclusionHint.NONE;
+        if (hint == OcclusionHint.EYES_OCCLUDED) {
+            occlusionHintLabel.setText(hint.getMessage());
+            occlusionHintLabel.setVisible(true);
+            occlusionHintLabel.setManaged(true);
+        } else {
+            occlusionHintLabel.setVisible(false);
+            occlusionHintLabel.setManaged(false);
+        }
+    }
+
+    // ========== 内部绘制方法 ==========
+
+    private FaceLandmarks.Point[] normalizePoints(FaceLandmarks.Point[] points, int imgW, int imgH) {
+        FaceLandmarks.Point[] normalized = new FaceLandmarks.Point[points.length];
+        for (int i = 0; i < points.length; i++) {
+            normalized[i] = new FaceLandmarks.Point(
+                    points[i].x() / imgW, points[i].y() / imgH, points[i].z());
+        }
+        return normalized;
+    }
+
+    private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
+                                double canvasWidth, double canvasHeight, String color,
+                                int faceNumber, double earValue, boolean reliable) {
+        if (points.length < 3) return;
+        if (earValue < 0) return;
+
+        double scaleX = canvasWidth;
+        double scaleY = canvasHeight;
+        double padding = 8.0;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (FaceLandmarks.Point p : points) {
+            double x = p.x() * scaleX;
+            double y = p.y() * scaleY;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        double rectX = minX - padding;
+        double rectY = minY - padding;
+        double rectW = (maxX - minX) + padding * 2;
+        double rectH = (maxY - minY) + padding * 2;
+
+        if (earValue >= 0) {
+            gc.setStroke(Color.web(color, drawStyle.getOpacity(reliable)));
+            gc.setLineWidth(drawStyle.getLineWidth(reliable));
+            gc.strokeRect(rectX, rectY, rectW, rectH);
+
+            String earText = String.format("#%d EAR: %.3f%s", faceNumber, earValue,
+                    reliable ? "" : " ?");
+            double textX = rectX;
+            double textY = rectY - 2;
+            gc.setFill(Color.rgb(0, 0, 0, 0.6));
+            gc.fillRoundRect(textX, textY - 13, reliable ? 95 : 108, 15, 4, 4);
+            gc.setFill(Color.web("#E8E0F0"));
+            gc.setFont(javafx.scene.text.Font.font("Consolas", 11));
+            gc.fillText(earText, textX + 3, textY - 2);
+        }
+    }
+
+    private void drawEARPoints(GraphicsContext gc, FaceLandmarks.Point[] points,
+                                double scaleX, double scaleY, String color) {
+        if (points.length < 6) return;
+
+        double radius = 3.0;
+
+        gc.setStroke(Color.web("#FFD3B6", 0.8));
+        gc.setLineWidth(1.5);
+        gc.setLineDashes(4, 4);
+
+        if (points.length >= 8) {
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
+                    points[7].x() * scaleX, points[7].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
+                    points[6].x() * scaleX, points[6].y() * scaleY);
+            gc.strokeLine(points[3].x() * scaleX, points[3].y() * scaleY,
+                    points[5].x() * scaleX, points[5].y() * scaleY);
+        } else {
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
+                    points[4].x() * scaleX, points[4].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
+                    points[5].x() * scaleX, points[5].y() * scaleY);
+        }
+        gc.setLineDashes(null);
+
+        for (FaceLandmarks.Point p : points) {
+            double px = p.x() * scaleX;
+            double py = p.y() * scaleY;
+            gc.setFill(Color.rgb(255, 255, 255, 0.9));
+            gc.fillOval(px - radius - 1, py - radius - 1, (radius + 1) * 2, (radius + 1) * 2);
+            gc.setFill(Color.web(color));
+            gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
+        }
+    }
+}

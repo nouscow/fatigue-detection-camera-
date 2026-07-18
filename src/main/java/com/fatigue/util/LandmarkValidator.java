@@ -71,6 +71,62 @@ public final class LandmarkValidator {
     }
 
     /**
+     * 严格验证眼部轮廓关键点是否有效（从 legacy FaceDetector.isValidEye 迁移）。
+     *
+     * <p>比 isValidEyePoints 更严格，额外检查：
+     * <ul>
+     *   <li>展开度上限（防止关键点跳到眉毛区域）</li>
+     *   <li>宽高比（防止轮廓扩展到非眼部区域）</li>
+     *   <li>关键点密度（防止过度聚集的退化数据）</li>
+     * </ul>
+     *
+     * @param eyePoints 眼部轮廓关键点数组（归一化坐标 0-1）
+     * @return true 表示轮廓关键点有效
+     */
+    public static boolean isValidEyeContour(Point[] eyePoints) {
+        if (eyePoints == null || eyePoints.length < 4) return false;
+
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+
+        for (Point p : eyePoints) {
+            double x = p.x();
+            double y = p.y();
+            if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) return false;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+
+        if (spreadX < 0.005 || spreadY < 0.003) return false;
+        if (spreadX > 0.15 || spreadY > 0.10) return false;
+
+        double aspectRatio = spreadY / spreadX;
+        if (aspectRatio > 0.65) return false;
+
+        // 关键点密度检查 — 防止过度聚集
+        if (eyePoints.length > 1) {
+            double totalDistance = 0;
+            int distanceCount = 0;
+            for (int i = 0; i < eyePoints.length; i++) {
+                for (int j = i + 1; j < eyePoints.length; j++) {
+                    double dx = eyePoints[i].x() - eyePoints[j].x();
+                    double dy = eyePoints[i].y() - eyePoints[j].y();
+                    totalDistance += Math.sqrt(dx * dx + dy * dy);
+                    distanceCount++;
+                }
+            }
+            if (distanceCount > 0 && totalDistance / distanceCount < 0.001) return false;
+        }
+
+        return true;
+    }
+
+    /**
      * 计算指定眼部关键点的空间展开度（X方向跨度）。
      *
      * @param eyePoints 眼部关键点数组（归一化坐标）
