@@ -6,7 +6,7 @@
 
 ---
 
-## 一、v1 已完成任务（D1-D4）✅
+## 一、v1 已完成任务（D1-D4：07-08~07-11）✅
 
 ### 核心功能
 
@@ -39,44 +39,42 @@
 
 ---
 
-## 二、D5-D7 稳定性打磨
+## 二、D5-D7 稳定性打磨（07-12~07-14）
 
-### D5 ✅ 已完成
+### D5（07-12）✅ 已完成
 
-- [x] ✅ 代码审查 — 审查近期新增代码（自适应 EAR、质量评估、自动曝光、通知弹窗、云端智能体等），发现 5 个潜在问题（见 CHANGELOG）
-- [x] ✅ 根据测试结果微调阈值（coder 李已完成）
-- [x] ✅ 端到端实测：不同光照/不同人脸/不同角度
-- [x] ✅ 真机体验记录交互问题（发现 5 个问题，详见 交互问题记录_樊.md）
-- [x] ✅ **[P2]** JavaFX "Unsupported JavaFX configuration" 警告修复（coder 李）
+- [x] ✅ **[P1]** 遮挡提示优化：摄像头前有遮挡物时显示"请勿遮挡人脸"（designer 樊）
+- [x] ✅ **[P1]** 离线演示模式：FrameSource 抽象 + VideoFileService + 设置面板切换（designer 樊）
+- [x] ✅ **[P1]** 修复半手遮脸眼部置信度过滤（coder 李）
+- [x] ✅ **[P1]** 修复抬头/低头 Z 值/索引验证（coder 李）
+- [x] ✅ **[P2]** 默认启用自动曝光（coder 李）
+- [x] ✅ 真机体验（ppter 沈）
 
-### D6 ✅ 已完成
+### D6（07-13）✅ 已完成
 
-- [x] ✅ **[P1]** 人脸识别稳定性修复：半手遮脸时模型错误猜测眼部位置 → 需增加眼部关键点置信度过滤（coder 李）
-- [x] ✅ **[P1]** 抬头/低头关键点误跳修复：抬头跳到鼻孔、低头跳到额头 → 需增加 Z 值/关键点索引验证（coder 李）
-- [x] ✅ **[P1]** 离线演示模式：支持从视频文件加载（无摄像头时），设置面板增加视频文件选择（designer 樊）
-- [x] ✅ **[P2]** 遮挡提示优化：摄像头前有遮挡物时显示"请勿遮挡人脸"提示，而非仅显示"暂无检测到人脸"（designer 樊）
-- [x] ✅ **[P2]** 默认配置优化：自动曝光默认启用，改善不同光照下的开箱体验（coder 李）
-- [ ] ⬜ ~~录制第一阶段演示视频~~ → 改为 D16 录制 v2 演示视频（ppter 沈）
+- [x] ✅ D7 编译修复 + 音频截取优化 + 视频切换修复（designer 樊 + coder 李）
 
-### D7 全部完成 ✅
+### D7（07-14）✅ 已完成
 
-- [x] ✅ 阶段审查：确认 D6 修复的 Bug 均已验证通过
-- [x] ✅ 回归测试：光照/角度/遮挡场景全面复测（发现问题：仰视/俯视误跳、半边脸脱离、鼻孔误检，见 regression-test-checklist.md）
-- [x] ✅ 拓展功能技术方案设计
+- [x] ✅ 回归测试：光照/角度/遮挡场景全面复测（designer 樊）
+- [x] ✅ 拓展功能技术方案设计（designer 樊）
+- [x] ✅ 重新启用 D6 眼部位置校验（designer 樊）
+- [x] ✅ 部署问题检测与记录（designer 樊）
+- [x] ✅ 个人档案名称显示修复（designer 樊）
 - [x] ✅ 软件单体式重构（coder 李）
-- [x] ✅ config 首次启动生成（已验证 AppConfig.generateDefaultConfig() 自动生成完整默认配置）
-- [x] ✅ **[P1]** 重新启用 D6 眼部位置校验（EarCalculator 恢复三项位置校验并联展开度检查），缓解仰视跳鼻孔/俯视跳额头/鼻孔误检
-- [x] ✅ **[P2]** Fat Jar 瘦身：pom.xml shade 排除 android 等移动端平台原生库
-- [x] ✅ **[feat]** 个人档案名称联动：DetectionPipeline 对所有脸识别 + PipelineResult.faceIdentities + 监测卡片已识别显示姓名（#N 改为人名）
-- [x] ✅ **[feat]** 集成回归测试修复 — P0鼻孔误检/P1仰俯视跳点/P2轮廓框脱离（`a47ef91`）
+- [x] ✅ config 首次启动生成（coder 李）
+- [x] ✅ Fat Jar 瘦身（coder 李）
+- [x] ✅ JavaFX 警告 Bug 修复（coder 李）
+- [x] ✅ D6 交互问题修复 #1/#2/#3（coder 李）
 - [x] ✅ **[P1]** 修复 config.json 默认生成缺少关键配置段（designer 樊）
 - [x] ✅ **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（designer 樊）
+- [ ] ⬜ 整理用户手册反馈（ppter 沈）
 
 ---
 
-## 三、D8-D16 拓展功能
+## 三、D8-D14 拓展功能（07-15~07-21）
 
-### 拓展一：云端智能体 API ✅ 已完成
+### 拓展一：云端智能体 API ✅ 已完成（D8-D10：07-15~07-17）
 
 - [x] ✅ AgentClient 抽象层设计（AgentProvider + OpenAiCompatibleProvider）
 - [x] ✅ API Key 安全存储（secrets.properties）
@@ -84,57 +82,63 @@
 - [x] ✅ 设置面板新增云端智能体配置
 - [x] ✅ 界面展示智能体回复（底部 adviceBar）
 - [x] ✅ 超时/重试机制完善（OpenAiCompatibleProvider: MAX_RETRIES=2, TIMEOUT=30s）
-- [x] ✅ 用户手册补充 API 配置说明（ppter 沈，D10）
+- [x] ✅ 用户手册补充 API 配置说明（ppter 沈，D10/07-17）
 
-### 拓展三：数据库存储 ✅ 已完成
+### 拓展三：数据库存储 ✅ 已完成（D8-D10：07-15~07-17）
 
-- [x] ✅ PostgreSQL 选型与依赖（designer 樊）
-- [x] ✅ docker-compose 配置（designer 樊）
-- [x] ✅ H2 内存数据库降级方案（designer 樊）
-- [x] ✅ PostgreSQL 容器启动验证（designer 樊，D10）
-- [x] ✅ 表结构设计 persons/sessions/records（coder 李，D11）
-- [x] ✅ FaceDataRepository DAO（coder 李，D12）
-- [x] ✅ 个人档案/历史记录面板（designer 樊，D12）
+- [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
+- [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
+- [x] ✅ H2 内存数据库降级方案（designer 樊，D8/07-15）
+- [x] ✅ PostgreSQL 容器启动验证（designer 樊，D8/07-15）
+- [x] ✅ 表结构设计 persons/sessions/records（coder 李，D8/07-15）
+- [x] ✅ FaceDataRepository DAO（coder 李，D9/07-16）
+- [x] ✅ 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI（designer 樊，D9/07-16）
 - [x] ✅ 批量写入优化（每30帧定期flush + shutdown时flush剩余）
-- [x] ✅ 数据隐私与导出说明文档（ppter 沈，D13）
+- [x] ✅ 数据隐私与导出说明文档（ppter 沈，D10/07-17）
 
-### 拓展二：人脸识别 ✅ 已完成
+### 拓展二：人脸识别 ✅ 已完成（D8-D9：07-15~07-16）
 
-- [x] ✅ FaceNet/ArcFace ONNX 选型（designer 樊，D11）
-- [x] ✅ embedding 提取（designer 樊，D11）
-- [x] ✅ detectAndRecognize() + 余弦相似度比对（designer 樊，D12）
-- [x] ✅ PersonRegistry 人脸注册管理（designer 樊，D13）
+- [x] ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取（designer 樊，D8/07-15）
+- [x] ✅ FaceRecognitionService + PersonRegistry（designer 樊，D8/07-15）
+- [x] ✅ detectAndRecognize() + 余弦相似度比对（designer 樊，D9/07-16）
+- [x] ✅ NHWC/NCHW 输入格式修复（designer 樊，D9/07-16）
 - [x] ✅ ArcFace 模型文件下载（`models/arcface.onnx`，~130MB）
-- [x] ✅ NHWC/NCHW 输入格式修复（模型实际期望 NHWC，原代码误用 NCHW）
+- [x] ✅ 监测卡片「人名」替代 #N + 个人档案名称联动（designer 樊，D9/07-16）
 - [x] ✅ 设置面板人脸库管理 UI（人员列表显示人脸状态，支持从照片注册/删除人脸）
-- [x] ✅ 用户手册人脸识别章节（ppter 沈，D14）
-- [x] ✅ 摄像头识别结果列表显示个人档案名称（`a8b2220`）
+- [x] ✅ 用户手册人脸识别章节（ppter 沈，D9/07-16）
 
-### D15-D16 联调收尾
+### D10（07-17）：核心单元测试 ✅ 已完成
 
-- [x] ✅ **[P1]** OCP 开闭原则重构：消除 God Class + 可插拔扩展点（12 个新文件，5 个修改文件，0 个源代码修改需追加新功能）（designer 樊，07-18）
-- [x] ✅ **[P1]** 核心单元测试补充：100 tests 全部通过（FatigueJudge/LandmarkValidator/EarCalculator/DetectionPipeline）（coder 李，07-17）
-- [x] ✅ 闭眼检测失效修复：伪闭眼 EAR 注入 + 遮挡提示优先级修正（coder 李，07-16）
-- [x] ✅ 部署问题检测与记录（designer 樊，07-16）
-- [x] ✅ 个人档案名称显示修复（designer 樊，07-16）
-- [ ] ⬜ v2 发布
-- [ ] ⬜ 录制 v2 演示视频（ppter 沈）
+- [x] ✅ **[P1]** 核心单元测试补充：100 tests 全部通过（coder 李）
+  - FatigueJudgeTest（13 tests）+ LandmarkValidatorTest（28 tests）+ EarCalculatorTest（27 tests）+ DetectionPipelineTest（6 tests）+ D6EyeLockingTest（26 tests）
 
-### D17+：UI 切换功能（新增）
+### D11（07-18）：OCP 开闭原则重构 ✅ 已完成
 
-- [ ] ⏳ **[P1] UI 切换功能实现**（coder 李）
+- [x] ✅ **[P1]** OCP 开闭原则重构：消除 God Class + 可插拔扩展点（designer 樊）
+  - 新增 12 个文件：lifecycle/（Lifecycle, Resettable, ServiceRegistry）+ alarm/（AlarmHandler, SoundAlarmHandler, AlarmService）+ detection/（FaceDetectionModel, MediaPipeFaceMeshModel）+ agent/（AgentProviderFactory, OpenAiProviderFactory, PromptBuilder, DefaultPromptBuilder）
+  - 修改 5 个文件：FatigueState, FaceDetectorService, AgentClient, MainController, module-info
+  - 删除 1 个文件：旧 AlarmService.java
+- [x] ✅ 配合重构（coder 李）：AlarmService/FaceDetectorService/AgentClient 重构配合
+
+### D12-D16：收尾 + UI 切换（07-19~07-23）
+
+- [ ] ⬜ 端到端回归测试（designer 樊，D12）
+- [ ] ⬜ 三拓展 Bug 修复（coder 李，D12）
+- [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
+- [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
+- [ ] ⏳ **[P1] UI 切换功能实现**（coder 李，D15）
   - SettingsDialog 新增主题切换下拉框/开关
   - MainController 读取选择后动态切换 CSS
   - 支持至少 2 套主题（当前暖色调/薰衣草 + 新主题）
   - config.json 新增 `ui.theme` 字段持久化
-- [ ] ⏳ **[P2] UI 切换配色设计**（ppter 沈）
+- [ ] ⏳ **[P2] UI 切换配色设计**（ppter 沈，D15）
   - 设计新主题配色方案（色板、状态色、背景色、文字色）
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
 
 ---
 
-## 四、D17-D20 答辩冲刺 ⬜
+## 四、D17-D20 答辩冲刺（07-24~07-27）⬜
 
 - [ ] ⬜ 答辩话术整理
 - [ ] ⬜ 关键代码加注释
