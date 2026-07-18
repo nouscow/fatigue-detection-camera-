@@ -5,6 +5,53 @@
 
 ---
 
+## 2026-07-18 · 日志系统改造：引入 SLF4J + Logback 替换所有 System.out/err
+
+**参与人**：designer 樊（QoderWork 辅助）
+
+### 背景
+
+项目此前全部使用 `System.out.println` / `System.err.println` 输出日志，无日志级别控制、无文件归档、无结构化格式。spec.md 9.8.4 明确将"使用 System.out.println 替代日志"列为 AI 禁止事项。本次改造引入工业级日志框架，为 v2 发布做准备。
+
+### 新增文件（4 个）
+
+| 文件 | 说明 |
+|------|------|
+| `src/main/resources/logback.xml` | 主日志配置：控制台彩色输出 + 文件归档（logs/app.log，按日期+大小切分，30 天保留，100MB 总容量上限） |
+| `src/test/resources/logback-test.xml` | 测试日志配置：WARN 级别，减少测试噪音 |
+| `pom.xml` 新增依赖 | SLF4J 2.0.13（日志门面）+ Logback 1.5.6（实现） |
+| `module-info.java` 新增 requires | `requires org.slf4j;` |
+
+### 修改文件（32 个）
+
+所有含 `System.out.println` / `System.err.println` 的 Java 源文件均已替换：
+
+- **入口层**：Launcher, App
+- **配置层**：AppConfig, ThemeManager
+- **控制器层**：MainController, SettingsDialog, SystemTrayManager, AlarmPanel, ProfilePanel
+- **服务层**：CameraService, VideoFileService, FaceDetectorService, EarCalculator, FatigueJudge, FaceRecognitionService, PersonRegistry, SessionService, AutoExposureService, FrameProcessingService, DataExportService, AgentClient, DetectionPipeline, ServiceRegistry, AlarmService, SoundAlarmHandler, MediaPipeFaceMeshModel
+- **数据库层**：DatabaseManager, FaceDataRepository, AppConfigRepository
+- **工具/模型**：ModelFileManager, GenSounds, FaceLandmarks
+
+### 改造规范
+
+| 项目 | 规范 |
+|------|------|
+| Logger 声明 | `private static final Logger logger = LoggerFactory.getLogger(ClassName.class);` |
+| 日志级别 | ERROR（异常捕获）、WARN（降级/警告）、INFO（关键事件）、DEBUG（高频/调试） |
+| 异常格式 | `logger.error("message", e)` — 输出完整堆栈，非 `e.getMessage()` |
+| 手动标签 | 移除 `[ClassName]` 前缀，Logger 自动附加类名 |
+| 高频模块 | EarCalculator / AutoExposureService / FrameProcessingService 使用 DEBUG 级别 |
+| 包级别 | `org.bytedeco` / `com.microsoft.onnxruntime` 设为 WARN，压制第三方库日志 |
+
+### 验证结果
+
+- 编译通过（76 个源文件）
+- 100 个单元测试全部通过
+- 零残留 `System.out.println` / `System.err.println`
+
+---
+
 ## 2026-07-18 · OCP 开闭原则重构：消除 God Class + 可插拔扩展点
 
 **参与人**：designer 樊（opencode 辅助）

@@ -140,10 +140,10 @@
 
 > 来源：advise.md 第十四项带 Y 的改造建议
 
-- [ ] ⬜ **[P1] 日志系统改造**（designer 樊）
+- [x] ✅ **[P1] 日志系统改造**（designer 樊，QoderWork 辅助）
   - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
   - 创建 `logback.xml` 配置（控制台 + 文件归档，保留 30 天，上限 100MB）
-  - 涉及 20+ 个文件：App, Launcher, MainController, SettingsDialog, FaceDetectorService, CameraService 等
+  - 涉及 32 个文件，编译通过，100 测试全部通过
 - [ ] ⬜ **[P1] 全局异常处理**（designer 樊）
   - 定义 `ErrorCode` 错误码枚举（摄像头/模型/数据库/配置/检测等）
   - 定义 `BusinessException` 业务异常基类
@@ -238,6 +238,7 @@
 | 模型路径兼容 | ✅ 已完成 | resolveProjectFile() 已修复 |
 | OCP 重构 | ✅ 已完成 | 12 个新文件 + 5 个修改文件，追加新功能无需修改源代码 |
 | 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
+| 日志系统 | ✅ 已完成 | SLF4J+Logback，32 文件替换，控制台+文件归档 |
 | **UI 切换功能** | ⏳ 待开始 | coder 李（实现）+ ppter 沈（配色设计） |
 
 ### 当前待办（按优先级）
@@ -245,7 +246,6 @@
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
 | **P1** | **UI 切换功能实现** | **coder 李** |
-| **P1** | **日志系统改造** | **designer 樊** |
 | **P1** | **全局异常处理** | **designer 樊** |
 | **P1** | **测试覆盖率提升** | **coder 李** |
 | P2 | **UI 切换配色设计** | **ppter 沈** |
