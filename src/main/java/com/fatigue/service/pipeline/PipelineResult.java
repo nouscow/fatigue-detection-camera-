@@ -99,7 +99,7 @@ public class PipelineResult {
                          FaceQuality quality, double fatigueIdx, FatigueState state,
                          double threshold, double conf, double smoothedEar,
                          Person person, Map<Integer, Person> faceIdentities) {
-        this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
+        this.detectedFaces = faces != null ? Collections.unmodifiableList(new java.util.ArrayList<>(faces)) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
         this.bestFaceQuality = quality != null ? quality : FaceQuality.INVALID;
@@ -118,6 +118,28 @@ public class PipelineResult {
      * 创建无人脸的结果。
      */
     public static PipelineResult noFace() {
+        return new PipelineResult(
+            Collections.emptyList(),
+            -1.0,
+            false,
+            FaceQuality.INVALID,
+            0.0,
+            FatigueState.NORMAL,
+            0.0,
+            0.0,
+            0.0,
+            null,
+            null
+        );
+    }
+
+    /**
+     * 创建异常兜底的空结果。
+     *
+     * <p>当检测管线发生未预期异常时返回此结果，
+     * 保证 UI 层始终能收到有效的 PipelineResult 而不会崩溃。</p>
+     */
+    public static PipelineResult empty() {
         return new PipelineResult(
             Collections.emptyList(),
             -1.0,

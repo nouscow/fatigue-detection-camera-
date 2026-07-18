@@ -2,6 +2,8 @@ package com.fatigue;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.util.ModelFileManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 应用启动器 — 解决 JavaFX 11+ "缺少 JavaFX 运行时组件" 的问题
@@ -25,10 +27,12 @@ import com.fatigue.util.ModelFileManager;
  * <p>【樊】此类不需要修改。IDE 中运行项目时选择此类作为 Main Class。</p>
  */
 public class Launcher {
+    private static final Logger logger = LoggerFactory.getLogger(Launcher.class);
+
     public static void main(String[] args) {
         // 1. 加载配置（首次运行自动生成包含 database/notification/agent 等完整配置段的 config.json）
         AppConfig.getInstance().load();
-        System.out.println("[Launcher] 配置加载完成");
+        logger.info("配置加载完成");
 
         // 2. 初始化模型文件管理器（异步，不阻塞主线程）
         //    - 创建 models/ 目录（如不存在）
@@ -37,7 +41,7 @@ public class Launcher {
         //    - 网络不可用时跳过，应用降级运行（检测功能不可用，但不崩溃）
         ModelFileManager modelFileManager = new ModelFileManager();
         modelFileManager.initialize(() -> {
-            System.out.println("[Launcher] 模型初始化完成");
+            logger.info("模型初始化完成");
         });
 
         // 3. 启动 JavaFX 应用

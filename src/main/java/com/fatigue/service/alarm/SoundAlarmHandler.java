@@ -5,6 +5,8 @@ import com.fatigue.model.FatigueState;
 import com.fatigue.service.lifecycle.Lifecycle;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 声音告警处理器 — 基于 JavaFX MediaPlayer 播放报警音。
@@ -15,6 +17,8 @@ import javafx.scene.media.MediaPlayer;
  * 只需新建对应的 AlarmHandler 实现。</p>
  */
 public class SoundAlarmHandler implements AlarmHandler {
+
+    private static final Logger logger = LoggerFactory.getLogger(SoundAlarmHandler.class);
 
     private Media alarmMedia;
     private MediaPlayer alarmPlayer;
@@ -77,15 +81,15 @@ public class SoundAlarmHandler implements AlarmHandler {
                 if (resource != null) {
                     soundUrl = resource.toExternalForm();
                 } else {
-                    System.err.println("[SoundAlarmHandler] 报警音效文件未找到: " + alarmPath);
+                    logger.error("报警音效文件未找到: {}", alarmPath);
                     alarmMedia = null;
                     return;
                 }
             }
             alarmMedia = new Media(soundUrl);
-            System.out.println("[SoundAlarmHandler] 报警音效已加载: " + alarmPath);
+            logger.info("报警音效已加载: {}", alarmPath);
         } catch (Exception e) {
-            System.err.println("[SoundAlarmHandler] 报警音效加载失败: " + e.getMessage());
+            logger.error("报警音效加载失败", e);
             alarmMedia = null;
         }
     }

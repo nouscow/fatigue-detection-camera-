@@ -1,5 +1,8 @@
 package com.fatigue.util;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,6 +37,8 @@ import java.util.concurrent.Executors;
  * <p>【樊】此类在 App 启动时调用 {@link #initialize()}，不阻塞 UI 线程。</p>
  */
 public class ModelFileManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(ModelFileManager.class);
 
     /** 模型文件目录名 */
     private static final String MODELS_DIR = "models";
@@ -103,28 +108,28 @@ public class ModelFileManager {
      * @param callback 初始化完成后的回调（在调用线程执行）
      */
     public void initialize(Runnable callback) {
-        System.out.println("[ModelFileManager] 开始初始化...");
+        logger.info("开始初始化...");
 
         // 1. 确保 models 目录存在
         File modelsDir = new File(MODELS_DIR);
         if (!modelsDir.exists()) {
             boolean created = modelsDir.mkdirs();
             if (created) {
-                System.out.println("[ModelFileManager] 已创建 models 目录: " + modelsDir.getAbsolutePath());
+                logger.info("已创建 models 目录: {}", modelsDir.getAbsolutePath());
             } else {
-                System.err.println("[ModelFileManager] 无法创建 models 目录");
+                logger.error("无法创建 models 目录");
             }
         }
 
         // 2. 检测网络并下载缺失模型（异步）
         CompletableFuture.runAsync(() -> {
             boolean online = isNetworkAvailable();
-            System.out.println("[ModelFileManager] 网络状态: " + (online ? "在线" : "离线"));
+            logger.info("网络状态: {}", online ? "在线" : "离线");
 
             if (online) {
                 downloadMissingModels();
             } else {
-                System.out.println("[ModelFileManager] 离线模式，跳过模型下载");
+                logger.info("离线模式，跳过模型下载");
             }
 
             // 3. 打印模型状态报告
@@ -170,7 +175,7 @@ public class ModelFileManager {
     public File getModelFile(String filename) {
         // 安全检查：防止路径穿越
         if (filename.contains("..") || filename.contains("/") || filename.contains("\\")) {
-            System.err.println("[ModelFileManager] 非法文件名（路径穿越）: " + filename);
+            logger.warn("非法文件名（路径穿越）: {}", filename);
             return null;
         }
         File file = new File(MODELS_DIR, filename);
@@ -214,7 +219,7 @@ public class ModelFileManager {
         for (Map.Entry<String, ModelEntry> entry : models.entrySet()) {
             ModelEntry model = entry.getValue();
             if (isModelPresent(model.filename)) {
-                System.out.println("[ModelFileManager] 模型已存在，跳过: " + model.filename);
+                logger.info("模型已存在，跳过: {}", model.filename);
                 continue;
             }
             downloadModel(model);
@@ -228,30 +233,30 @@ public class ModelFileManager {
         for (String url : model.urls) {
             // 安全检查：仅允许 HTTPS
             if (!url.startsWith("https://")) {
-                System.err.println("[ModelFileManager] 拒绝非 HTTPS 下载: " + url);
+                logger.warn("拒绝非 HTTPS 下载: {}", url);
                 continue;
             }
-            System.out.println("[ModelFileManager] 正在下载 " + model.filename + " ...");
-            System.out.println("[ModelFileManager] 下载源: " + url);
+            logger.info("正在下载 {} ...", model.filename);
+            logger.info("下载源: {}", url);
 
             try {
                 boolean success = downloadStrategy.download(url, new File(MODELS_DIR, model.filename), model.expectedSize, progressListener);
                 if (success) {
-                    System.out.println("[ModelFileManager] 下载成功: " + model.filename);
+                    logger.info("下载成功: {}", model.filename);
                     return;
                 }
             } catch (Exception e) {
-                System.err.println("[ModelFileManager] 下载失败 (" + url + "): " + e.getMessage());
+                logger.error("下载失败 ({})", url, e);
             }
         }
-        System.err.println("[ModelFileManager] 所有下载源均失败: " + model.filename + "（" + model.description + "）");
+        logger.error("所有下载源均失败: {}（{}）", model.filename, model.description);
     }
 
     /**
      * 打印当前模型状态报告。
      */
     private void printModelStatus() {
-        System.out.println("[ModelFileManager] ===== 模型状态报告 =====");
+        logger.info("===== 模型状态报告 =====");
         for (ModelEntry model : models.values()) {
             File file = new File(MODELS_DIR, model.filename);
             String status;
@@ -260,9 +265,9 @@ public class ModelFileManager {
             } else {
                 status = "✗ 缺失";
             }
-            System.out.printf("[ModelFileManager]   %-40s %s%n", model.filename, status);
+            logger.info("  %-40s {}", model.filename, status);
         }
-        System.out.println("[ModelFileManager] ==========================");
+        logger.info("==========================");
     }
 
     /**
@@ -340,7 +345,7 @@ public class ModelFileManager {
                 }
 
                 if (responseCode != 200) {
-                    System.err.println("[ModelFileManager] HTTP " + responseCode + ": " + urlStr);
+                    logger.error("HTTP {}: {}", responseCode, urlStr);
                     return false;
                 }
 
@@ -386,10 +391,10 @@ public class ModelFileManager {
     public interface ProgressListener {
         void onProgress(String filename, long bytesDownloaded, long totalBytes);
         default void onComplete(String filename, long totalBytes) {
-            System.out.println("[ModelFileManager] " + filename + " 下载完成 (" + (totalBytes / 1024) + " KB)");
+            logger.info("{} 下载完成 ({} KB)", filename, totalBytes / 1024);
         }
         default void onError(String filename, Exception e) {
-            System.err.println("[ModelFileManager] " + filename + " 下载失败: " + e.getMessage());
+            logger.error("{} 下载失败", filename, e);
         }
     }
 }

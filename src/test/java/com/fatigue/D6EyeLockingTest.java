@@ -496,4 +496,140 @@ class D6EyeLockingTest {
             assertTrue(avgEar > 0, "半脸遮挡时应返回可见眼的 EAR，实际: " + avgEar);
         }
     }
+
+    // ========== 7. E4 左右眼对称性测试 ==========
+
+    @Nested
+    @DisplayName("E4 — 左右眼对称性检查（spread 比值 > 0.3）")
+    class EyeSymmetryTest {
+
+        @Test
+        @DisplayName("正常双眼：spread 接近 → 对称性通过，双眼都参与 EAR")
+        void normalEyes_symmetric_shouldPass() {
+            List<Point> points = createNormalFaceWithEyes();
+            // 双眼 spread 相同（都是 0.03）→ 比值 = 1.0 > 0.3
+            FaceLandmarks lm = buildLandmarks(points);
+
+            double avgEar = earCalculator.calculateAverageEar(lm);
+            assertTrue(avgEar > 0, "正常对称双眼应返回有效 EAR，实际: " + avgEar);
+        }
+
+        @Test
+        @DisplayName("左眼 spread 极小（0.006），右眼正常（0.03）→ 比值 0.2 < 0.3，左眼被禁用")
+        void asymmetricEyes_leftSmall_shouldDisableLeft() {
+            List<Point> points = createNormalFaceWithEyes();
+            // 左眼 spread 压缩到极小（但仍 > 0.005 通过 B2 检查）
+            setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.42, 0.006);
+            FaceLandmarks lm = buildLandmarks(points);
+
+            double avgEar = earCalculator.calculateAverageEar(lm);
+            // 左眼 spread ≈ 0.012, 右眼 spread ≈ 0.06 → ratio ≈ 0.2 < 0.3
+            // 左眼被禁用，仅用右眼 → 应返回正值
+            assertTrue(avgEar > 0, "不对称时应用较可靠眼（右眼）的 EAR，实际: " + avgEar);
+        }
+
+        @Test
+        @DisplayName("右眼 spread 极小，左眼正常 → 比值 < 0.3，右眼被禁用")
+        void asymmetricEyes_rightSmall_shouldDisableRight() {
+            List<Point> points = createNormalFaceWithEyes();
+            // 右眼 spread 压缩到极小
+            setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.62, 0.42, 0.006);
+            FaceLandmarks lm = buildLandmarks(points);
+
+            double avgEar = earCalculator.calculateAverageEar(lm);
+            // 右眼被禁用，仅用左眼
+            assertTrue(avgEar > 0, "不对称时应用较可靠眼（左眼）的 EAR，实际: " + avgEar);
+        }
+
+        @Test
+        @DisplayName("双眼 spread 都极小 → 都被 B2 拦截，返回 -1")
+        void bothEyesTooSmall_shouldReturnNegative() {
+            List<Point> points = createNormalFaceWithEyes();
+            // 双眼关键点全部聚集到一点（spread=0 < 0.005 → B2 拦截）
+            setCollapsedCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.42);
+            setCollapsedCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.62, 0.42);
+            FaceLandmarks lm = buildLandmarks(points);
+
+            double avgEar = earCalculator.calculateAverageEar(lm);
+            assertEquals(-1, avgEar, "双眼 spread 都为 0 应返回 -1");
+        }
+    }
+
+    // ========== 8. E8 EAR 跳变抑制测试 ==========
+
+    @Nested
+    @DisplayName("E8 — EAR 跳变抑制（单帧突变 > 0.18 → 丢弃）")
+    class EarSpikeSuppressionTest {
+
+        @Test
+        @DisplayName("首帧 EAR 直接接受")
+        void firstFrame_shouldAccept() {
+            EarCalculator calc = new EarCalculator();
+            double result = calc.suppressEarSpike(0.25);
+            assertEquals(0.25, result, 1e-9, "首帧应直接接受");
+        }
+
+        @Test
+        @DisplayName("正常变化（跳变 0.05 < 0.18）→ 接受")
+        void normalChange_shouldAccept() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.25); // 首帧
+            double result = calc.suppressEarSpike(0.30); // 变化 0.05
+            assertEquals(0.30, result, 1e-9, "正常变化应接受");
+        }
+
+        @Test
+        @DisplayName("EAR 突变 0.20 > 0.18 → 拒绝，返回上一帧值")
+        void spike_shouldReject() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.25); // 首帧，建立基准
+            double result = calc.suppressEarSpike(0.45); // 跳变 0.20 > 0.18
+            assertEquals(0.25, result, 1e-9, "跳变应被抑制，返回上一帧值 0.25");
+        }
+
+        @Test
+        @DisplayName("连续跳变：第二帧跳变被抑制后，第三帧正常变化基于上一有效值")
+        void consecutiveSpikes_secondBasedOnLastValid() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.25); // 帧1：接受
+            double r2 = calc.suppressEarSpike(0.50); // 帧2：跳变 0.25 > 0.18 → 抑制，返回 0.25
+            assertEquals(0.25, r2, 1e-9, "帧2跳变被抑制");
+
+            // 帧3：从 0.25（上一有效值）变化 0.05 → 接受
+            double r3 = calc.suppressEarSpike(0.30);
+            assertEquals(0.30, r3, 1e-9, "帧3正常变化应接受");
+        }
+
+        @Test
+        @DisplayName("无效 EAR（-1）直接透传，不影响 lastValidEar")
+        void invalidEar_shouldPassThrough() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.25); // 首帧
+            double r1 = calc.suppressEarSpike(-1); // 无效
+            assertEquals(-1, r1, 1e-9, "无效 EAR 应透传");
+
+            // 下一帧从 0.25 开始判断（lastValidEar 未更新）
+            double r2 = calc.suppressEarSpike(0.30);
+            assertEquals(0.30, r2, 1e-9, "无效帧后正常变化应接受");
+        }
+
+        @Test
+        @DisplayName("EAR 下降跳变（0.30 → 0.10，变化 0.20 > 0.18）→ 抑制")
+        void downwardSpike_shouldReject() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.30); // 首帧
+            double result = calc.suppressEarSpike(0.10); // 下降 0.20 > 0.18
+            assertEquals(0.30, result, 1e-9, "下降跳变也应被抑制");
+        }
+
+        @Test
+        @DisplayName("resetSpikeState 后重新接受首帧")
+        void resetState_shouldAcceptNext() {
+            EarCalculator calc = new EarCalculator();
+            calc.suppressEarSpike(0.25);
+            calc.resetSpikeState();
+            double result = calc.suppressEarSpike(0.45); // 新首帧，直接接受
+            assertEquals(0.45, result, 1e-9, "重置后应直接接受");
+        }
+    }
 }

@@ -3,6 +3,8 @@ package com.fatigue.db;
 import com.fatigue.db.entity.Person;
 import com.fatigue.db.entity.Record;
 import com.fatigue.db.entity.Session;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.*;
 import java.time.LocalDateTime;
@@ -36,6 +38,8 @@ import java.util.List;
  * </pre>
  */
 public class FaceDataRepository {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceDataRepository.class);
 
     private final DatabaseManager dbManager;
 
@@ -74,7 +78,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] insertPerson 失败: " + e.getMessage());
+            logger.error("insertPerson 失败", e);
         }
         return -1;
     }
@@ -93,7 +97,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getPersonById 失败: " + e.getMessage());
+            logger.error("getPersonById 失败", e);
         }
         return null;
     }
@@ -111,7 +115,7 @@ public class FaceDataRepository {
                 list.add(mapPerson(rs));
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getAllPersons 失败: " + e.getMessage());
+            logger.error("getAllPersons 失败", e);
         }
         return list;
     }
@@ -130,7 +134,7 @@ public class FaceDataRepository {
             ps.setLong(5, person.getId());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] updatePerson 失败: " + e.getMessage());
+            logger.error("updatePerson 失败", e);
         }
         return false;
     }
@@ -145,7 +149,7 @@ public class FaceDataRepository {
             ps.setLong(1, id);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] deletePerson 失败: " + e.getMessage());
+            logger.error("deletePerson 失败", e);
         }
         return false;
     }
@@ -165,7 +169,7 @@ public class FaceDataRepository {
             ps.setLong(2, personId);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] updateEmbedding 失败: " + e.getMessage());
+            logger.error("updateEmbedding 失败", e);
         }
         return false;
     }
@@ -183,7 +187,7 @@ public class FaceDataRepository {
                 list.add(mapPerson(rs));
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getAllPersonsWithEmbedding 失败: " + e.getMessage());
+            logger.error("getAllPersonsWithEmbedding 失败", e);
         }
         return list;
     }
@@ -229,7 +233,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] insertSession 失败: " + e.getMessage());
+            logger.error("insertSession 失败", e);
         }
         return -1;
     }
@@ -260,7 +264,7 @@ public class FaceDataRepository {
             ps.setLong(12, session.getId());
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] endSession 失败: " + e.getMessage());
+            logger.error("endSession 失败", e);
         }
         return false;
     }
@@ -279,7 +283,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getSessionById 失败: " + e.getMessage());
+            logger.error("getSessionById 失败", e);
         }
         return null;
     }
@@ -299,7 +303,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getSessionsByPerson 失败: " + e.getMessage());
+            logger.error("getSessionsByPerson 失败", e);
         }
         return list;
     }
@@ -314,7 +318,7 @@ public class FaceDataRepository {
             ps.setLong(1, sessionId);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] deleteSession 失败: " + e.getMessage());
+            logger.error("deleteSession 失败", e);
         }
         return false;
     }
@@ -381,9 +385,9 @@ public class FaceDataRepository {
                 }
             }
 
-            System.out.println("[FaceDataRepository] 批量写入 " + count + " 条记录");
+            logger.info("批量写入 {} 条记录", count);
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] flushRecords 失败: " + e.getMessage());
+            logger.error("flushRecords 失败", e);
             // 回滚：尝试恢复自动提交
             try (Connection conn = dbManager.getConnection()) {
                 conn.setAutoCommit(true);
@@ -416,7 +420,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getRecordsBySession 失败: " + e.getMessage());
+            logger.error("getRecordsBySession 失败", e);
         }
         return list;
     }
@@ -435,7 +439,7 @@ public class FaceDataRepository {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("[FaceDataRepository] getRecordCount 失败: " + e.getMessage());
+            logger.error("getRecordCount 失败", e);
         }
         return 0;
     }
@@ -448,7 +452,7 @@ public class FaceDataRepository {
      */
     public void shutdown() {
         int flushed = flushRecords();
-        System.out.println("[FaceDataRepository] 已关闭，最后 flush " + flushed + " 条记录");
+        logger.info("已关闭，最后 flush {} 条记录", flushed);
     }
 
     // ========== ResultSet 映射 ==========

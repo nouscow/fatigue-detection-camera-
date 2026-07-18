@@ -28,6 +28,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * 齿轮设置对话框 — 运行时修改配置参数
  *
@@ -36,6 +39,8 @@ import java.util.Map;
  * SettingsDialog 仅负责编排与保存。</p>
  */
 public class SettingsDialog {
+
+    private static final Logger logger = LoggerFactory.getLogger(SettingsDialog.class);
 
     /**
      * 显示设置对话框（兼容旧调用，无人脸识别）。
@@ -181,11 +186,11 @@ public class SettingsDialog {
                 if (aggregated.modelPathChanged() && faceDetectorService != null) {
                     boolean ok = faceDetectorService.reloadModel();
                     if (!ok) {
-                        System.err.println("[SettingsDialog] 模型切换失败，请检查文件是否正确");
+                        logger.error("模型切换失败，请检查文件是否正确");
                     }
                 }
 
-                System.out.println("[SettingsDialog] 配置已保存并生效");
+                logger.info("配置已保存并生效");
                 return btn;
             }
             return null;

@@ -24,10 +24,15 @@ import javafx.collections.ObservableList;
 import java.io.File;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 /**
  * 「报警音效」设置面板。
  */
 public class AlarmPanel implements SettingsPanel {
+
+    private static final Logger logger = LoggerFactory.getLogger(AlarmPanel.class);
 
     private final SettingsContext ctx;
     private final GridPane root;
@@ -216,7 +221,7 @@ public class AlarmPanel implements SettingsPanel {
                 if (resource != null) {
                     soundUrl = resource.toExternalForm();
                 } else {
-                    System.err.println("[AlarmPanel] 音效文件未找到: " + soundPath);
+                    logger.warn("音效文件未找到: {}", soundPath);
                     return;
                 }
             }
@@ -229,7 +234,7 @@ public class AlarmPanel implements SettingsPanel {
             });
             player.play();
         } catch (Exception ex) {
-            System.err.println("[AlarmPanel] 音效播放失败: " + ex.getMessage());
+            logger.error("音效播放失败", ex);
         }
     }
 

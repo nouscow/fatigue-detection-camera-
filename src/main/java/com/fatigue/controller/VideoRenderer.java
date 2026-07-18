@@ -105,6 +105,23 @@ public class VideoRenderer {
             boolean leftEarValid = face.isLeftEyeValid();
             boolean rightEarValid = face.isRightEyeValid();
 
+            // E4: 左右眼对称性检查 — 与 EarCalculator.calculateAverageEar() 对齐
+            // 单眼遮挡时关键点 spread 骤降，不对称的那只眼更可能是噪声
+            if (leftEarValid && rightEarValid) {
+                double leftSpread = computePointSpreadX(leftEye);
+                double rightSpread = computePointSpreadX(rightEye);
+                if (leftSpread > 0 && rightSpread > 0) {
+                    double symmetryRatio = Math.min(leftSpread, rightSpread) / Math.max(leftSpread, rightSpread);
+                    if (symmetryRatio < 0.3) {
+                        if (leftSpread < rightSpread) {
+                            leftEarValid = false;
+                        } else {
+                            rightEarValid = false;
+                        }
+                    }
+                }
+            }
+
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
             boolean leftContourOk = leftEarValid && LandmarkValidator.isValidEyeContour(
@@ -170,6 +187,19 @@ public class VideoRenderer {
                     points[i].x() / imgW, points[i].y() / imgH, points[i].z());
         }
         return normalized;
+    }
+
+    /**
+     * 计算关键点数组的 X 方向展开度（与 EarCalculator.computeEyePointSpread 一致）。
+     */
+    private double computePointSpreadX(FaceLandmarks.Point[] points) {
+        if (points == null || points.length < 2) return 0;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        for (FaceLandmarks.Point p : points) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+        }
+        return maxX - minX;
     }
 
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
