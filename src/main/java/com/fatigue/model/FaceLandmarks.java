@@ -249,6 +249,13 @@ public class FaceLandmarks {
             }
         }
 
+        // P0: 鼻孔误检排除 — 眼部关键点落在鼻部区域时视为无效
+        // 与 EarCalculator.calculateAverageEar() 的 P0 检查对齐，
+        // 防止遮挡时关键点退化到鼻翼附近仍被绘制
+        if (isInNoseRegion(eyeIndices)) {
+            return false;
+        }
+
         return true;
     }
 

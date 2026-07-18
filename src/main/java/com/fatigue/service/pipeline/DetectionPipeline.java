@@ -154,9 +154,12 @@ public class DetectionPipeline {
             FaceLandmarks bestFace = selectBestFace(faces);
             noFaceFrameCount = 0;
 
-            // Step 5: EAR计算
-            double avgEar = earCalculator.calculateAverageEar(bestFace);
-            boolean earValid = avgEar >= 0;
+        // Step 5: EAR计算
+        double rawEar = earCalculator.calculateAverageEar(bestFace);
+
+        // Step 5b: EAR 跳变抑制（E8）— 单帧突变 > 0.18 时回退到上一帧有效值
+        double avgEar = earCalculator.suppressEarSpike(rawEar);
+        boolean earValid = avgEar >= 0;
 
             // Step 6: EAR 平滑（min-filter）
             double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
@@ -412,6 +415,7 @@ public class DetectionPipeline {
         }
         if (earCalculator != null) {
             earCalculator.resetBaseline();
+            earCalculator.resetSpikeState();
         }
         if (exposureService != null) {
             exposureService.reset();
