@@ -59,7 +59,7 @@
 |------|------|------|
 | designer 樊 | ✅ 回归测试：光照/角度/遮挡场景全面复测；✅ 拓展功能技术方案设计；✅ 重新启用 D6 眼部位置校验；✅ 部署问题检测（config.json 缺失段 + models 路径）；✅ 个人档案名称显示修复 | ✅ 已完成 |
 | coder 李 | ✅ 软件单体式重构；✅ config 首次启动生成；✅ Fat Jar 瘦身（排除移动端平台）；✅ JavaFX 警告 Bug 修复；✅ D6 交互问题修复（#1/#2/#3） | ✅ 已完成 |
-| ppter 沈 | ⏳ 整理用户手册反馈，补充遗漏截图 | ⏳ 待完成 |
+| ppter 沈 | ⏳ 整理用户手册反馈，补充遗漏截图 → 移至 D12 | ✅ D12 已完成 |
 
 **D7 代码审查发现的部署问题（已修复）：**
 
@@ -97,11 +97,11 @@
 | **D8**（07-15） | ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取 + FaceRecognitionService + PersonRegistry | — | — |
 | **D9**（07-16） | ✅ detectAndRecognize() + 余弦相似度比对；✅ NHWC/NCHW 修复；✅ ArcFace 模型下载；✅ 监测卡片「人名」替代 #N | — | ✅ 用户手册人脸识别章节 |
 
-### D10：阶段四 Part B — 核心单元测试（✅ 已完成）
+### D10：阶段四 Part B — 核心单元测试 + 项目进度报告（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D10**（07-17） | — | ✅ 核心单元测试补充（100 tests 全部通过：FatigueJudge 13 + LandmarkValidator 28 + EarCalculator 27 + DetectionPipeline 6 + D6EyeLocking 26） | — |
+| **D10**（07-17） | — | ✅ 核心单元测试补充（100 tests 全部通过：FatigueJudge 13 + LandmarkValidator 28 + EarCalculator 27 + DetectionPipeline 6 + D6EyeLocking 26） | ✅ **项目进度报告完成 + 线上讲解** |
 
 ### D11：OCP 开闭原则重构（✅ 已完成）
 
@@ -133,7 +133,7 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D12** | 端到端回归测试 | 三拓展 Bug 修复 | 更新全部文档 |
+| **D12** | 端到端回归测试 | 三拓展 Bug 修复 | ✅ 整理用户手册反馈+补充截图+更新全部文档 |
 | **D13** | OCP 重构验证 + 性能调优 | Fat Jar 打包验证 | 录制 v2 演示视频 |
 | **D14** | 🎯 **v2 发布** | — | — |
 | **D15** | UI 切换功能联调 | **UI 切换功能实现** | **UI 切换配色设计** |
