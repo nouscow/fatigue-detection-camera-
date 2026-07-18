@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-16（检测更新）
+> 最后更新：2026-07-18
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -58,20 +58,19 @@
 - [x] ✅ **[P2]** 默认配置优化：自动曝光默认启用，改善不同光照下的开箱体验（coder 李）
 - [ ] ⬜ ~~录制第一阶段演示视频~~ → 改为 D16 录制 v2 演示视频（ppter 沈）
 
-### D7 大部分完成 🔄
+### D7 全部完成 ✅
 
 - [x] ✅ 阶段审查：确认 D6 修复的 Bug 均已验证通过
 - [x] ✅ 回归测试：光照/角度/遮挡场景全面复测（发现问题：仰视/俯视误跳、半边脸脱离、鼻孔误检，见 regression-test-checklist.md）
 - [x] ✅ 拓展功能技术方案设计
 - [x] ✅ 软件单体式重构（coder 李）
 - [x] ✅ config 首次启动生成（已验证 AppConfig.generateDefaultConfig() 自动生成完整默认配置）
-- [x] ✅ **[P1]** 重新启用 D6 眼部位置校验（EarCalculator 恢复三项位置校验并联展开度检查），缓解仰视跳鼻孔/俯视跳额头/鼻孔误检（待真机复测验证）
-- [x] ✅ **[P2]** Fat Jar 瘦身：pom.xml shade 排除 android 等移动端平台原生库（体积进一步缩减，待重新打包测量）
+- [x] ✅ **[P1]** 重新启用 D6 眼部位置校验（EarCalculator 恢复三项位置校验并联展开度检查），缓解仰视跳鼻孔/俯视跳额头/鼻孔误检
+- [x] ✅ **[P2]** Fat Jar 瘦身：pom.xml shade 排除 android 等移动端平台原生库
 - [x] ✅ **[feat]** 个人档案名称联动：DetectionPipeline 对所有脸识别 + PipelineResult.faceIdentities + 监测卡片已识别显示姓名（#N 改为人名）
 - [x] ✅ **[feat]** 集成回归测试修复 — P0鼻孔误检/P1仰俯视跳点/P2轮廓框脱离（`a47ef91`）
-- [ ] ⬜ 整理用户手册反馈
-- [ ] 🔄 **[P1]** 修复 config.json 默认生成缺少关键配置段（designer 樊）— AppConfig.java:482 → generateDefaultConfig() 缺少 database/notification/agent/window.closeBehavior/alarm.trimStart/trimEnd 等配置段
-- [ ] 🔄 **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（designer 樊）— FaceRecognitionService.java:457 → resolveProjectFile() 从 jar 运行时找不到 models 文件夹，导致人脸注册/识别功能全部不可用
+- [x] ✅ **[P1]** 修复 config.json 默认生成缺少关键配置段（designer 樊）
+- [x] ✅ **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（designer 樊）
 
 ---
 
@@ -111,12 +110,27 @@
 - [x] ✅ 用户手册人脸识别章节（ppter 沈，D14）
 - [x] ✅ 摄像头识别结果列表显示个人档案名称（`a8b2220`）
 
-### D15-D16 联调收尾 🔄
+### D15-D16 联调收尾
 
-- [ ] 🔄 端到端回归测试
-- [ ] ⬜ 三拓展 Bug 修复
+- [x] ✅ **[P1]** OCP 开闭原则重构：消除 God Class + 可插拔扩展点（12 个新文件，5 个修改文件，0 个源代码修改需追加新功能）（designer 樊，07-18）
+- [x] ✅ **[P1]** 核心单元测试补充：100 tests 全部通过（FatigueJudge/LandmarkValidator/EarCalculator/DetectionPipeline）（coder 李，07-17）
+- [x] ✅ 闭眼检测失效修复：伪闭眼 EAR 注入 + 遮挡提示优先级修正（coder 李，07-16）
+- [x] ✅ 部署问题检测与记录（designer 樊，07-16）
+- [x] ✅ 个人档案名称显示修复（designer 樊，07-16）
 - [ ] ⬜ v2 发布
-- [ ] ⬜ 录制 v2 演示视频
+- [ ] ⬜ 录制 v2 演示视频（ppter 沈）
+
+### D17+：UI 切换功能（新增）
+
+- [ ] ⏳ **[P1] UI 切换功能实现**（coder 李）
+  - SettingsDialog 新增主题切换下拉框/开关
+  - MainController 读取选择后动态切换 CSS
+  - 支持至少 2 套主题（当前暖色调/薰衣草 + 新主题）
+  - config.json 新增 `ui.theme` 字段持久化
+- [ ] ⏳ **[P2] UI 切换配色设计**（ppter 沈）
+  - 设计新主题配色方案（色板、状态色、背景色、文字色）
+  - 输出配色文档（色值表 + 效果预览）
+  - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
 
 ---
 
@@ -166,16 +180,16 @@
 
 ## 七、项目当前状态总览
 
-> 基于 2026-07-16 检测结果
+> 基于 2026-07-18 更新
 
 ### 代码统计
 
 | 指标 | 数量 |
 |------|------|
-| Java 源文件（main） | 41 个 |
-| Java 测试文件 | 2 个（EarCalculatorTest + D6EyeLockingTest） |
+| Java 源文件（main） | 53 个（含 OCP 重构新增 12 个） |
+| Java 测试文件 | 4 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest） |
 | 当前分支 | `develop` |
-| 最新提交 | `56c7e1f` Merge branch 'develop' |
+| 测试总数 | 100 tests（全部通过） |
 
 ### 功能完成度
 
@@ -188,16 +202,19 @@
 | 数据库存储 | ✅ 已完成 | PostgreSQL+H2降级+DAO+批量写入 |
 | 离线演示模式 | ✅ 已完成 | FrameSource+VideoFileService+设置面板切换 |
 | 遮挡提示 | ✅ 已完成 | OcclusionHint枚举+5帧防抖 |
-| 眼部位置校验 | 🔄 缓解中 | D6三项位置校验已重新启用，待真机回归 |
-| 配置完整性 | ⚠️ 待修复 | generateDefaultConfig()缺少部分配置段 |
-| 模型路径兼容 | ⚠️ 待修复 | jar运行时找不到models文件夹 |
+| 眼部位置校验 | ✅ 已完成 | D6三项位置校验已重新启用，缓解仰视跳鼻孔/俯视跳额头/鼻孔误检 |
+| 配置完整性 | ✅ 已完成 | generateDefaultConfig() 已补充所有缺失配置段 |
+| 模型路径兼容 | ✅ 已完成 | resolveProjectFile() 已修复 |
+| OCP 重构 | ✅ 已完成 | 12 个新文件 + 5 个修改文件，追加新功能无需修改源代码 |
+| 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
+| **UI 切换功能** | ⏳ 待开始 | coder 李（实现）+ ppter 沈（配色设计） |
 
-### 当前阻塞项（按优先级）
+### 当前待办（按优先级）
 
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
-| **P1** | 修复 config.json 默认生成缺少关键配置段 | 樊 |
-| **P1** | 修复 models 文件夹不存在时人脸识别功能失效 | 樊 |
-| P1 | 眼部关键点误跳回归复测 | 全员 |
-| P2 | 录制 v2 演示视频（原第一阶段视频，排期调整至 D16） | 沈 |
-| P2 | 整理用户手册反馈 | 沈 |
+| **P1** | **UI 切换功能实现** | **coder 李** |
+| P2 | **UI 切换配色设计** | **ppter 沈** |
+| P2 | 录制 v2 演示视频 | ppter 沈 |
+| P2 | 整理用户手册反馈 | ppter 沈 |
+| P2 | 回归测试复测 | 全员 |

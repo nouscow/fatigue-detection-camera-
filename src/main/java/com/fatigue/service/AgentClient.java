@@ -2,36 +2,29 @@ package com.fatigue.service;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.db.AppConfigRepository;
+import com.fatigue.service.agent.AgentProviderFactory;
+import com.fatigue.service.agent.DefaultPromptBuilder;
+import com.fatigue.service.agent.OpenAiProviderFactory;
+import com.fatigue.service.agent.PromptBuilder;
 import com.fatigue.util.NetworkUtils;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * 云端智能体客户端 — 门面类
+ * 云端智能体客户端 — 门面类（重构版）
  *
- * <p>管理与云端智能体的交互，提供异步调用接口。</p>
- *
- * <h3>配置读取优先级（三优先级降级）</h3>
- * <ol>
- *   <li><b>数据库 app_config 表</b>（加密存储，用户在设置面板写入）</li>
- *   <li><b>secrets.properties</b>（本地文件，开发者手动维护）</li>
- *   <li><b>config.json agent 段</b>（明文，仅用于 endpoint/model）</li>
- * </ol>
- * <p>任何一级命中即停；全部为空则禁用智能体。</p>
- *
- * <h3>可用性规则</h3>
+ * <p>OCP 保证：
  * <ul>
- *   <li>网络不可用 → 直接禁用（云智能体必须联网）</li>
- *   <li>数据库不可用 → 自动降级到 secrets.properties，不阻塞</li>
- *   <li>API Key 为空 → 禁用，日志提示配置方法</li>
+ *   <li>新增 AI 提供者 → 创建 AgentProviderFactory 实现类，addFactory() 注册即可</li>
+ *   <li>更换提示词策略 → 创建 PromptBuilder 实现类，setPromptBuilder() 注入即可</li>
+ *   <li>AgentClient 本身无需任何修改</li>
  * </ul>
- *
- * <p>【樊】支持优雅降级：调用失败时不影响本地预警功能。</p>
+ * </p>
  */
 public class AgentClient {
 
@@ -39,6 +32,12 @@ public class AgentClient {
     private AgentProvider provider;
     private ExecutorService executor;
     private boolean enabled;
+
+    /** 可插拔的提示词构建器 */
+    private PromptBuilder promptBuilder = new DefaultPromptBuilder();
+
+    /** 提供者工厂列表（按优先级排序） */
+    private final List<AgentProviderFactory> factories = new ArrayList<>();
 
     /** 当前配置来源（用于日志追踪） */
     private String configSource = "未初始化";
@@ -56,25 +55,52 @@ public class AgentClient {
             return t;
         });
         this.enabled = false;
+
+        // 默认注册 OpenAI 兼容工厂
+        factories.add(new OpenAiProviderFactory());
+    }
+
+    // ========== OCP 扩展点 ==========
+
+    /**
+     * 注册新的 AgentProviderFactory。
+     *
+     * <p>OCP 入口：新增 AI 提供者时调用此方法注册，
+     * AgentClient 内部自动根据 endpoint/model 匹配合适的工厂。</p>
+     */
+    public void addFactory(AgentProviderFactory factory) {
+        if (factory != null && !factories.contains(factory)) {
+            factories.add(factory);
+            System.out.println("[AgentClient] 注册 Provider 工厂: " + factory.getName());
+        }
     }
 
     /**
-     * 初始化客户端。
+     * 设置提示词构建器（替换默认的 DefaultPromptBuilder）。
      *
-     * <p>初始化流程（按优先级逐级降级）：
-     * <ol>
-     *   <li>检测网络连通性 — 离线时直接禁用，不读取任何配置</li>
-     *   <li>尝试从数据库加载配置（AppConfigRepository）</li>
-     *   <li>数据库无结果/不可用 → 从 secrets.properties 读取</li>
-     *   <li>secrets.properties 无结果 → 从 config.json agent 段读取</li>
-     *   <li>三级全部为空 → 禁用，日志提示配置方法</li>
-     * </ol>
-     * </p>
+     * <p>OCP 入口：定制提示词策略时调用此方法。</p>
+     */
+    public void setPromptBuilder(PromptBuilder builder) {
+        if (builder != null) {
+            this.promptBuilder = builder;
+        }
+    }
+
+    /**
+     * 获取当前提示词构建器。
+     */
+    public PromptBuilder getPromptBuilder() {
+        return promptBuilder;
+    }
+
+    // ========== 初始化 ==========
+
+    /**
+     * 初始化客户端（三优先级 fallback）。
      */
     public void initialize() {
         AppConfig cfg = AppConfig.getInstance();
 
-        // 0. 配置文件中 agent 未启用 → 跳过（开关在 config.json）
         if (!cfg.isAgentEnabled()) {
             this.enabled = false;
             this.provider = null;
@@ -83,7 +109,6 @@ public class AgentClient {
             return;
         }
 
-        // 1. 网络不可用 → 禁用（云智能体必须联网）
         if (!NetworkUtils.isNetworkAvailable()) {
             this.enabled = false;
             this.provider = null;
@@ -92,7 +117,7 @@ public class AgentClient {
             return;
         }
 
-        // 2. 三优先级 fallback：DB → secrets.properties → config.json
+        // 三优先级 fallback
         String endpoint = null;
         String apiKey = null;
         String model = null;
@@ -108,12 +133,12 @@ public class AgentClient {
                 source = "数据库";
             }
         } catch (Exception e) {
-            System.out.println("[AgentClient] 数据库读取失败，降级到 secrets.properties: " + e.getMessage());
+            System.out.println("[AgentClient] 数据库读取失败，降级: " + e.getMessage());
         }
 
         // 优先级 2：secrets.properties
         if (apiKey == null || apiKey.isEmpty()) {
-            String secretKey = cfg.getAgentApiKey();  // 内部优先读 secrets.properties
+            String secretKey = cfg.getAgentApiKey();
             if (secretKey != null && !secretKey.isEmpty()) {
                 endpoint = cfg.getAgentEndpoint();
                 apiKey = secretKey;
@@ -122,7 +147,7 @@ public class AgentClient {
             }
         }
 
-        // 优先级 3：config.json agent.apiKey（明文，兜底）
+        // 优先级 3：config.json
         if (apiKey == null || apiKey.isEmpty()) {
             String configKey = cfg.getAgentApiKey();
             if (configKey != null && !configKey.isEmpty()) {
@@ -133,32 +158,50 @@ public class AgentClient {
             }
         }
 
-        // 3. API Key 三级全空 → 禁用
         if (apiKey == null || apiKey.isEmpty()) {
             this.enabled = false;
             this.provider = null;
             this.configSource = "未配置";
-            System.out.println("[AgentClient] API Key 未配置（DB/secrets/config.json 均为空），云端智能体已禁用");
-            System.out.println("[AgentClient] 配置方法: 启动后打开「设置 → 云端智能体」填入 API Key");
+            System.out.println("[AgentClient] API Key 未配置，云端智能体已禁用");
             return;
         }
 
-        // 4. 初始化提供者
+        // OCP: 通过工厂列表匹配并创建 Provider
         this.enabled = true;
         this.configSource = source;
-        this.provider = new OpenAiCompatibleProvider(endpoint, apiKey, model);
-        System.out.println("[AgentClient] 已初始化: " + provider.getName()
-                + " (来源: " + source
-                + ", Key: " + AppConfigRepository.maskApiKey(apiKey) + ")");
+        this.provider = createProvider(endpoint, apiKey, model);
+
+        if (this.provider != null) {
+            System.out.println("[AgentClient] 已初始化: " + provider.getName()
+                    + " (来源: " + source
+                    + ", Key: " + AppConfigRepository.maskApiKey(apiKey) + ")");
+        } else {
+            System.err.println("[AgentClient] 未找到匹配的 Provider 工厂: endpoint=" + endpoint);
+            this.enabled = false;
+        }
     }
 
     /**
-     * 重新加载配置（设置面板保存后调用）。
-     * 重建 ExecutorService 和 Provider，确保后续异步调用正常。
+     * 通过工厂列表创建 Provider（OCP 核心：不再硬编码 new OpenAiCompatibleProvider）。
      */
+    private AgentProvider createProvider(String endpoint, String apiKey, String model) {
+        for (AgentProviderFactory factory : factories) {
+            if (factory.supports(endpoint, model)) {
+                System.out.println("[AgentClient] 使用工厂: " + factory.getName());
+                return factory.create(endpoint, apiKey, model);
+            }
+        }
+        // 所有工厂都不匹配 → 尝试最后一个工厂（兜底）
+        if (!factories.isEmpty()) {
+            AgentProviderFactory fallback = factories.get(factories.size() - 1);
+            System.out.println("[AgentClient] 使用兜底工厂: " + fallback.getName());
+            return fallback.create(endpoint, apiKey, model);
+        }
+        return null;
+    }
+
     public void reload() {
         shutdownProvider();
-        // 重建 executor（旧的已关闭，不可复用）
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "AgentClient-Thread");
             t.setDaemon(true);
@@ -167,136 +210,38 @@ public class AgentClient {
         initialize();
     }
 
-    /**
-     * 关闭 Provider（保留 executor 供 reload 重建后使用）。
-     */
     private void shutdownProvider() {
         this.enabled = false;
         this.provider = null;
     }
 
-    /**
-     * 是否已启用。
-     */
     public boolean isEnabled() {
         return enabled && provider != null;
     }
 
-    /**
-     * 获取当前配置来源描述。
-     */
     public String getConfigSource() {
         return configSource;
     }
 
-    // ========== 提示词 & 上下文构建 ==========
+    // ========== 上下文构建（委托给 PromptBuilder） ==========
 
-    /**
-     * 系统提示词 — 定义 AI 角色、输出格式和约束。
-     */
-    private static final String SYSTEM_PROMPT =
-            "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" +
-            "\n" +
-            "## 职责\n" +
-            "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n" +
-            "\n" +
-            "## 输出要求（严格遵守）\n" +
-            "1. 仅输出以下三行格式，不要额外解释：\n" +
-            "   状态：[正常/注意/警告/危险]\n" +
-            "   风险：[一句话风险描述]\n" +
-            "   建议：[一句话行动建议]\n" +
-            "2. 总字数不超过 60 字\n" +
-            "3. 语气：专业、冷静、关切\n" +
-            "4. 禁止输出：标点符号以外的格式标记、Markdown、emoji\n" +
-            "\n" +
-            "## 状态判定参考\n" +
-            "- EAR > 0.25 且疲劳指数 < 30 → 正常\n" +
-            "- EAR 0.20~0.25 或疲劳指数 30~60 → 注意\n" +
-            "- EAR 0.15~0.20 或疲劳指数 60~80 → 警告\n" +
-            "- EAR < 0.15 或疲劳指数 > 80 → 危险";
-
-    /**
-     * 构建上下文摘要（发送给智能体的用户消息）。
-     *
-     * @param avgEar           当前平均 EAR 值
-     * @param fatigueIndex     疲劳指数 (0-100)
-     * @param state            疲劳状态 (NORMAL/YELLOW/RED)
-     * @param recentEarHistory 最近 N 帧 EAR 历史
-     * @param sessionMinutes   本次驾驶时长（分钟），-1 表示未知
-     * @return 格式化的上下文文本
-     */
     public String buildContext(double avgEar, double fatigueIndex, String state,
                                double[] recentEarHistory, double sessionMinutes) {
-        StringBuilder sb = new StringBuilder();
-
-        // 时间信息
-        String time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
-        sb.append("[").append(time).append("] 驾驶员疲劳数据：\n");
-
-        // 核心指标
-        sb.append(String.format("EAR=%.3f 疲劳指数=%.0f/100", avgEar, fatigueIndex));
-
-        // 驾驶时长
-        if (sessionMinutes >= 0) {
-            sb.append(String.format(" 已驾驶%.0f分钟", sessionMinutes));
-        }
-        sb.append("\n");
-
-        // 状态映射（内部英文 → 中文）
-        String stateZh;
-        switch (state) {
-            case "RED":     stateZh = "危险"; break;
-            case "YELLOW":  stateZh = "注意"; break;
-            default:        stateZh = "正常"; break;
-        }
-        sb.append("当前状态: ").append(stateZh).append("\n");
-
-        // EAR 趋势（简洁箭头）
-        if (recentEarHistory != null && recentEarHistory.length > 1) {
-            sb.append("EAR趋势: ");
-            int showCount = Math.min(6, recentEarHistory.length);
-            int step = Math.max(1, recentEarHistory.length / showCount);
-            for (int i = 0; i < recentEarHistory.length; i += step) {
-                sb.append(String.format("%.3f", recentEarHistory[i]));
-                if (i + step < recentEarHistory.length) {
-                    sb.append("→");
-                }
-            }
-            // 确保最后一帧显示
-            if ((recentEarHistory.length - 1) % step != 0) {
-                sb.append("→").append(String.format("%.3f", recentEarHistory[recentEarHistory.length - 1]));
-            }
-            sb.append("\n");
-        }
-
-        return sb.toString();
+        return promptBuilder.buildContext(avgEar, fatigueIndex, state, recentEarHistory, sessionMinutes);
     }
 
-    /**
-     * 构建上下文摘要（简化版，兼容旧调用）。
-     */
     public String buildContext(double avgEar, double fatigueIndex, String state, double[] recentEarHistory) {
         return buildContext(avgEar, fatigueIndex, state, recentEarHistory, -1);
     }
 
-    /**
-     * 获取系统提示词（供外部调试/测试使用）。
-     */
     public String getSystemPrompt() {
-        return SYSTEM_PROMPT;
+        return promptBuilder.getSystemPrompt();
     }
 
     // ========== 异步调用 ==========
 
-    /**
-     * 异步获取建议。
-     *
-     * @param context 上下文信息（由 buildContext 生成）
-     */
     public void getAdviceAsync(String context) {
-        if (!isEnabled()) {
-            return;
-        }
+        if (!isEnabled()) return;
 
         CompletableFuture.supplyAsync(() -> {
             try {
@@ -329,19 +274,11 @@ public class AgentClient {
         this.onError = callback;
     }
 
-    /**
-     * 测试连接。
-     */
     public boolean testConnection() {
-        if (!isEnabled()) {
-            return false;
-        }
+        if (!isEnabled()) return false;
         return provider.testConnection();
     }
 
-    /**
-     * 关闭客户端。
-     */
     public void shutdown() {
         executor.shutdown();
         provider = null;

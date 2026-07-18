@@ -4,6 +4,10 @@ import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.*;
+import com.fatigue.service.alarm.AlarmService;
+import com.fatigue.service.alarm.SoundAlarmHandler;
+import com.fatigue.service.lifecycle.Resettable;
+import com.fatigue.service.lifecycle.ServiceRegistry;
 import com.fatigue.service.pipeline.DetectionPipeline;
 import com.fatigue.service.pipeline.PipelineResult;
 import com.fatigue.db.DatabaseManager;
@@ -34,6 +38,7 @@ import javafx.util.Duration;
 
 import java.io.File;
 import java.net.URL;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
@@ -130,6 +135,9 @@ public class MainController implements Initializable {
     private Label agentAdviceLabel;
 
     // ========== 服务实例 ==========
+
+    /** OCP: 服务注册表 — 统一管理所有服务的生命周期 */
+    private final ServiceRegistry serviceRegistry = new ServiceRegistry();
 
     private final CameraService cameraService = new CameraService();
     private final VideoFileService videoFileService = new VideoFileService();
@@ -232,9 +240,31 @@ public class MainController implements Initializable {
         // 2.2 初始化数据库 + 人脸识别（可选，不影响核心功能）
         initDatabaseAndRecognition(faceDetectorService);
 
-        // 3. 初始化告警服务
+        // 3. 初始化告警服务（OCP: 使用新的 AlarmService + SoundAlarmHandler）
         alarmService = new AlarmService();
-        alarmService.loadSound();
+        alarmService.addHandler(new SoundAlarmHandler());
+        alarmService.setOnRedTrigger(() -> {
+            if (AppConfig.getInstance().isNotificationEnabled()) {
+                NotificationPopup.show(
+                        "疲劳警告！",
+                        "检测到严重疲劳状态，请立即休息！",
+                        FatigueState.RED
+                );
+            }
+            // 调用云端智能体获取建议
+            if (agentClient != null && agentClient.isEnabled()) {
+                List<FaceLandmarks> currentFaces = demoMode
+                        ? demoService.processFrame().getFaces()
+                        : Collections.emptyList();
+                if (!currentFaces.isEmpty()) {
+                    double avgEar = earCalculator.calculateAverageEar(currentFaces.get(0));
+                    double fatigueIndex = faceCardManager.getFaceFatigueIndex(1);
+                    String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
+                    agentClient.getAdviceAsync(context);
+                }
+            }
+        });
+        serviceRegistry.register("alarmService", alarmService);
 
         // 3.1 初始化演示服务
         demoService = new DemoService(earCalculator, fatigueJudge);
@@ -432,12 +462,8 @@ public class MainController implements Initializable {
             earCalculator.resetBaseline();
             autoExposureService.reset();
             frameProcessingService.reset();
-            if (alarmService != null) {
-                alarmService.resetLastAlertState();
-            }
-            if (demoService != null) {
-                demoService.reset();
-            }
+            // OCP: 通过 ServiceRegistry 重置所有可重置服务
+            serviceRegistry.resetAll();
             faceCardManager.reset();
             fpsFrameCount = 0;
             lastFpsTime = System.currentTimeMillis();
@@ -508,10 +534,8 @@ public class MainController implements Initializable {
             waveTimeline.stop();
         }
 
-        // 4. 释放告警音效
-        if (alarmService != null) {
-            alarmService.shutdown();
-        }
+        // 4. OCP: 通过 ServiceRegistry 释放所有已注册服务
+        serviceRegistry.shutdownAll();
 
         // 5. 关闭智能体客户端
         if (agentClient != null) {
@@ -560,8 +584,10 @@ public class MainController implements Initializable {
         boolean saved = SettingsDialog.show(owner, faceDetectorService, personRegistry, agentClient, dbManager);
         if (saved) {
             System.out.println("[MainController] 设置已保存，配置已热加载");
-            // 重新加载报警音效
-            alarmService.reloadSound();
+            // 重新加载告警服务
+            for (var handler : alarmService.getHandlers()) {
+                handler.reload();
+            }
 
             // 根据新配置切换数据源
             boolean wasRunning = activeSource.isRunning();
@@ -688,16 +714,8 @@ public class MainController implements Initializable {
                     resolutionLabel.setText("演示: 模拟数据");
                 }
 
-                // 告警逻辑（委托给 AlarmService）
-                alarmService.update(finalState, () -> {
-                    if (AppConfig.getInstance().isNotificationEnabled()) {
-                        NotificationPopup.show(
-                                "演示模式 - 疲劳警告！",
-                                "检测到严重疲劳状态，请立即休息！",
-                                FatigueState.RED
-                        );
-                    }
-                });
+                // 告警逻辑（委托给 AlarmService — OCP: 状态变化自动分发给所有 Handler）
+                alarmService.update(finalState);
 
                 if (detected) {
                     modelLabel.setText(String.format("演示: FaceMesh (%d pts)", faces.size() * 478));
@@ -780,25 +798,8 @@ public class MainController implements Initializable {
             // 更新遮挡提示叠加层
             videoRenderer.updateOcclusionHintUI();
 
-            // 告警逻辑（委托给 AlarmService）
-            alarmService.update(finalState, () -> {
-                // 显示右下角通知弹窗（已在 Platform.runLater 中，无需嵌套）
-                if (AppConfig.getInstance().isNotificationEnabled()) {
-                    NotificationPopup.show(
-                            "疲劳警告！",
-                            "检测到严重疲劳状态，请立即休息！",
-                            FatigueState.RED
-                    );
-                }
-
-                // 调用云端智能体获取建议
-                if (agentClient.isEnabled()) {
-                    double avgEar = earCalculator.calculateAverageEar(faces.get(0));
-                    double fatigueIndex = faceCardManager.getFaceFatigueIndex(1);
-                    String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
-                    agentClient.getAdviceAsync(context);
-                }
-            });
+            // 告警逻辑（委托给 AlarmService — OCP: 状态变化自动分发给所有 Handler）
+            alarmService.update(finalState);
 
             // 更新底部模型状态
             if (detected) {
