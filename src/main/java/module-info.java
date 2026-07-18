@@ -57,6 +57,7 @@ module com.fatigue {
     opens com.fatigue.service.agent;
     opens com.fatigue.util;
     opens com.fatigue.tools;
+    opens com.fatigue.exception;
 
     // 导出扩展点接口供外部插件使用
     exports com.fatigue.service.lifecycle;
