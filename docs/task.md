@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-19（已更新回归测试结果）
+> 最后更新：2026-07-19（D12 完成，代码质量工具+UI配色切换已完成）
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -124,6 +124,7 @@
 
 - [x] ✅ 端到端回归测试（designer 樊，D12）- 38项测试，74%通过率，10项待后续修复
 - [x] ✅ 三拓展 Bug 修复（coder 李，D12）
+- [x] ✅ **[P2] 代码质量工具**（coder 李，D12）
 - [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
 - [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
 - [x] ✅ **[P1] UI 切换功能实现**（coder 李，D15）
@@ -135,7 +136,7 @@
   - 设计 5 套主题配色方案（色板、状态色、背景色、文字色）
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
-- [ ] ⬜ **[P2] 赛博霓虹风格 Bug 修复**（coder 李）
+- [x] ✅ **[P2] 赛博霓虹风格 Bug 修复**（coder 李）
   - 修复 theme-cyber.css 暗色主题下 UI 渲染问题
   - 修复发光效果 box-shadow 不生效
   - 修复霓虹青文字对比度不足问题
@@ -157,13 +158,13 @@
   - 涉及 4 个文件，编译通过，100 测试全部通过
 - [ ] ⬜ **[P2] 审计日志**（designer 樊）
   - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
-- [x] ✅ **[P1] 测试覆盖率提升**（coder 李）
+- [x] ✅ **[P1] 测试覆盖率提升**（coder 李，D12）
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
   - 目标：核心业务逻辑覆盖率 > 80%
-- [ ] ⬜ **[P2] 代码质量工具**（coder 李）
+- [x] ✅ **[P2] 代码质量工具**（coder 李）
   - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
-  - 接入 Spotless 代码格式化（Google Java Format）
+  - 接入 Spotless 代码格式化（Eclipse JDT）
   - 执行 `mvnw spotless:apply` 格式化现有代码
 - [ ] ⬜ **[P2] README 优化**（ppter 沈）
   - 补充项目架构说明、模块职责
@@ -257,10 +258,9 @@
 | ~~P1~~ | ~~**测试覆盖率提升**~~ | ~~**coder 李**~~ ✅ |
 | ~~P1~~ | ~~**日志系统改造**~~ | ~~**designer 樊**~~ ✅ |
 | ~~P1~~ | ~~**全局异常处理**~~ | ~~**designer 樊**~~ ✅ |
-| ~~P2~~ | ~~**UI 切换配色设计**~~ | ~~**ppter 沈**~~ ✅ |
-| P2 | **赛博霓虹风格 Bug 修复** | **coder 李** |
+| ~~P2~~ | ~~**赛博霓虹风格 Bug 修复**~~ | ~~**coder 李**~~ ✅ |
+| ~~P2~~ | ~~**代码质量工具接入**~~ | ~~**coder 李**~~ ✅ |
 | P2 | **审计日志** | **designer 樊** |
-| P2 | **代码质量工具接入** | **coder 李** |
 | P2 | **README 优化** | **ppter 沈** |
 | P2 | 录制 v2 演示视频 | ppter 沈 |
 | P2 | 整理用户手册反馈 | ppter 沈 |
