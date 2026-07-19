@@ -208,19 +208,15 @@ public class FaceCardManager {
             holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
             holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
 
+            // 卡片边框颜色随疲劳状态变化
             String targetClass = "face-card-" + faceState.name().toLowerCase();
-            if (!holder.card.getStyleClass().contains(targetClass)) {
-                holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
-                holder.card.getStyleClass().add(targetClass);
-            }
+            holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
+            holder.card.getStyleClass().add(targetClass);
 
             // 进度条颜色随疲劳状态变化：绿色(正常) → 橙色(轻度) → 红色(严重)
-            String barTargetClass = "metric-bar-" + faceState.name().toLowerCase();
-            if (!holder.progressBar.getStyleClass().contains(barTargetClass)) {
-                holder.progressBar.getStyleClass().removeAll("metric-bar-normal", "metric-bar-mild", "metric-bar-severe");
-                if (faceState != FatigueState.NORMAL) {
-                    holder.progressBar.getStyleClass().add(barTargetClass);
-                }
+            holder.progressBar.getStyleClass().removeAll("metric-bar-normal", "metric-bar-mild", "metric-bar-severe");
+            if (faceState != FatigueState.NORMAL) {
+                holder.progressBar.getStyleClass().add("metric-bar-" + faceState.name().toLowerCase());
             }
             displayedCount++;
         }
