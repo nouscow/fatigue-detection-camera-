@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-19
+> 最后更新：2026-07-19（已更新回归测试结果）
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -122,8 +122,8 @@
 
 ### D12-D16：收尾 + UI 切换（07-19~07-23）
 
-- [ ] ⬜ 端到端回归测试（designer 樊，D12）
-- [ ] ⬜ 三拓展 Bug 修复（coder 李，D12）
+- [x] ✅ 端到端回归测试（designer 樊，D12）- 38项测试，74%通过率，10项待后续修复
+- [x] ✅ 三拓展 Bug 修复（coder 李，D12）
 - [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
 - [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
 - [x] ✅ **[P1] UI 切换功能实现**（coder 李，D15）
@@ -135,6 +135,11 @@
   - 设计 5 套主题配色方案（色板、状态色、背景色、文字色）
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
+- [ ] ⬜ **[P2] 赛博霓虹风格 Bug 修复**（coder 李）
+  - 修复 theme-cyber.css 暗色主题下 UI 渲染问题
+  - 修复发光效果 box-shadow 不生效
+  - 修复霓虹青文字对比度不足问题
+  - 修复状态色（荧光绿/金色/激光红）在暗底上辨识度低的问题
 
 ### D12-D16：工业级改造（并行推进）
 
@@ -156,7 +161,7 @@
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
   - 目标：核心业务逻辑覆盖率 > 80%
-- [ ] ⬜ **[P2] 代码质量工具**（ppter 沈）
+- [ ] ⬜ **[P2] 代码质量工具**（coder 李）
   - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
   - 接入 Spotless 代码格式化（Google Java Format）
   - 执行 `mvnw spotless:apply` 格式化现有代码
@@ -253,9 +258,10 @@
 | ~~P1~~ | ~~**日志系统改造**~~ | ~~**designer 樊**~~ ✅ |
 | ~~P1~~ | ~~**全局异常处理**~~ | ~~**designer 樊**~~ ✅ |
 | ~~P2~~ | ~~**UI 切换配色设计**~~ | ~~**ppter 沈**~~ ✅ |
+| P2 | **赛博霓虹风格 Bug 修复** | **coder 李** |
 | P2 | **审计日志** | **designer 樊** |
-| P2 | **代码质量工具接入** | **ppter 沈** |
+| P2 | **代码质量工具接入** | **coder 李** |
 | P2 | **README 优化** | **ppter 沈** |
 | P2 | 录制 v2 演示视频 | ppter 沈 |
 | P2 | 整理用户手册反馈 | ppter 沈 |
-| P2 | 回归测试复测 | 全员 |
+| ~~P2~~ | ~~回归测试复测~~ | ~~全员~~ ✅ |
