@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-18
+> 最后更新：2026-07-19
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -126,13 +126,13 @@
 - [ ] ⬜ 三拓展 Bug 修复（coder 李，D12）
 - [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
 - [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
-- [ ] ⏳ **[P1] UI 切换功能实现**（coder 李，D15）
+- [x] ✅ **[P1] UI 切换功能实现**（coder 李，D15）
   - SettingsDialog 新增主题切换下拉框/开关
   - MainController 读取选择后动态切换 CSS
-  - 支持至少 2 套主题（当前暖色调/薰衣草 + 新主题）
+  - 支持 5 套主题实时切换（薰衣草暖阳、深海静谧、森林清新、极简纯净、活力橙黄）
   - config.json 新增 `ui.theme` 字段持久化
-- [ ] ⏳ **[P2] UI 切换配色设计**（ppter 沈，D15）
-  - 设计新主题配色方案（色板、状态色、背景色、文字色）
+- [x] ✅ **[P2] UI 切换配色设计**（ppter 沈，D15）
+  - 设计 5 套主题配色方案（色板、状态色、背景色、文字色）
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
 
@@ -144,13 +144,15 @@
   - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
   - 创建 `logback.xml` 配置（控制台 + 文件归档，保留 30 天，上限 100MB）
   - 涉及 32 个文件，编译通过，100 测试全部通过
-- [ ] ⬜ **[P1] 全局异常处理**（designer 樊）
-  - 定义 `ErrorCode` 错误码枚举（摄像头/模型/数据库/配置/检测等）
-  - 定义 `BusinessException` 业务异常基类
-  - 关键入口（DetectionPipeline、MainController）统一 try-catch
+- [x] ✅ **[P1] 全局异常处理**（designer 樊，QoderWork 辅助）
+  - 新增 `ErrorCode` 错误码枚举（18 个错误码覆盖 8 个模块）
+  - 新增 `BusinessException` 业务异常基类（4 种构造方式）
+  - MainController processFrame try-finally 帧释放，shutdown safeCleanup 模式
+  - DetectionPipeline processFrame 异常安全降级（PipelineResult.empty()）
+  - 涉及 4 个文件，编译通过，100 测试全部通过
 - [ ] ⬜ **[P2] 审计日志**（designer 樊）
   - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
-- [ ] ⬜ **[P1] 测试覆盖率提升**（coder 李）
+- [x] ✅ **[P1] 测试覆盖率提升**（coder 李）
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
   - 目标：核心业务逻辑覆盖率 > 80%
@@ -240,19 +242,20 @@
 | 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
 | 日志系统 | ✅ 已完成 | SLF4J+Logback，32 文件替换，控制台+文件归档 |
 | 全局异常处理 | ✅ 已完成 | ErrorCode+BusinessException，try-finally帧释放，safeCleanup关闭 |
-| **UI 切换功能** | ⏳ 待开始 | coder 李（实现）+ ppter 沈（配色设计） |
+| UI 切换功能 | ✅ 已完成 | 5 套主题实时切换，config.json 持久化 |
 
 ### 当前待办（按优先级）
 
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
+| ~~P1~~ | ~~**UI 切换功能实现**~~ | ~~**coder 李**~~ ✅ |
+| ~~P1~~ | ~~**测试覆盖率提升**~~ | ~~**coder 李**~~ ✅ |
+| ~~P1~~ | ~~**日志系统改造**~~ | ~~**designer 樊**~~ ✅ |
 | ~~P1~~ | ~~**全局异常处理**~~ | ~~**designer 樊**~~ ✅ |
-| **P1** | **UI 切换功能实现** | **coder 李** |
-| **P1** | **测试覆盖率提升** | **coder 李** |
-| P2 | **UI 切换配色设计** | **ppter 沈** |
+| ~~P2~~ | ~~**UI 切换配色设计**~~ | ~~**ppter 沈**~~ ✅ |
+| P2 | **审计日志** | **designer 樊** |
 | P2 | **代码质量工具接入** | **ppter 沈** |
 | P2 | **README 优化** | **ppter 沈** |
-| P2 | 审计日志 | designer 樊 |
 | P2 | 录制 v2 演示视频 | ppter 沈 |
 | P2 | 整理用户手册反馈 | ppter 沈 |
 | P2 | 回归测试复测 | 全员 |
