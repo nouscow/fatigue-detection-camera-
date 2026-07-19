@@ -231,7 +231,7 @@ public class EarCalculator {
     private static final int BASELINE_MIN_SAMPLES = 30;
 
     /** 基线更新的学习率（越大适应越快，但越不稳定） */
-    private static final double BASELINE_ALPHA = 0.05;
+    private static final double BASELINE_ALPHA = 0.08;
 
     /** 低于此值的 EAR 不参与基线更新（排除闭眼帧） */
     private static final double BASELINE_MIN_EAR = 0.05;
@@ -376,7 +376,7 @@ public class EarCalculator {
             baselineEar = baselineEar * (1 - BASELINE_ALPHA) + ear * BASELINE_ALPHA;
         } else {
             // 新值低于基线时，用中等学习率下调（适应光线/距离变化，但避免眨眼拉低基线）
-            baselineEar = baselineEar * (1 - BASELINE_ALPHA * 0.5) + ear * (BASELINE_ALPHA * 0.5);
+            baselineEar = baselineEar * (1 - BASELINE_ALPHA * 0.6) + ear * (BASELINE_ALPHA * 0.6);
         }
     }
 
@@ -400,9 +400,8 @@ public class EarCalculator {
             }
             return fallbackThreshold;
         }
-        // 闭眼时 EAR 通常降到睁眼的 50%–70%，取 75% 作为判定线
-        // 戴眼镜时 EAR 范围被压缩，0.65 太低导致闭眼检测不灵敏
-        double calibrated = baselineEar * 0.75;
+        // 闭眼时 EAR 通常降到睁眼的 50%–80%，取 80% 作为判定线以提高灵敏度
+        double calibrated = baselineEar * 0.80;
         // 取绝对阈值和比例阈值的较大值，避免过于敏感
         return Math.max(calibrated, fallbackThreshold * 0.8);
     }

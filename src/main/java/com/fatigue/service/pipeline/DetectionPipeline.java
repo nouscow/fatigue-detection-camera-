@@ -164,9 +164,10 @@ public class DetectionPipeline {
             // Step 6: EAR 平滑（min-filter）
             double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
 
-            // Step 7: 基线更新（仅当EAR有效时）+ 自适应阈值
+            // Step 7: 基线更新（仅当EAR有效且眼睛睁开时）+ 自适应阈值
+            // 闭眼/眯眼时不更新基线，防止低EAR值污染基线导致阈值下漂
             double threshold = AppConfig.getInstance().getEarThreshold();
-            if (earValid) {
+            if (earValid && smoothedEar >= threshold) {
                 earCalculator.updateBaseline(avgEar);
                 threshold = earCalculator.getCalibratedThreshold(threshold);
             }

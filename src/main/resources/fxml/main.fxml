@@ -33,6 +33,9 @@
 
             <Pane HBox.hgrow="ALWAYS"/>
 
+            <Button fx:id="themeButton" text="🎨" onAction="#onSwitchTheme"
+                    styleClass="btn-theme" prefWidth="36" prefHeight="36"/>
+
             <Button fx:id="toggleButton" text="开始监测" onAction="#onToggleMonitor"
                     styleClass="btn-monitor"/>
 

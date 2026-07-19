@@ -3,6 +3,7 @@ package com.fatigue.controller;
 import com.fatigue.config.AppConfig;
 import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FrameProcessingService;
@@ -93,8 +94,8 @@ public class FaceCardManager {
      * @param faces 检测到的人脸列表
      * @param faceIdentities 人脸识别结果映射
      */
-    public void updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
-        if (faceListPane == null) return;
+    public int updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
+        if (faceListPane == null) return 0;
 
         if (faces == null || faces.isEmpty()) {
             faceListPane.getChildren().clear();
@@ -122,7 +123,7 @@ public class FaceCardManager {
             }
             faceEarHistories.clear();
             faceFatigueIndices.clear();
-            return;
+            return 0;
         }
 
         if (emptyStateLabel != null) {
@@ -131,8 +132,16 @@ public class FaceCardManager {
 
         int windowSize = AppConfig.getInstance().getWindowSize();
         int faceCount = faces.size();
+        int displayedCount = 0;
 
-        faceCardHolders.keySet().removeIf(k -> k > faceCount);
+        faceCardHolders.keySet().removeIf(k -> {
+            if (k > faceCount) {
+                FaceCardHolder removed = faceCardHolders.get(k);
+                if (removed != null) faceListPane.getChildren().remove(removed.card);
+                return true;
+            }
+            return false;
+        });
         faceEarHistories.keySet().removeIf(k -> k > faceCount);
         faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
 
@@ -145,6 +154,13 @@ public class FaceCardManager {
 
         for (int fi = 0; fi < faceCount; fi++) {
             FaceLandmarks face = faces.get(fi);
+
+            // 过滤低质量人脸：只展示 MEDIUM 及以上质量的人脸
+            if (face.getQuality() == FaceQuality.LOW
+                    || face.getQuality() == FaceQuality.INVALID) {
+                continue;
+            }
+
             int faceNum = fi + 1;
 
             double faceFatigueIndex;
@@ -199,12 +215,28 @@ public class FaceCardManager {
             holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
             holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
 
-            String targetClass = "face-card-" + faceState.name().toLowerCase();
-            if (!holder.card.getStyleClass().contains(targetClass)) {
-                holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
-                holder.card.getStyleClass().add(targetClass);
+            // 卡片边框颜色随疲劳状态变化
+            String targetClass;
+            if (faceState == FatigueState.YELLOW) {
+                targetClass = "face-card-mild";
+            } else if (faceState == FatigueState.RED) {
+                targetClass = "face-card-severe";
+            } else {
+                targetClass = "face-card-normal";
             }
+            holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
+            holder.card.getStyleClass().add(targetClass);
+
+            // 进度条颜色随疲劳状态变化：绿色(正常) → 橙色(轻度) → 红色(严重)
+            holder.progressBar.getStyleClass().removeAll("metric-bar-normal", "metric-bar-mild", "metric-bar-severe");
+            if (faceState == FatigueState.YELLOW) {
+                holder.progressBar.getStyleClass().add("metric-bar-mild");
+            } else if (faceState == FatigueState.RED) {
+                holder.progressBar.getStyleClass().add("metric-bar-severe");
+            }
+            displayedCount++;
         }
+        return displayedCount;
     }
 
     /**
@@ -252,7 +284,7 @@ public class FaceCardManager {
 
         ProgressBar progressBar = new ProgressBar();
         progressBar.setProgress(0);
-        progressBar.getStyleClass().addAll("metric-bar", "metric-bar");
+        progressBar.getStyleClass().add("metric-bar");
         progressBar.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(progressBar, Priority.ALWAYS);
         progressBar.setPrefHeight(12);

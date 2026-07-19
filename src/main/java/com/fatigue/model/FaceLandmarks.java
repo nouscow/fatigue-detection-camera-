@@ -211,7 +211,7 @@ public class FaceLandmarks {
                         String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
-            if (eyeNoseDist < -0.25) {
+            if (eyeNoseDist < -0.22) {
                 logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})",
                         String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
@@ -433,20 +433,24 @@ public class FaceLandmarks {
     }
 
     /**
-     * 检查 EAR 8 点质心是否落在轮廓 16 点的包围盒内（含 50% 外扩容差）。
+     * 检查 EAR 8 点与轮廓 16 点的空间一致性。
      *
-     * <p>用于 D6 纵深防御第 4 层：当 EAR 关键点与轮廓关键点严重不一致时
-     * （如遮挡导致关键点跳位），判定为不可信。</p>
+     * <p>双重验证（bbox 包含 + 质心距离），解决仰视时 EAR 点落在轮廓框外的问题：
+     * <ol>
+     *   <li>Bbox 包含检查：EAR 质心是否在轮廓包围盒（含 50% 容差）内</li>
+     *   <li>质心距离检查：EAR 质心与轮廓质心的欧氏距离是否在合理范围内</li>
+     * </ol>
+     * 任一检查通过即视为一致（OR 逻辑），避免仰视角度下 bbox 容差不足导致的误拒。</p>
      *
      * @param earIndices     EAR 关键点索引（8 点）
      * @param contourIndices 轮廓关键点索引（16 点）
-     * @return EAR 质心在轮廓包围盒（含容差）内时返回 true；参数无效时返回 false
+     * @return EAR 与轮廓空间一致时返回 true；参数无效时返回 false
      */
     public boolean isEyeContourConsistent(int[] earIndices, int[] contourIndices) {
         if (earIndices == null || earIndices.length < 3) return false;
         if (contourIndices == null || contourIndices.length < 3) return false;
 
-        // 计算轮廓包围盒
+        // 检查 1: Bbox 包含检查（含 50% 外扩容差）
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (int idx : contourIndices) {
@@ -458,15 +462,21 @@ public class FaceLandmarks {
             maxY = Math.max(maxY, p.y());
         }
 
-        // 50% 外扩容差
         double padX = (maxX - minX) * 0.5;
         double padY = (maxY - minY) * 0.5;
 
-        // 计算 EAR 质心
         Point earCenter = computeCentroid(earIndices);
 
-        return earCenter.x() >= minX - padX && earCenter.x() <= maxX + padX
+        boolean bboxConsistent = earCenter.x() >= minX - padX && earCenter.x() <= maxX + padX
                 && earCenter.y() >= minY - padY && earCenter.y() <= maxY + padY;
+
+        if (bboxConsistent) return true;
+
+        // 检查 2: 质心距离检查（仰视时 bbox 容差不足的兜底）
+        // 正常眼睛 EAR 质心与轮廓质心距离 < 0.06，仰视偏移时可达 0.08
+        // 阈值 0.10 兼顾正常仰角和真正的关键点跳位
+        double centroidDist = computeEyeContourCentroidDistance(earIndices, contourIndices);
+        return centroidDist <= 0.10;
     }
 
     /**

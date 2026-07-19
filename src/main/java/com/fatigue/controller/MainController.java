@@ -87,6 +87,10 @@ public class MainController implements Initializable {
     @FXML
     private Canvas landmarkCanvas;
 
+    /** 主题切换按钮 */
+    @FXML
+    private Button themeButton;
+
     /** "开始监测" / "停止监测" 按钮 */
     @FXML
     private Button toggleButton;
@@ -592,6 +596,43 @@ public class MainController implements Initializable {
     }
 
     /**
+     * 配色切换按钮点击事件 — 弹出菜单选择主题。
+     *
+     * <p>在 main.fxml 中通过 onAction="#onSwitchTheme" 绑定。</p>
+     */
+    @FXML
+    private void onSwitchTheme() {
+        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        com.fatigue.config.Theme current = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme();
+
+        for (com.fatigue.config.Theme theme : com.fatigue.config.ThemeManager.getInstance().getAvailableThemes()) {
+            // 色块 + 主题名
+            javafx.scene.layout.HBox graphic = new javafx.scene.layout.HBox(8);
+            graphic.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+            javafx.scene.shape.Circle colorDot = new javafx.scene.shape.Circle(6);
+            colorDot.setFill(javafx.scene.paint.Color.web(theme.getPrimaryColor()));
+
+            javafx.scene.control.Label nameLabel = new javafx.scene.control.Label(theme.getDisplayName());
+            nameLabel.setStyle("-fx-font-family: '隶书'; -fx-font-size: 13px;"
+                    + (theme == current ? " -fx-font-weight: bold;" : ""));
+
+            graphic.getChildren().addAll(colorDot, nameLabel);
+
+            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem();
+            item.setGraphic(graphic);
+            item.setOnAction(e -> {
+                com.fatigue.config.ThemeManager.getInstance().switchTheme(theme);
+                logger.info("主题切换为: {}", theme.getDisplayName());
+            });
+            menu.getItems().add(item);
+        }
+
+        // 在按钮下方弹出
+        menu.show(themeButton, javafx.geometry.Side.BOTTOM, 0, 0);
+    }
+
+    /**
      * 齿轮设置按钮点击事件 — 打开设置对话框。
      *
      * <p>在 main.fxml 中通过 onAction="#onOpenSettings" 绑定。</p>
@@ -722,10 +763,10 @@ public class MainController implements Initializable {
                     videoView.setImage(demoCanvas.snapshot(null, null));
 
                     videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
-                    faceCardManager.updateFaceList(faces, null);
+                    int demoFaceCount = faceCardManager.updateFaceList(faces, null);
 
                     if (faceCountBadge != null) {
-                        faceCountBadge.setText(String.valueOf(faces.size()));
+                        faceCountBadge.setText(String.valueOf(demoFaceCount));
                     }
                     if (finalDisplayFps > 0) {
                         fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
@@ -799,12 +840,12 @@ public class MainController implements Initializable {
                 // 绘制所有人脸的眼部关键点叠加层
                 videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
 
-                // 更新多脸监测卡片列表（右侧面板）
-                faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
+                // 更新多脸监测卡片列表（右侧面板），返回实际展示的卡片数
+                int displayedFaceCount = faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
 
                 // 更新人脸计数徽标
                 if (faceCountBadge != null) {
-                    faceCountBadge.setText(String.valueOf(faces.size()));
+                    faceCountBadge.setText(String.valueOf(displayedFaceCount));
                 }
 
                 // 更新帧率
