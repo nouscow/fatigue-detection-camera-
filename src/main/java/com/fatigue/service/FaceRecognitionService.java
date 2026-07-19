@@ -19,6 +19,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 人脸识别服务 — 基于 ArcFace ONNX 模型
@@ -57,8 +58,8 @@ public class FaceRecognitionService {
     /** 默认相似度阈值（高于此值认为是同一人） */
     private static final float DEFAULT_THRESHOLD = 0.6f;
 
-    /** 当前使用的相似度阈值 */
-    private float threshold = DEFAULT_THRESHOLD;
+    /** 当前使用的相似度阈值（volatile: UI线程写，摄像头线程读） */
+    private volatile float threshold = DEFAULT_THRESHOLD;
 
     /** ONNX Runtime 环境 */
     private OrtEnvironment ortEnv;
@@ -72,8 +73,8 @@ public class FaceRecognitionService {
     /** 数据访问层 */
     private final FaceDataRepository repository;
 
-    /** 内存缓存：personId → embedding（避免每次查询数据库） */
-    private final Map<Long, float[]> embeddingCache = new HashMap<>();
+    /** 内存缓存：personId → embedding（避免每次查询数据库，ConcurrentHashMap保证线程安全） */
+    private final Map<Long, float[]> embeddingCache = new ConcurrentHashMap<>();
 
     /**
      * 构造函数。
@@ -146,15 +147,20 @@ public class FaceRecognitionService {
 
             long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
             OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
+            OrtSession.Result result = null;
+            float[] embedding = null;
+            try {
+                // 3. 推理
+                result = session.run(Map.of(inputName, inputTensor));
 
-            // 3. 推理
-            OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
-
-            // 4. 解析输出 → 512 维特征向量
-            float[] embedding = parseOutput(result);
-
-            inputTensor.close();
-            result.close();
+                // 4. 解析输出 → 512 维特征向量
+                embedding = parseOutput(result);
+            } finally {
+                inputTensor.close();
+                if (result != null) {
+                    result.close();
+                }
+            }
 
             // 5. L2 归一化
             if (embedding != null) {
@@ -179,7 +185,7 @@ public class FaceRecognitionService {
             return null;
         }
 
-        Person bestMatch = null;
+        Long bestPersonId = null;
         float bestSimilarity = -1f;
 
         for (Map.Entry<Long, float[]> entry : embeddingCache.entrySet()) {
@@ -188,12 +194,16 @@ public class FaceRecognitionService {
 
             if (similarity > bestSimilarity) {
                 bestSimilarity = similarity;
-                Long personId = entry.getKey();
-                bestMatch = repository.getPersonById(personId);
+                bestPersonId = entry.getKey();
             }
         }
 
-        if (bestMatch != null && bestSimilarity >= threshold) {
+        Person bestMatch = null;
+        if (bestPersonId != null && bestSimilarity >= threshold) {
+            bestMatch = repository.getPersonById(bestPersonId);
+        }
+
+        if (bestMatch != null) {
             logger.info("识别成功: {} (相似度={})",
                     bestMatch.getName(), String.format("%.3f", bestSimilarity));
             return bestMatch;
@@ -387,24 +397,27 @@ public class FaceRecognitionService {
         Mat floatMat = new Mat();
         bgrMat.convertTo(floatMat, opencv_core.CV_32F);
 
-        int pixelCount = INPUT_SIZE * INPUT_SIZE;
-        float[] nhwc = new float[3 * pixelCount];
+        try {
+            int pixelCount = INPUT_SIZE * INPUT_SIZE;
+            float[] nhwc = new float[3 * pixelCount];
 
-        FloatBuffer buffer = floatMat.createBuffer();
+            FloatBuffer buffer = floatMat.createBuffer();
 
-        // BGR → RGB + 归一化到 [-1, 1]，逐像素交错存储（HWC）
-        for (int i = 0; i < pixelCount; i++) {
-            float b = buffer.get(i * 3);
-            float g = buffer.get(i * 3 + 1);
-            float r = buffer.get(i * 3 + 2);
+            // BGR → RGB + 归一化到 [-1, 1]，逐像素交错存储（HWC）
+            for (int i = 0; i < pixelCount; i++) {
+                float b = buffer.get(i * 3);
+                float g = buffer.get(i * 3 + 1);
+                float r = buffer.get(i * 3 + 2);
 
-            nhwc[i * 3]     = (r - 127.5f) / 128.0f;     // R
-            nhwc[i * 3 + 1] = (g - 127.5f) / 128.0f;     // G
-            nhwc[i * 3 + 2] = (b - 127.5f) / 128.0f;     // B
+                nhwc[i * 3]     = (r - 127.5f) / 128.0f;     // R
+                nhwc[i * 3 + 1] = (g - 127.5f) / 128.0f;     // G
+                nhwc[i * 3 + 2] = (b - 127.5f) / 128.0f;     // B
+            }
+
+            return nhwc;
+        } finally {
+            floatMat.release();
         }
-
-        floatMat.release();
-        return nhwc;
     }
 
     /**

@@ -41,8 +41,8 @@ public class PersonRegistry {
     /** 未知脸临时缓存：trackingId → face crop（用于显示预览） */
     private final Map<String, Mat> pendingFaceCrops = new ConcurrentHashMap<>();
 
-    /** 未知脸计数器（用于生成临时 ID） */
-    private int unknownCounter = 0;
+    /** 未知脸计数器（用于生成临时 ID，AtomicInteger保证线程安全） */
+    private final java.util.concurrent.atomic.AtomicInteger unknownCounter = new java.util.concurrent.atomic.AtomicInteger(0);
 
     /**
      * 构造函数。
@@ -129,7 +129,10 @@ public class PersonRegistry {
      */
     public Person completeRegistration(String trackingId, String name, String employeeId, String department) {
         float[] embedding = pendingRegistrations.remove(trackingId);
-        pendingFaceCrops.remove(trackingId);
+        Mat faceCrop = pendingFaceCrops.remove(trackingId);
+        if (faceCrop != null) {
+            faceCrop.release();
+        }
 
         if (embedding == null) {
             logger.error("未找到待注册的 embedding: {}", trackingId);
@@ -164,7 +167,10 @@ public class PersonRegistry {
      */
     public void cancelRegistration(String trackingId) {
         pendingRegistrations.remove(trackingId);
-        pendingFaceCrops.remove(trackingId);
+        Mat faceCrop = pendingFaceCrops.remove(trackingId);
+        if (faceCrop != null) {
+            faceCrop.release();
+        }
         logger.info("取消注册: {}", trackingId);
     }
 
@@ -188,7 +194,7 @@ public class PersonRegistry {
      * 生成下一个临时跟踪 ID。
      */
     public String generateTrackingId() {
-        return "unknown_" + (++unknownCounter);
+        return "unknown_" + unknownCounter.incrementAndGet();
     }
 
     /**

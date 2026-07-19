@@ -475,6 +475,7 @@ public class MainController implements Initializable {
             faceCardManager.reset();
             fpsFrameCount = 0;
             lastFpsTime = System.currentTimeMillis();
+            long savedMonitorStartTime = monitorStartTime; // 保存用于会话结束统计
             monitorStartTime = 0;
             timeLabel.setText("运行时长: 00:00");
             if (faceCountBadge != null) {
@@ -484,7 +485,7 @@ public class MainController implements Initializable {
 
             // 结束数据库会话，刷新剩余记录
             if (sessionService != null) {
-                sessionService.endCurrentSession(monitorStartTime, fatigueJudge.getCurrentState());
+                sessionService.endCurrentSession(savedMonitorStartTime, fatigueJudge.getCurrentState());
             }
         } else {
             try {

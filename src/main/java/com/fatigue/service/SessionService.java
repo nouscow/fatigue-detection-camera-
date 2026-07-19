@@ -172,12 +172,12 @@ public class SessionService {
         if (identified != null && (lastIdentifiedPerson == null ||
                 !identified.getId().equals(lastIdentifiedPerson.getId()))) {
             lastIdentifiedPerson = identified;
-            // 如果当前会话尚未关联 personId，更新
+            // 如果当前会话尚未关联 personId，仅更新 person_id（不覆盖统计数据）
             if (currentSession != null &&
                     (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
                 currentSession.setPersonId(identified.getId());
                 if (faceDataRepository != null) {
-                    faceDataRepository.endSession(currentSession); // 更新 personId
+                    faceDataRepository.updateSessionPersonId(currentSession.getId(), identified.getId());
                 }
             }
         }
