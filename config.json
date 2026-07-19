@@ -15,11 +15,11 @@
     "closedFrames": 8
   },
   "window": {
-    "size": 90,
+    "size": 45,
     "closeBehavior": "ask"
   },
   "fatigue": {
-    "yellow": 30.0,
+    "yellow": 25.0,
     "red": 60.0
   },
   "face": {
