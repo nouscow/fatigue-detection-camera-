@@ -156,8 +156,11 @@
   - MainController processFrame try-finally 帧释放，shutdown safeCleanup 模式
   - DetectionPipeline processFrame 异常安全降级（PipelineResult.empty()）
   - 涉及 4 个文件，编译通过，100 测试全部通过
-- [ ] ⬜ **[P2] 审计日志**（designer 樊）
+- [x] ✅ **[P2] 审计日志**（designer 樊，opencode 辅助）
   - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
+  - 新增 `AuditEvent` 枚举（20 种事件类型）+ `AuditLogger` 单例核心类
+  - 植入 10 个关键文件，日志输出到独立 `logs/audit.log`
+  - 编译通过，0 errors
 - [x] ✅ **[P1] 测试覆盖率提升**（coder 李，D12）
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）

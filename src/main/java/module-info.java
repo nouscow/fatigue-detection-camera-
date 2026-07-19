@@ -62,6 +62,7 @@ module com.fatigue {
     opens com.fatigue.service.alarm;
     opens com.fatigue.service.detection;
     opens com.fatigue.service.agent;
+    opens com.fatigue.service.audit;
     opens com.fatigue.util;
     opens com.fatigue.tools;
     opens com.fatigue.exception;

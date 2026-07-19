@@ -5,6 +5,8 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import com.fatigue.util.FileResolver;
 import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.global.opencv_imgproc;
@@ -241,6 +243,7 @@ public class FaceRecognitionService {
         if (success) {
             embeddingCache.put(personId, embedding);
             logger.info("人脸注册成功: personId={}", personId);
+            AuditLogger.getInstance().log(AuditEvent.FACE_REGISTERED, "personId=" + personId);
         }
 
         return success;
@@ -258,6 +261,7 @@ public class FaceRecognitionService {
         if (success) {
             embeddingCache.remove(personId);
             logger.info("人脸特征已删除: personId={}", personId);
+            AuditLogger.getInstance().log(AuditEvent.FACE_REMOVED, "personId=" + personId);
         }
         return success;
     }

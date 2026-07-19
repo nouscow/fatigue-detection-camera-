@@ -133,6 +133,9 @@ com.fatigue
 │   ├── EarBaselineManager.java  # EAR 基线管理（自适应阈值）
 │   ├── FatigueJudge.java        # 疲劳指数 + 预警判定
 │   ├── AutoExposureService.java # 自动曝光调节
+│   ├── audit/
+│   │   ├── AuditEvent.java      # 审计事件枚举（20 种事件类型）
+│   │   └── AuditLogger.java     # 审计日志核心类（单例，输出到 audit.log）
 │   └── pipeline/
 │       ├── DetectionPipeline.java  # 检测流水线编排（串联所有 Service）
 │       └── PipelineResult.java     # 流水线结果（含人脸识别结果）

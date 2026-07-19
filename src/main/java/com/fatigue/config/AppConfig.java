@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -86,6 +88,7 @@ public class AppConfig {
             try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
                 config = JsonParser.parseReader(reader).getAsJsonObject();
                 logger.info("配置已加载: {}", configPath.toAbsolutePath());
+                AuditLogger.getInstance().log(AuditEvent.CONFIG_RELOAD, "path=" + configPath.toAbsolutePath());
             } catch (Exception e) {
                 logger.error("读取配置文件失败，使用默认值", e);
                 config = new JsonObject();
@@ -423,6 +426,7 @@ public class AppConfig {
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
             Files.writeString(configPath, gson.toJson(config), StandardCharsets.UTF_8);
             logger.info("配置已保存: {}", configPath.toAbsolutePath());
+            AuditLogger.getInstance().log(AuditEvent.CONFIG_SAVE, "path=" + configPath.toAbsolutePath());
         } catch (IOException e) {
             logger.error("保存配置失败", e);
         }

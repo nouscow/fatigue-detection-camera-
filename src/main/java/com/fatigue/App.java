@@ -2,6 +2,8 @@ package com.fatigue;
 
 import com.fatigue.controller.MainController;
 import com.fatigue.controller.SystemTrayManager;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import javafx.application.Application;
@@ -91,6 +93,7 @@ public class App extends Application {
 
         primaryStage.show();
         logger.info("应用已启动");
+        AuditLogger.getInstance().log(AuditEvent.APP_START);
     }
 
     /**
@@ -156,6 +159,7 @@ public class App extends Application {
             controller.shutdown();
         }
         logger.info("应用已关闭");
+        AuditLogger.getInstance().log(AuditEvent.APP_SHUTDOWN);
     }
 
     /**

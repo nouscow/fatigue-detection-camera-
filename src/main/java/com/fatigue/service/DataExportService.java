@@ -1,6 +1,8 @@
 package com.fatigue.service;
 
 import com.fatigue.db.entity.Session;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,6 +55,7 @@ public class DataExportService {
                         String.valueOf(s.getRedDurationSeconds() != null ? s.getRedDurationSeconds() : 0)));
             }
             logger.info("已导出 {} 条记录到 {}", sessions.size(), file.getAbsolutePath());
+            AuditLogger.getInstance().log(AuditEvent.DATA_EXPORT, "count=" + sessions.size() + ", path=" + file.getAbsolutePath());
         } catch (Exception e) {
             logger.error("导出失败", e);
         }
