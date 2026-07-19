@@ -213,6 +213,15 @@ public class FaceCardManager {
                 holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
                 holder.card.getStyleClass().add(targetClass);
             }
+
+            // 进度条颜色随疲劳状态变化：绿色(正常) → 橙色(轻度) → 红色(严重)
+            String barTargetClass = "metric-bar-" + faceState.name().toLowerCase();
+            if (!holder.progressBar.getStyleClass().contains(barTargetClass)) {
+                holder.progressBar.getStyleClass().removeAll("metric-bar-normal", "metric-bar-mild", "metric-bar-severe");
+                if (faceState != FatigueState.NORMAL) {
+                    holder.progressBar.getStyleClass().add(barTargetClass);
+                }
+            }
             displayedCount++;
         }
         return displayedCount;
@@ -263,7 +272,7 @@ public class FaceCardManager {
 
         ProgressBar progressBar = new ProgressBar();
         progressBar.setProgress(0);
-        progressBar.getStyleClass().addAll("metric-bar", "metric-bar");
+        progressBar.getStyleClass().add("metric-bar");
         progressBar.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(progressBar, Priority.ALWAYS);
         progressBar.setPrefHeight(12);
