@@ -6,6 +6,8 @@ import com.fatigue.db.entity.Person;
 import com.fatigue.db.entity.Record;
 import com.fatigue.db.entity.Session;
 import com.fatigue.model.FatigueState;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import com.fatigue.service.pipeline.PipelineResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -98,6 +100,7 @@ public class SessionService {
             if (sessionId > 0) {
                 currentSession.setId(sessionId);
                 logger.info("新会话已创建: sessionId={}", sessionId);
+                AuditLogger.getInstance().log(AuditEvent.SESSION_START, "sessionId=" + sessionId);
             }
         } catch (Exception e) {
             logger.error("创建会话失败", e);
@@ -131,6 +134,7 @@ public class SessionService {
 
             faceDataRepository.endSession(currentSession);
             logger.info("会话已结束: sessionId={}, 时长={}s", currentSession.getId(), elapsed);
+            AuditLogger.getInstance().log(AuditEvent.SESSION_END, "sessionId=" + currentSession.getId() + ", duration=" + elapsed + "s");
             currentSession = null;
             recordFlushCounter = 0;
             lastIdentifiedPerson = null;

@@ -1,6 +1,8 @@
 package com.fatigue.service;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameGrabber;
 import org.slf4j.Logger;
@@ -89,6 +91,7 @@ public class CameraService implements FrameSource {
         captureThread.start();
 
         logger.info("摄像头已启动 (index={})", cameraIndex);
+        AuditLogger.getInstance().log(AuditEvent.CAMERA_START, "index=" + cameraIndex);
     }
 
     @Override
@@ -115,6 +118,7 @@ public class CameraService implements FrameSource {
         }
 
         logger.info("摄像头已停止");
+        AuditLogger.getInstance().log(AuditEvent.CAMERA_STOP);
     }
 
     @Override

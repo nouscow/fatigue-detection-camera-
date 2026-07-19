@@ -1,5 +1,7 @@
 package com.fatigue.service.lifecycle;
 
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,6 +101,7 @@ public class ServiceRegistry {
      */
     public void startAll() {
         logger.info("启动所有服务 ({} 个)...", services.size());
+        AuditLogger.getInstance().log(AuditEvent.SERVICE_START, "count=" + services.size());
         for (Map.Entry<String, Object> entry : services.entrySet()) {
             if (entry.getValue() instanceof Lifecycle lc) {
                 try {
@@ -116,6 +119,7 @@ public class ServiceRegistry {
      */
     public void stopAll() {
         logger.info("停止所有服务...");
+        AuditLogger.getInstance().log(AuditEvent.SERVICE_STOP);
         List<Map.Entry<String, Object>> entries = new ArrayList<>(services.entrySet());
         for (int i = entries.size() - 1; i >= 0; i--) {
             Map.Entry<String, Object> entry = entries.get(i);

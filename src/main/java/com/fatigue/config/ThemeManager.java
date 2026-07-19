@@ -1,5 +1,7 @@
 package com.fatigue.config;
 
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import javafx.scene.Scene;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -118,6 +120,7 @@ public class ThemeManager {
         }
 
         logger.info("主题切换: {} -> {}", oldTheme.getDisplayName(), newTheme.getDisplayName());
+        AuditLogger.getInstance().logChange(AuditEvent.THEME_CHANGE, "theme", oldTheme.getDisplayName(), newTheme.getDisplayName());
     }
 
     /**

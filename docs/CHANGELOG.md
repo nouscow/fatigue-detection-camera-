@@ -5,6 +5,71 @@
 
 ---
 
+## 2026-07-19 · 操作审计日志：AuditLogger 实现（opencode 辅助）
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+项目需要记录用户操作、配置变更、会话启动等关键事件，用于安全审计和问题追溯。本次实现专用审计日志系统，输出到独立的 `audit.log` 文件。
+
+### 新增文件（2 个）
+
+| 文件 | 说明 |
+|------|------|
+| `src/main/java/com/fatigue/service/audit/AuditEvent.java` | 审计事件枚举（20 种事件类型：APP/SESSION/CONFIG/CAMERA/FACE/THEME/SERVICE/DATA） |
+| `src/main/java/com/fatigue/service/audit/AuditLogger.java` | 单例审计日志核心类，提供 `log()`/`logChange()`/`logError()` API |
+
+### 修改文件（10 个）
+
+| 文件 | 改动 |
+|------|------|
+| `logback.xml` | 新增 `AUDIT` appender → `logs/audit.log`，独立归档（90 天/500MB） |
+| `module-info.java` | 新增 `opens com.fatigue.service.audit` |
+| `App.java` | 植入 `APP_START` / `APP_SHUTDOWN` 审计 |
+| `SessionService.java` | 植入 `SESSION_START` / `SESSION_END` 审计 |
+| `AppConfig.java` | 植入 `CONFIG_SAVE` / `CONFIG_RELOAD` 审计 |
+| `CameraService.java` | 植入 `CAMERA_START` / `CAMERA_STOP` 审计 |
+| `FaceRecognitionService.java` | 植入 `FACE_REGISTERED` / `FACE_REMOVED` 审计 |
+| `ThemeManager.java` | 植入 `THEME_CHANGE` 审计（含旧值→新值） |
+| `ServiceRegistry.java` | 植入 `SERVICE_START` / `SERVICE_STOP` 审计 |
+| `DataExportService.java` | 植入 `DATA_EXPORT` 审计 |
+
+### 审计事件清单
+
+| 事件代码 | 事件类型 | 触发位置 |
+|----------|----------|----------|
+| APP-001 | 应用启动 | `App.start()` |
+| APP-002 | 应用关闭 | `App.stop()` |
+| SESSION-001 | 监测会话启动 | `SessionService.startNewSession()` |
+| SESSION-002 | 监测会话结束 | `SessionService.endCurrentSession()` |
+| CONFIG-001 | 配置变更 | （预留） |
+| CONFIG-002 | 配置保存 | `AppConfig.save()` |
+| CONFIG-003 | 配置重载 | `AppConfig.load()` |
+| CAMERA-001 | 摄像头启动 | `CameraService.start()` |
+| CAMERA-002 | 摄像头停止 | `CameraService.stop()` |
+| FACE-001 | 人脸注册 | `FaceRecognitionService.registerFace()` |
+| FACE-002 | 人脸特征删除 | `FaceRecognitionService.removeFace()` |
+| THEME-001 | 主题切换 | `ThemeManager.switchTheme()` |
+| SERVICE-001 | 服务启动 | `ServiceRegistry.startAll()` |
+| SERVICE-002 | 服务停止 | `ServiceRegistry.stopAll()` |
+| DATA-001 | 数据导出 | `DataExportService.exportSessionsCsv()` |
+
+### 日志输出格式
+
+```
+2026-07-19 20:00:00.000 [main] INFO  AuditLogger - [SESSION-001] 监测会话启动 | sessionId=123
+2026-07-19 20:00:05.000 [main] INFO  AuditLogger - [CONFIG-001] 配置变更 | theme: 默认 -> 暗黑
+```
+
+### 编译验证
+
+```
+mvnw compile → BUILD SUCCESS (0 errors)
+```
+
+---
+
 ## 2026-07-19 · 代码质量工具接入：SpotBugs + PMD + Spotless（2026-07-19-quality 分支）
 
 **参与人**：coder 李（QoderWork 辅助）
