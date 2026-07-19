@@ -209,14 +209,23 @@ public class FaceCardManager {
             holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
 
             // 卡片边框颜色随疲劳状态变化
-            String targetClass = "face-card-" + faceState.name().toLowerCase();
+            String targetClass;
+            if (faceState == FatigueState.YELLOW) {
+                targetClass = "face-card-mild";
+            } else if (faceState == FatigueState.RED) {
+                targetClass = "face-card-severe";
+            } else {
+                targetClass = "face-card-normal";
+            }
             holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
             holder.card.getStyleClass().add(targetClass);
 
             // 进度条颜色随疲劳状态变化：绿色(正常) → 橙色(轻度) → 红色(严重)
             holder.progressBar.getStyleClass().removeAll("metric-bar-normal", "metric-bar-mild", "metric-bar-severe");
-            if (faceState != FatigueState.NORMAL) {
-                holder.progressBar.getStyleClass().add("metric-bar-" + faceState.name().toLowerCase());
+            if (faceState == FatigueState.YELLOW) {
+                holder.progressBar.getStyleClass().add("metric-bar-mild");
+            } else if (faceState == FatigueState.RED) {
+                holder.progressBar.getStyleClass().add("metric-bar-severe");
             }
             displayedCount++;
         }
