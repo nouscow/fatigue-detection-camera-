@@ -229,7 +229,7 @@ public class PipelineResult {
             return null;
         }
         return detectedFaces.stream()
-            .max((a, b) -> Integer.compare(b.getQuality().ordinal(), a.getQuality().ordinal()))
+            .min((a, b) -> Integer.compare(a.getQuality().ordinal(), b.getQuality().ordinal()))
             .orElse(detectedFaces.get(0));
     }
 

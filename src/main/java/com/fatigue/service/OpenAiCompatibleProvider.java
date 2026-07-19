@@ -108,7 +108,10 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() != 200) {
-            throw new RuntimeException("API 错误: HTTP " + response.statusCode());
+            String body = response.body();
+            String detail = body != null && body.length() > 200 ? body.substring(0, 200) : body;
+            throw new RuntimeException("API 错误: HTTP " + response.statusCode() +
+                    (detail != null ? " - " + detail : ""));
         }
 
         // 解析响应
@@ -124,7 +127,11 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             throw new RuntimeException("API 返回格式错误");
         }
 
-        return message.get("content").getAsString();
+        com.google.gson.JsonElement contentElement = message.get("content");
+        if (contentElement == null || contentElement.isJsonNull()) {
+            throw new RuntimeException("API 返回 content 为空");
+        }
+        return contentElement.getAsString();
     }
 
     @Override

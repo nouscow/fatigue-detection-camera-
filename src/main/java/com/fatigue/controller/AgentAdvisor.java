@@ -63,7 +63,7 @@ public class AgentAdvisor {
      * @param error 错误描述
      */
     public void showError(String error) {
-        if (adviceLabel == null) return;
+        if (adviceLabel == null || adviceBar == null) return;
 
         cancelHideTimer();
 
