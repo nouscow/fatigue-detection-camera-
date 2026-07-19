@@ -16,10 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * D6 修复专项单元测试 — 眼睛锁定稳定性校验
  *
- * <p>覆盖三层防御：
+ * <p>
+ * 覆盖三层防御：
  * <ol>
- *   <li>FaceLandmarks 位置校验（眼-鼻关系、鼻部区域排除、左右眼对称、轮廓一致性）</li>
- *   <li>EarCalculator 集成校验（calculateAverageEar 中的 D6 过滤）</li>
+ * <li>FaceLandmarks 位置校验（眼-鼻关系、鼻部区域排除、左右眼对称、轮廓一致性）</li>
+ * <li>EarCalculator 集成校验（calculateAverageEar 中的 D6 过滤）</li>
  * </ol>
  * </p>
  */
@@ -35,8 +36,7 @@ class D6EyeLockingTest {
     // ========== 辅助工具 ==========
 
     /**
-     * 创建一个 478 点的默认"正常正面人脸"关键点列表。
-     * 所有点默认在 (0.5, 0.5)，调用方通过覆盖特定索引来模拟不同场景。
+     * 创建一个 478 点的默认"正常正面人脸"关键点列表。 所有点默认在 (0.5, 0.5)，调用方通过覆盖特定索引来模拟不同场景。
      */
     private List<Point> createNormalFace() {
         List<Point> points = new ArrayList<>();
@@ -47,10 +47,8 @@ class D6EyeLockingTest {
     }
 
     /**
-     * 在正常人脸基础上设置鼻尖和双眼位置（模拟正常正面人脸）。
-     * 鼻尖 index 1 ≈ (0.50, 0.55)
-     * 左眼 EAR 8 点中心 ≈ (0.38, 0.42)（眼睛在鼻子上方，Y 更小 → dist < 0）
-     * 右眼 EAR 8 点中心 ≈ (0.62, 0.42)
+     * 在正常人脸基础上设置鼻尖和双眼位置（模拟正常正面人脸）。 鼻尖 index 1 ≈ (0.50, 0.55) 左眼 EAR 8 点中心 ≈ (0.38,
+     * 0.42)（眼睛在鼻子上方，Y 更小 → dist < 0） 右眼 EAR 8 点中心 ≈ (0.62, 0.42)
      */
     private List<Point> createNormalFaceWithEyes() {
         List<Point> points = createNormalFace();
@@ -82,8 +80,7 @@ class D6EyeLockingTest {
     }
 
     /**
-     * 将一组关键点设置为以 (cx, cy) 为中心、半径约 spread 的圆形分布。
-     * 模拟真实眼部关键点（有足够 spread 用于 EAR 计算）。
+     * 将一组关键点设置为以 (cx, cy) 为中心、半径约 spread 的圆形分布。 模拟真实眼部关键点（有足够 spread 用于 EAR 计算）。
      */
     private void setEyeCluster(List<Point> points, int[] indices, double cx, double cy, double spread) {
         for (int i = 0; i < indices.length; i++) {
@@ -120,10 +117,8 @@ class D6EyeLockingTest {
             FaceLandmarks lm = buildLandmarks(points);
 
             // eyeCenterY ≈ 0.42, noseY = 0.55, dist ≈ -0.13
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "正常左眼应通过眼-鼻关系检查");
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "正常右眼应通过眼-鼻关系检查");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "正常左眼应通过眼-鼻关系检查");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES), "正常右眼应通过眼-鼻关系检查");
         }
 
         @Test
@@ -134,8 +129,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.48, 0.61, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "左眼跳到鼻孔区域应被拒绝");
+            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "左眼跳到鼻孔区域应被拒绝");
         }
 
         @Test
@@ -146,8 +140,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.10, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "左眼跳到额头区域应被拒绝");
+            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "左眼跳到额头区域应被拒绝");
         }
 
         @Test
@@ -159,8 +152,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.40, 0.57, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "dist=0.02 应通过（阈值 > 0.03 才拒绝）");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "dist=0.02 应通过（阈值 > 0.03 才拒绝）");
         }
 
         @Test
@@ -171,8 +163,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.38, 0.35, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "dist=-0.20 应通过（阈值 < -0.25 才拒绝）");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "dist=-0.20 应通过（阈值 < -0.25 才拒绝）");
         }
 
         @Test
@@ -195,8 +186,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.40, 0.53, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "轻微仰头 dist=-0.02 应通过（阈值已放宽到 0.03）");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "轻微仰头 dist=-0.02 应通过（阈值已放宽到 0.03）");
         }
     }
 
@@ -212,10 +202,8 @@ class D6EyeLockingTest {
             List<Point> points = createNormalFaceWithEyes();
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES),
-                    "正常左眼不应在鼻部区域");
-            assertFalse(lm.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "正常右眼不应在鼻部区域");
+            assertFalse(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES), "正常左眼不应在鼻部区域");
+            assertFalse(lm.isInNoseRegion(FaceLandmarks.RIGHT_EYE_INDICES), "正常右眼不应在鼻部区域");
         }
 
         @Test
@@ -226,8 +214,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.50, 0.55, 0.01);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES),
-                    "左眼关键点聚集在鼻尖应被识别为鼻部区域");
+            assertTrue(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES), "左眼关键点聚集在鼻尖应被识别为鼻部区域");
         }
 
         @Test
@@ -238,8 +225,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.54, 0.55, 0.01);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES),
-                    "距鼻子水平距离 0.04 > 0.035，不应判定为鼻部区域");
+            assertFalse(lm.isInNoseRegion(FaceLandmarks.LEFT_EYE_INDICES), "距鼻子水平距离 0.04 > 0.035，不应判定为鼻部区域");
         }
     }
 
@@ -255,10 +241,8 @@ class D6EyeLockingTest {
             List<Point> points = createNormalFaceWithEyes();
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES),
-                    "正常左眼位置应通过");
-            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "正常右眼位置应通过");
+            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES), "正常左眼位置应通过");
+            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES), "正常右眼位置应通过");
         }
 
         @Test
@@ -269,8 +253,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.55, 0.42, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES),
-                    "左眼中心跑到鼻子右侧应被拒绝");
+            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES), "左眼中心跑到鼻子右侧应被拒绝");
         }
 
         @Test
@@ -281,8 +264,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.45, 0.42, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "右眼中心跑到鼻子左侧应被拒绝");
+            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES), "右眼中心跑到鼻子左侧应被拒绝");
         }
 
         @Test
@@ -293,8 +275,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.LEFT_EYE_INDICES, 0.51, 0.42, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES),
-                    "轻微侧头左眼略过中线应通过（容差 0.02）");
+            assertTrue(lm.checkLeftRightEyePosition(FaceLandmarks.LEFT_EYE_INDICES), "轻微侧头左眼略过中线应通过（容差 0.02）");
         }
     }
 
@@ -310,13 +291,11 @@ class D6EyeLockingTest {
             List<Point> points = createNormalFaceWithEyes();
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.isEyeContourConsistent(
-                            FaceLandmarks.LEFT_EYE_INDICES,
-                            FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
+            assertTrue(
+                    lm.isEyeContourConsistent(FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
                     "正常左眼 EAR 与轮廓应一致");
-            assertTrue(lm.isEyeContourConsistent(
-                            FaceLandmarks.RIGHT_EYE_INDICES,
-                            FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES),
+            assertTrue(
+                    lm.isEyeContourConsistent(FaceLandmarks.RIGHT_EYE_INDICES, FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES),
                     "正常右眼 EAR 与轮廓应一致");
         }
 
@@ -332,9 +311,8 @@ class D6EyeLockingTest {
 
             // EAR 中心仍在 (0.38, 0.42) 附近，轮廓 bbox 包含共享点位置
             // 50% padding 使 EAR 中心始终在容差范围内
-            assertTrue(lm.isEyeContourConsistent(
-                            FaceLandmarks.LEFT_EYE_INDICES,
-                            FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
+            assertTrue(
+                    lm.isEyeContourConsistent(FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
                     "轮廓轻微偏移时 EAR 与轮廓应保持一致（50% padding 容差）");
         }
 
@@ -347,9 +325,8 @@ class D6EyeLockingTest {
             setEyeCluster(points, nonSharedContour, 0.38, 0.42, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.isEyeContourConsistent(
-                            FaceLandmarks.LEFT_EYE_INDICES,
-                            FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
+            assertTrue(
+                    lm.isEyeContourConsistent(FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES),
                     "EAR 与轮廓完全重合时应一致");
         }
     }
@@ -395,14 +372,12 @@ class D6EyeLockingTest {
             FaceLandmarks lm = buildLandmarks(points);
 
             // 验证 checkEyeNoseRelationship 确实拒绝
-            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "额头位置的左眼应被拒绝");
+            assertFalse(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "额头位置的左眼应被拒绝");
 
             // calculateAverageEar 应回退到仅用右眼
             double avgEar = earCalculator.calculateAverageEar(lm);
             // 右眼正常，应返回正值
-            assertTrue(avgEar > 0 || avgEar == -1,
-                    "应返回右眼有效 EAR 或 -1，实际: " + avgEar);
+            assertTrue(avgEar > 0 || avgEar == -1, "应返回右眼有效 EAR 或 -1，实际: " + avgEar);
         }
 
         @Test
@@ -426,8 +401,7 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.44, 0.42, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "右眼越过中线应被拒绝");
+            assertFalse(lm.checkLeftRightEyePosition(FaceLandmarks.RIGHT_EYE_INDICES), "右眼越过中线应被拒绝");
         }
     }
 
@@ -476,10 +450,8 @@ class D6EyeLockingTest {
             setEyeCluster(points, FaceLandmarks.RIGHT_EYE_INDICES, 0.62, 0.52, 0.03);
             FaceLandmarks lm = buildLandmarks(points);
 
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES),
-                    "轻微仰头 dist=-0.03 应通过（阈值放宽到 0.03）");
-            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES),
-                    "轻微仰头 dist=-0.03 应通过");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.LEFT_EYE_INDICES), "轻微仰头 dist=-0.03 应通过（阈值放宽到 0.03）");
+            assertTrue(lm.checkEyeNoseRelationship(FaceLandmarks.RIGHT_EYE_INDICES), "轻微仰头 dist=-0.03 应通过");
         }
 
         @Test

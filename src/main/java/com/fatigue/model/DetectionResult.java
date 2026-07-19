@@ -6,14 +6,16 @@ import java.util.List;
 /**
  * 单次检测结果封装 - 替代直接在Controller中传递多个分散的值
  *
- * <p>此类用于封装从原始视频帧到疲劳判定的完整检测流程的输出，
- * 包含人脸关键点、EAR值、质量评估和疲劳状态等所有关键信息。</p>
+ * <p>
+ * 此类用于封装从原始视频帧到疲劳判定的完整检测流程的输出， 包含人脸关键点、EAR值、质量评估和疲劳状态等所有关键信息。
+ * </p>
  *
- * <p>使用场景：
+ * <p>
+ * 使用场景：
  * <ul>
- *   <li>DetectionPipeline.processFrame() 的返回值</li>
- *   <li>MainController 接收处理结果并更新UI</li>
- *   <li>单元测试中验证检测流程的正确性</li>
+ * <li>DetectionPipeline.processFrame() 的返回值</li>
+ * <li>MainController 接收处理结果并更新UI</li>
+ * <li>单元测试中验证检测流程的正确性</li>
  * </ul>
  */
 public class DetectionResult {
@@ -42,15 +44,21 @@ public class DetectionResult {
     /**
      * 构造完整的检测结果。
      *
-     * @param faces 检测到的人脸列表
-     * @param avgEar 平均EAR值（-1表示无效）
-     * @param valid EAR值是否有效
-     * @param quality 整体人脸质量
-     * @param fatigueIdx 疲劳指数（0-100）
-     * @param state 疲劳状态
+     * @param faces
+     *            检测到的人脸列表
+     * @param avgEar
+     *            平均EAR值（-1表示无效）
+     * @param valid
+     *            EAR值是否有效
+     * @param quality
+     *            整体人脸质量
+     * @param fatigueIdx
+     *            疲劳指数（0-100）
+     * @param state
+     *            疲劳状态
      */
-    public DetectionResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
-                          FaceQuality quality, double fatigueIdx, FatigueState state) {
+    public DetectionResult(List<FaceLandmarks> faces, double avgEar, boolean valid, FaceQuality quality,
+            double fatigueIdx, FatigueState state) {
         this.detectedFaces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
         this.averageEar = avgEar;
         this.earValid = valid;
@@ -64,14 +72,7 @@ public class DetectionResult {
      * 创建无人脸检测的结果。
      */
     public static DetectionResult noFace() {
-        return new DetectionResult(
-            Collections.emptyList(),
-            -1.0,
-            false,
-            FaceQuality.INVALID,
-            0.0,
-            FatigueState.NORMAL
-        );
+        return new DetectionResult(Collections.emptyList(), -1.0, false, FaceQuality.INVALID, 0.0, FatigueState.NORMAL);
     }
 
     /**
@@ -156,14 +157,13 @@ public class DetectionResult {
             return null;
         }
         // 按质量排序，返回最高质量的
-        return detectedFaces.stream()
-            .max((a, b) -> Integer.compare(b.getQuality().ordinal(), a.getQuality().ordinal()))
-            .orElse(detectedFaces.get(0));
+        return detectedFaces.stream().max((a, b) -> Integer.compare(b.getQuality().ordinal(), a.getQuality().ordinal()))
+                .orElse(detectedFaces.get(0));
     }
 
     @Override
     public String toString() {
         return String.format("DetectionResult{faces=%d, ear=%.3f, valid=%s, quality=%s, fatigue=%.1f, state=%s}",
-            detectedFaces.size(), averageEar, earValid, overallQuality, fatigueIndex, fatigueState.getLabel());
+                detectedFaces.size(), averageEar, earValid, overallQuality, fatigueIndex, fatigueState.getLabel());
     }
 }

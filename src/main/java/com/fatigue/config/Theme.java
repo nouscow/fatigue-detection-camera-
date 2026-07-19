@@ -3,13 +3,15 @@ package com.fatigue.config;
 /**
  * UI 主题定义 — 预留风格切换模块
  *
- * <p>每个主题定义一组 CSS 样式表路径和主题元数据。
- * 主题切换通过 {@link ThemeManager} 管理，Controller 层消费。</p>
+ * <p>
+ * 每个主题定义一组 CSS 样式表路径和主题元数据。 主题切换通过 {@link ThemeManager} 管理，Controller 层消费。
+ * </p>
  *
- * <p>扩展方式：
+ * <p>
+ * 扩展方式：
  * <ul>
- *   <li>新增主题：在此枚举中添加新值，配套创建对应 CSS 文件</li>
- *   <li>动态主题：可扩展为从数据库/配置文件加载（未来迭代）</li>
+ * <li>新增主题：在此枚举中添加新值，配套创建对应 CSS 文件</li>
+ * <li>动态主题：可扩展为从数据库/配置文件加载（未来迭代）</li>
  * </ul>
  */
 public enum Theme {

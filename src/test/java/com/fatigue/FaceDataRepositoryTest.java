@@ -29,7 +29,8 @@ class FaceDataRepositoryTest {
 
     @AfterAll
     static void tearDown() {
-        if (repo != null) repo.shutdown();
+        if (repo != null)
+            repo.shutdown();
         TestDbHelper.shutdown(dbManager);
     }
 
@@ -298,8 +299,7 @@ class FaceDataRepositoryTest {
         void getRecordsBySession() {
             // 再添加几条
             for (int i = 0; i < 5; i++) {
-                Record r = new Record(sessionId, 1, 0.20 + i * 0.01, true,
-                        15.0 + i, "NORMAL", "HIGH", 0.95);
+                Record r = new Record(sessionId, 1, 0.20 + i * 0.01, true, 15.0 + i, "NORMAL", "HIGH", 0.95);
                 repo.bufferRecord(r);
             }
             repo.flushRecords();

@@ -5,11 +5,9 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
@@ -43,8 +41,7 @@ public class DemoPanel implements SettingsPanel {
 
         SettingsUtils.addSectionHeader(root, row++, "数据源");
 
-        ObservableList<String> sourceOptions = FXCollections.observableArrayList(
-                "摄像头（实时）", "视频文件");
+        ObservableList<String> sourceOptions = FXCollections.observableArrayList("摄像头（实时）", "视频文件");
         sourceCombo = new ComboBox<>(sourceOptions);
         sourceCombo.setPrefWidth(200);
         sourceCombo.getStyleClass().add("settings-spinner");
@@ -69,15 +66,14 @@ public class DemoPanel implements SettingsPanel {
         videoLoop.getStyleClass().add("settings-label");
         SettingsUtils.addRow(root, row++, "播放设置", videoLoop, "视频播放完毕后自动重新开始");
 
-        root.getColumnConstraints().addAll(
-                SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
+        root.getColumnConstraints().addAll(SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
 
         Button resetBtn = new Button("恢复默认");
         resetBtn.getStyleClass().add("btn-settings");
         resetBtn.setMaxWidth(Double.MAX_VALUE);
         resetBtn.setOnAction(e -> {
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                    "确定要将演示模式设置恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要将演示模式设置恢复为默认值吗？", ButtonType.YES,
+                    ButtonType.NO);
             confirm.initOwner(ctx.owner());
             confirm.showAndWait().ifPresent(result -> {
                 if (result == ButtonType.YES) {
@@ -114,10 +110,14 @@ public class DemoPanel implements SettingsPanel {
     }
 
     @Override
-    public String getCategoryName() { return "演示"; }
+    public String getCategoryName() {
+        return "演示";
+    }
 
     @Override
-    public Node getNode() { return root; }
+    public Node getNode() {
+        return root;
+    }
 
     @Override
     public void loadFromConfig() {

@@ -9,22 +9,30 @@ import org.slf4j.LoggerFactory;
 /**
  * 摄像头采集服务
  *
- * <p>负责在独立线程中循环采集摄像头帧，通过回调将每一帧传递给消费者。</p>
+ * <p>
+ * 负责在独立线程中循环采集摄像头帧，通过回调将每一帧传递给消费者。
+ * </p>
  *
- * <p>【核心职责】
+ * <p>
+ * 【核心职责】
  * <ul>
- *   <li>打开/关闭摄像头（OpenCVFrameGrabber）</li>
- *   <li>以固定帧率（~15fps）循环 grab 帧</li>
- *   <li>通过 {@link FrameCallback} 回调输出每一帧</li>
- *   <li>支持 start / stop 控制</li>
+ * <li>打开/关闭摄像头（OpenCVFrameGrabber）</li>
+ * <li>以固定帧率（~15fps）循环 grab 帧</li>
+ * <li>通过 {@link FrameCallback} 回调输出每一帧</li>
+ * <li>支持 start / stop 控制</li>
  * </ul>
  *
- * <p>【线程模型】
- * 摄像头采集必须在非 UI 线程运行，否则会阻塞 JavaFX 渲染。
- * MainController 中通过 new Thread(this::run) 启动。</p>
+ * <p>
+ * 【线程模型】 摄像头采集必须在非 UI 线程运行，否则会阻塞 JavaFX 渲染。 MainController 中通过 new
+ * Thread(this::run) 启动。
+ * </p>
  *
- * <p>【李】实现此类的核心采集逻辑。</p>
- * <p>【樊】在 MainController 中调用 start()/stop()，并注册回调处理帧。</p>
+ * <p>
+ * 【李】实现此类的核心采集逻辑。
+ * </p>
+ * <p>
+ * 【樊】在 MainController 中调用 start()/stop()，并注册回调处理帧。
+ * </p>
  */
 public class CameraService implements FrameSource {
 
@@ -35,6 +43,7 @@ public class CameraService implements FrameSource {
      */
     @FunctionalInterface
     public interface FrameCallback {
+
         void onFrame(Frame frame);
     }
 
@@ -70,8 +79,8 @@ public class CameraService implements FrameSource {
 
         int cameraIndex = AppConfig.getInstance().getCameraIndex();
         grabber = new OpenCVFrameGrabber(cameraIndex);
-        grabber.setImageWidth(640);   // TODO: 可配置化
-        grabber.setImageHeight(480);  // TODO: 可配置化
+        grabber.setImageWidth(640); // TODO: 可配置化
+        grabber.setImageHeight(480); // TODO: 可配置化
         grabber.start();
 
         running = true;
@@ -90,7 +99,8 @@ public class CameraService implements FrameSource {
             captureThread.interrupt();
             try {
                 captureThread.join(2000); // 等待最多 2 秒
-            } catch (InterruptedException ignored) {}
+            } catch (InterruptedException ignored) {
+            }
             captureThread = null;
         }
 
@@ -121,10 +131,11 @@ public class CameraService implements FrameSource {
     /**
      * 采集循环 — 在独立线程中运行。
      *
-     * <p>包含异常处理：
+     * <p>
+     * 包含异常处理：
      * <ul>
-     *   <li>grab() 返回 null → 计数，超过阈值后尝试重启摄像头</li>
-     *   <li>grab() 抛异常 → 记录日志，持续失败则通知用户</li>
+     * <li>grab() 返回 null → 计数，超过阈值后尝试重启摄像头</li>
+     * <li>grab() 抛异常 → 记录日志，持续失败则通知用户</li>
      * </ul>
      */
     private void captureLoop() {
@@ -186,7 +197,8 @@ public class CameraService implements FrameSource {
                 try {
                     grabber.stop();
                     grabber.release();
-                } catch (Exception ignored) {}
+                } catch (Exception ignored) {
+                }
                 grabber = null;
             }
 
@@ -205,14 +217,15 @@ public class CameraService implements FrameSource {
     /**
      * 【Issue #5 修复】枚举系统中可用的摄像头设备。
      *
-     * <p>通过尝试打开不同索引的摄像头来检测可用设备。
-     * 返回摄像头名称列表（格式："Camera 0", "Camera 1" 等）。</p>
+     * <p>
+     * 通过尝试打开不同索引的摄像头来检测可用设备。 返回摄像头名称列表（格式："Camera 0", "Camera 1" 等）。
+     * </p>
      *
      * @return 可用摄像头的描述列表
      */
     public static java.util.List<String> enumerateCameras() {
         java.util.List<String> cameras = new java.util.ArrayList<>();
-        
+
         // 尝试索引 0-9 的摄像头
         for (int i = 0; i <= 9; i++) {
             OpenCVFrameGrabber testGrabber = null;
@@ -221,10 +234,10 @@ public class CameraService implements FrameSource {
                 testGrabber.setImageWidth(640);
                 testGrabber.setImageHeight(480);
                 testGrabber.start();
-                
+
                 // 如果能成功打开，说明该摄像头可用
                 cameras.add("Camera " + i + " (index=" + i + ")");
-                
+
                 testGrabber.stop();
                 testGrabber.release();
             } catch (Exception e) {
@@ -233,15 +246,16 @@ public class CameraService implements FrameSource {
                     try {
                         testGrabber.stop();
                         testGrabber.release();
-                    } catch (Exception ignored) {}
+                    } catch (Exception ignored) {
+                    }
                 }
             }
         }
-        
+
         if (cameras.isEmpty()) {
             cameras.add("未检测到可用摄像头");
         }
-        
+
         logger.info("检测到 {} 个摄像头设备", cameras.size());
         return cameras;
     }

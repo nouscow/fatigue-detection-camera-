@@ -54,7 +54,7 @@ public class GenSounds {
             double t = (double) i / SAMPLE_RATE;
             double sample = volume * Math.sin(2 * Math.PI * freq * t);
             // 淡入淡出避免爆音
-            double fade = fadeEnvelope(i, numSamples, (int)(SAMPLE_RATE * 0.01));
+            double fade = fadeEnvelope(i, numSamples, (int) (SAMPLE_RATE * 0.01));
             sample *= fade;
             short s = (short) (sample * Short.MAX_VALUE);
             data[i * 2] = (byte) (s & 0xFF);
@@ -69,9 +69,8 @@ public class GenSounds {
         byte[] data = new byte[numSamples * SAMPLE_SIZE * CHANNELS];
         for (int i = 0; i < numSamples; i++) {
             double t = (double) i / SAMPLE_RATE;
-            double sample = volume * 0.5 * (Math.sin(2 * Math.PI * freq1 * t)
-                                          + Math.sin(2 * Math.PI * freq2 * t));
-            double fade = fadeEnvelope(i, numSamples, (int)(SAMPLE_RATE * 0.015));
+            double sample = volume * 0.5 * (Math.sin(2 * Math.PI * freq1 * t) + Math.sin(2 * Math.PI * freq2 * t));
+            double fade = fadeEnvelope(i, numSamples, (int) (SAMPLE_RATE * 0.015));
             sample *= fade;
             short s = (short) (sample * Short.MAX_VALUE);
             data[i * 2] = (byte) (s & 0xFF);
@@ -87,9 +86,9 @@ public class GenSounds {
         double switchTime = 0.1; // 每0.1秒切换
         for (int i = 0; i < numSamples; i++) {
             double t = (double) i / SAMPLE_RATE;
-            double freq = ((int)(t / switchTime) % 2 == 0) ? 600 : 1200;
+            double freq = ((int) (t / switchTime) % 2 == 0) ? 600 : 1200;
             double sample = volume * Math.sin(2 * Math.PI * freq * t);
-            double fade = fadeEnvelope(i, numSamples, (int)(SAMPLE_RATE * 0.005));
+            double fade = fadeEnvelope(i, numSamples, (int) (SAMPLE_RATE * 0.005));
             sample *= fade;
             short s = (short) (sample * Short.MAX_VALUE);
             data[i * 2] = (byte) (s & 0xFF);
@@ -108,7 +107,7 @@ public class GenSounds {
             double sample = volume * decay * Math.sin(2 * Math.PI * freq * t);
             // 加一个泛音
             sample += volume * 0.3 * decay * Math.sin(2 * Math.PI * freq * 2.5 * t);
-            double fade = fadeEnvelope(i, numSamples, (int)(SAMPLE_RATE * 0.005));
+            double fade = fadeEnvelope(i, numSamples, (int) (SAMPLE_RATE * 0.005));
             sample *= fade;
             short s = (short) (sample * Short.MAX_VALUE);
             data[i * 2] = (byte) (s & 0xFF);
@@ -119,8 +118,10 @@ public class GenSounds {
 
     /** 淡入淡出包络 */
     static double fadeEnvelope(int sample, int total, int fadeSamples) {
-        if (sample < fadeSamples) return (double) sample / fadeSamples;
-        if (sample > total - fadeSamples) return (double)(total - sample) / fadeSamples;
+        if (sample < fadeSamples)
+            return (double) sample / fadeSamples;
+        if (sample > total - fadeSamples)
+            return (double) (total - sample) / fadeSamples;
         return 1.0;
     }
 
@@ -128,7 +129,8 @@ public class GenSounds {
     static void writeWav(byte[] pcmData, File file) throws Exception {
         AudioFormat format = new AudioFormat(SAMPLE_RATE, 8 * SAMPLE_SIZE, CHANNELS, true, false);
         ByteArrayInputStream bais = new ByteArrayInputStream(pcmData);
-        AudioSystem.write(new javax.sound.sampled.AudioInputStream(bais, format, pcmData.length / (SAMPLE_SIZE * CHANNELS)),
+        AudioSystem.write(
+                new javax.sound.sampled.AudioInputStream(bais, format, pcmData.length / (SAMPLE_SIZE * CHANNELS)),
                 AudioFileFormat.Type.WAVE, file);
     }
 }

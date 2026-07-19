@@ -11,22 +11,27 @@ import java.util.Queue;
 /**
  * 疲劳判定器 — 综合疲劳指数计算与预警
  *
- * <p>基于滑动窗口统计闭眼帧占比，归一化为 0–100 的疲劳指数，
- * 并根据阈值判定预警等级。</p>
+ * <p>
+ * 基于滑动窗口统计闭眼帧占比，归一化为 0–100 的疲劳指数， 并根据阈值判定预警等级。
+ * </p>
  *
- * <p>【算法流程】
+ * <p>
+ * 【算法流程】
  * <ol>
- *   <li>每帧输入当前 EAR 值</li>
- *   <li>与 {@link AppConfig#getEarThreshold()} 比较，判断是否闭眼</li>
- *   <li>连续闭眼帧数达到 {@link AppConfig#getEarClosedFrames()} 时，
- *       将这些帧全部计入闭眼计数</li>
- *   <li>在滑窗（{@link AppConfig#getWindowSize()} 帧）内统计闭眼帧占比</li>
- *   <li>归一化为 0–100 的疲劳指数</li>
- *   <li>根据阈值返回 {@link FatigueState}</li>
+ * <li>每帧输入当前 EAR 值</li>
+ * <li>与 {@link AppConfig#getEarThreshold()} 比较，判断是否闭眼</li>
+ * <li>连续闭眼帧数达到 {@link AppConfig#getEarClosedFrames()} 时， 将这些帧全部计入闭眼计数</li>
+ * <li>在滑窗（{@link AppConfig#getWindowSize()} 帧）内统计闭眼帧占比</li>
+ * <li>归一化为 0–100 的疲劳指数</li>
+ * <li>根据阈值返回 {@link FatigueState}</li>
  * </ol>
  *
- * <p>【李】此类的核心算法已搭好框架，需要根据实际测试调优参数。</p>
- * <p>【樊】在 MainController 中根据返回的 FatigueState 驱动 UI 预警效果。</p>
+ * <p>
+ * 【李】此类的核心算法已搭好框架，需要根据实际测试调优参数。
+ * </p>
+ * <p>
+ * 【樊】在 MainController 中根据返回的 FatigueState 驱动 UI 预警效果。
+ * </p>
  */
 public class FatigueJudge {
 
@@ -35,10 +40,12 @@ public class FatigueJudge {
     /**
      * 加权布尔值 — 用于滑动窗口中记录每帧的闭眼判定及其置信度。
      *
-     * <p>高质量双耳 EAR 贡献 weight=1.0，低质量回退 EAR 贡献 weight=0.3，
-     * 这样退化帧不会过度影响疲劳判定。</p>
+     * <p>
+     * 高质量双耳 EAR 贡献 weight=1.0，低质量回退 EAR 贡献 weight=0.3， 这样退化帧不会过度影响疲劳判定。
+     * </p>
      */
-    private record WeightedBoolean(boolean value, double weight) {}
+    private record WeightedBoolean(boolean value, double weight) {
+    }
 
     /** 滑动窗口：记录每帧是否为闭眼帧（带置信度权重） */
     private final Queue<WeightedBoolean> window = new LinkedList<>();
@@ -55,20 +62,24 @@ public class FatigueJudge {
     /**
      * 输入一帧的 EAR 值，更新疲劳指数和状态。
      *
-     * <p>【调用时机】MainController 每帧调用一次。</p>
+     * <p>
+     * 【调用时机】MainController 每帧调用一次。
+     * </p>
      *
-     * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
+     * @param ear
+     *            当前帧的 EAR 值（建议使用平滑后的值）
      */
     public void update(double ear) {
         update(ear, AppConfig.getInstance().getEarThreshold());
     }
 
     /**
-     * 输入一帧的 EAR 值，使用自适应校准阈值更新疲劳指数和状态。
-     * 默认置信度为 1.0（高质量数据）。
+     * 输入一帧的 EAR 值，使用自适应校准阈值更新疲劳指数和状态。 默认置信度为 1.0（高质量数据）。
      *
-     * @param ear 当前帧的 EAR 值（建议使用平滑后的值）
-     * @param earThreshold 校准后的闭眼阈值（由 EarCalculator 自适应计算）
+     * @param ear
+     *            当前帧的 EAR 值（建议使用平滑后的值）
+     * @param earThreshold
+     *            校准后的闭眼阈值（由 EarCalculator 自适应计算）
      */
     public void update(double ear, double earThreshold) {
         update(ear, earThreshold, 1.0);
@@ -77,12 +88,16 @@ public class FatigueJudge {
     /**
      * 输入一帧的 EAR 值，使用自适应校准阈值和置信度更新疲劳指数和状态。
      *
-     * <p>置信度加权：高置信度帧（新鲜双耳 EAR）贡献 1.0，
-     * 低置信度帧（回退 EAR）贡献 0.1~0.3，降低退化数据对疲劳判定的影响。</p>
+     * <p>
+     * 置信度加权：高置信度帧（新鲜双耳 EAR）贡献 1.0， 低置信度帧（回退 EAR）贡献 0.1~0.3，降低退化数据对疲劳判定的影响。
+     * </p>
      *
-     * @param ear 当前帧的 EAR 值
-     * @param earThreshold 校准后的闭眼阈值
-     * @param confidence 置信度（0.0~1.0），1.0 表示高质量数据
+     * @param ear
+     *            当前帧的 EAR 值
+     * @param earThreshold
+     *            校准后的闭眼阈值
+     * @param confidence
+     *            置信度（0.0~1.0），1.0 表示高质量数据
      */
     public void update(double ear, double earThreshold, double confidence) {
         AppConfig config = AppConfig.getInstance();
@@ -118,11 +133,7 @@ public class FatigueJudge {
         fatigueIndex = (totalWeight == 0) ? 0.0 : weightedClosed / totalWeight * 100.0;
 
         // Step 5: 判定疲劳状态
-        currentState = FatigueState.fromIndex(
-                fatigueIndex,
-                config.getFatigueYellow(),
-                config.getFatigueRed()
-        );
+        currentState = FatigueState.fromIndex(fatigueIndex, config.getFatigueYellow(), config.getFatigueRed());
     }
 
     /**
@@ -160,7 +171,8 @@ public class FatigueJudge {
     /**
      * 重置所有状态（带原因日志）。
      *
-     * @param reason 重置原因
+     * @param reason
+     *            重置原因
      */
     public void reset(String reason) {
         window.clear();
@@ -173,8 +185,9 @@ public class FatigueJudge {
     /**
      * 处理无人脸帧：向滑窗注入"非闭眼"帧，逐步稀释疲劳指数。
      *
-     * <p>当连续多帧未检测到人脸时，调用此方法使疲劳指数自然衰减归零，
-     * 避免因历史数据残留导致误报。</p>
+     * <p>
+     * 当连续多帧未检测到人脸时，调用此方法使疲劳指数自然衰减归零， 避免因历史数据残留导致误报。
+     * </p>
      */
     public void onNoFaceDetected() {
         int windowSize = AppConfig.getInstance().getWindowSize();
@@ -194,10 +207,7 @@ public class FatigueJudge {
             }
         }
         fatigueIndex = (totalWeight == 0) ? 0.0 : weightedClosed / totalWeight * 100.0;
-        currentState = FatigueState.fromIndex(
-                fatigueIndex,
-                AppConfig.getInstance().getFatigueYellow(),
-                AppConfig.getInstance().getFatigueRed()
-        );
+        currentState = FatigueState.fromIndex(fatigueIndex, AppConfig.getInstance().getFatigueYellow(),
+                AppConfig.getInstance().getFatigueRed());
     }
 }

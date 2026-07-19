@@ -8,26 +8,31 @@ import java.nio.file.StandardCopyOption;
 /**
  * 项目文件路径解析器 — 统一模型文件、级联文件等资源的查找策略
  *
- * <p>查找优先级：
+ * <p>
+ * 查找优先级：
  * <ol>
- *   <li>相对工作目录直接查找</li>
- *   <li>向上遍历父目录查找 pom.xml 确定项目根目录</li>
- *   <li>从 classpath 加载（提取到临时文件）</li>
+ * <li>相对工作目录直接查找</li>
+ * <li>向上遍历父目录查找 pom.xml 确定项目根目录</li>
+ * <li>从 classpath 加载（提取到临时文件）</li>
  * </ol>
  *
- * <p>消除 FaceDetectorService 与 FaceRecognitionService 中的重复 resolveProjectFile 逻辑。</p>
+ * <p>
+ * 消除 FaceDetectorService 与 FaceRecognitionService 中的重复 resolveProjectFile 逻辑。
+ * </p>
  */
 public final class FileResolver {
 
     /** 项目根目录缓存（首次解析后复用） */
     private static File projectRoot;
 
-    private FileResolver() {}
+    private FileResolver() {
+    }
 
     /**
      * 解析项目资源文件。
      *
-     * @param relativePath 相对路径（如 "models/face_mesh.onnx"）
+     * @param relativePath
+     *            相对路径（如 "models/face_mesh.onnx"）
      * @return 解析后的 File 对象（不一定存在）
      */
     public static File resolve(String relativePath) {

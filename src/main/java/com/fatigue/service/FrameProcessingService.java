@@ -14,17 +14,20 @@ import java.util.List;
 /**
  * 帧处理服务 — 封装 DetectionPipeline 之后的轻量后处理逻辑。
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>调用 DetectionPipeline 进行完整检测（含 EAR 平滑 + 疲劳判定）</li>
- *   <li>遮挡提示判定（含防抖）</li>
- *   <li>摄像头遮挡检测（暗帧计数）</li>
+ * <li>调用 DetectionPipeline 进行完整检测（含 EAR 平滑 + 疲劳判定）</li>
+ * <li>遮挡提示判定（含防抖）</li>
+ * <li>摄像头遮挡检测（暗帧计数）</li>
  * </ul>
  *
- * <p>EAR 平滑、FatigueJudge 调用、人脸丢失超时重置均已下沉到 DetectionPipeline。
+ * <p>
+ * EAR 平滑、FatigueJudge 调用、人脸丢失超时重置均已下沉到 DetectionPipeline。
  * FrameProcessingService 只负责 Pipeline 结果到 UI 状态的桥接。
  *
- * <p>设计原则：Controller 只消费 FrameProcessingResult，不直接操作内部状态。
+ * <p>
+ * 设计原则：Controller 只消费 FrameProcessingResult，不直接操作内部状态。
  */
 public class FrameProcessingService {
 
@@ -57,11 +60,12 @@ public class FrameProcessingService {
     /**
      * 构造帧处理服务。
      *
-     * @param pipeline 检测流水线（已包含 EAR 平滑 + 疲劳判定）
-     * @param autoExposureService 自动曝光服务（用于摄像头遮挡检测的亮度读取）
+     * @param pipeline
+     *            检测流水线（已包含 EAR 平滑 + 疲劳判定）
+     * @param autoExposureService
+     *            自动曝光服务（用于摄像头遮挡检测的亮度读取）
      */
-    public FrameProcessingService(DetectionPipeline pipeline,
-                                   AutoExposureService autoExposureService) {
+    public FrameProcessingService(DetectionPipeline pipeline, AutoExposureService autoExposureService) {
         this.detectionPipeline = pipeline;
         this.autoExposureService = autoExposureService;
     }
@@ -69,7 +73,8 @@ public class FrameProcessingService {
     /**
      * 处理一帧：调用 Pipeline 检测 + 后处理（遮挡检测、摄像头遮挡检测）。
      *
-     * @param frame 摄像头原始帧（处理完成后由调用方释放）
+     * @param frame
+     *            摄像头原始帧（处理完成后由调用方释放）
      * @return 不可变的帧处理结果
      */
     public FrameProcessingResult processFrame(org.bytedeco.javacv.Frame frame) {
@@ -106,18 +111,14 @@ public class FrameProcessingService {
             logDiagnostic(frameCount, faceDetected, rawEar, smoothedEar, earValid, state);
         }
 
-        return new FrameProcessingResult(
-                faces, rawEar, earValid, faceDetected, smoothedEar,
-                state, fatigueIndex, confidence, adaptiveThreshold,
-                currentOcclusionHint, cameraObstructed, pipelineResult, frameCount
-        );
+        return new FrameProcessingResult(faces, rawEar, earValid, faceDetected, smoothedEar, state, fatigueIndex,
+                confidence, adaptiveThreshold, currentOcclusionHint, cameraObstructed, pipelineResult, frameCount);
     }
 
     // ========== 内部方法 ==========
 
     /** 遮挡提示判定（含防抖） */
-    private OcclusionHint detectOcclusion(boolean faceDetected, boolean earValid,
-                                           FaceLandmarks primaryFace) {
+    private OcclusionHint detectOcclusion(boolean faceDetected, boolean earValid, FaceLandmarks primaryFace) {
         OcclusionHint frameHint;
         if (!faceDetected) {
             frameHint = OcclusionHint.NO_FACE;
@@ -153,8 +154,8 @@ public class FrameProcessingService {
             consecutiveDarkNoFaceFrames++;
             if (consecutiveDarkNoFaceFrames >= CAMERA_OBSTRUCTION_THRESHOLD && !cameraObstructed) {
                 cameraObstructed = true;
-                logger.warn("检测到摄像头可能被遮挡（连续 {} 帧暗帧无人脸，亮度={}）",
-                        consecutiveDarkNoFaceFrames, String.format("%.1f", brightness));
+                logger.warn("检测到摄像头可能被遮挡（连续 {} 帧暗帧无人脸，亮度={}）", consecutiveDarkNoFaceFrames,
+                        String.format("%.1f", brightness));
             }
         } else {
             consecutiveDarkNoFaceFrames = 0;
@@ -175,14 +176,11 @@ public class FrameProcessingService {
     }
 
     /** 周期性诊断日志 */
-    private void logDiagnostic(int frameCount, boolean faceDetected, double rawEar,
-                                double smoothedEar, boolean earValid, FatigueState state) {
-        logger.debug("帧#{} | 人脸:{} | EAR原始:{} | EAR平滑:{} | earValid:{} | 疲劳:{} | 状态:{} | 亮度:{} | 曝光调整:{}",
-                frameCount, faceDetected,
-                String.format("%.4f", rawEar), String.format("%.4f", smoothedEar),
-                earValid,
-                String.format("%.1f", detectionPipeline.getFatigueJudge().getFatigueIndex()),
-                state,
+    private void logDiagnostic(int frameCount, boolean faceDetected, double rawEar, double smoothedEar,
+            boolean earValid, FatigueState state) {
+        logger.debug("帧#{} | 人脸:{} | EAR原始:{} | EAR平滑:{} | earValid:{} | 疲劳:{} | 状态:{} | 亮度:{} | 曝光调整:{}", frameCount,
+                faceDetected, String.format("%.4f", rawEar), String.format("%.4f", smoothedEar), earValid,
+                String.format("%.1f", detectionPipeline.getFatigueJudge().getFatigueIndex()), state,
                 String.format("%.1f", autoExposureService.getSmoothedBrightness()),
                 com.fatigue.config.AppConfig.getInstance().getAutoExposureAdjustment());
     }

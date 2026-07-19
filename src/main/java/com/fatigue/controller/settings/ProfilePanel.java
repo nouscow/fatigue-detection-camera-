@@ -1,7 +1,6 @@
 package com.fatigue.controller.settings;
 
 import com.fatigue.controller.SessionDetailDialog;
-import com.fatigue.db.DatabaseManager;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
 import com.fatigue.db.entity.Session;
@@ -103,6 +102,7 @@ public class ProfilePanel implements SettingsPanel {
         personListView.setPrefHeight(300);
         personListView.getStyleClass().add("profile-list-view");
         personListView.setCellFactory(lv -> new ListCell<>() {
+
             @Override
             protected void updateItem(Person item, boolean empty) {
                 super.updateItem(item, empty);
@@ -142,8 +142,7 @@ public class ProfilePanel implements SettingsPanel {
         Button deleteFaceBtn = new Button("删除人脸");
         deleteFaceBtn.getStyleClass().add("btn-settings");
         deleteFaceBtn.setDisable(personRegistry == null);
-        personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn,
-                new Pane(), registerFaceBtn, deleteFaceBtn);
+        personBtnBox.getChildren().addAll(editPersonBtn, deletePersonBtn, new Pane(), registerFaceBtn, deleteFaceBtn);
         HBox.setHgrow(personBtnBox.getChildren().get(2), Priority.ALWAYS);
 
         personsTabContent.getChildren().addAll(personListView, personBtnBox);
@@ -161,6 +160,7 @@ public class ProfilePanel implements SettingsPanel {
         sessionListView.setPrefHeight(300);
         sessionListView.getStyleClass().add("profile-list-view");
         sessionListView.setCellFactory(lv -> new ListCell<>() {
+
             @Override
             protected void updateItem(Session item, boolean empty) {
                 super.updateItem(item, empty);
@@ -169,7 +169,8 @@ public class ProfilePanel implements SettingsPanel {
                     setGraphic(null);
                 } else {
                     String time = item.getStartTime() != null
-                            ? item.getStartTime().toString().replace("T", " ").substring(0, 16) : "--";
+                            ? item.getStartTime().toString().replace("T", " ").substring(0, 16)
+                            : "--";
                     long dur = item.getDurationSeconds() != null ? item.getDurationSeconds() : 0;
                     String state = item.getFinalState() != null ? item.getFinalState() : "NORMAL";
                     String stateText = switch (state) {
@@ -184,8 +185,7 @@ public class ProfilePanel implements SettingsPanel {
                     };
                     Label timeLabel = new Label(time);
                     timeLabel.setStyle("-fx-font-size: 12px; -fx-text-fill: #4A4A6A;");
-                    Label infoLabel = new Label(
-                            String.format("时长: %d分%d秒  状态: %s", dur / 60, dur % 60, stateText));
+                    Label infoLabel = new Label(String.format("时长: %d分%d秒  状态: %s", dur / 60, dur % 60, stateText));
                     infoLabel.setStyle("-fx-text-fill: #8A8AA0; -fx-font-size: 11px;");
                     Label stateIndicator = new Label("●");
                     stateIndicator.setStyle("-fx-text-fill: " + stateColor + "; -fx-font-size: 14;");
@@ -253,12 +253,10 @@ public class ProfilePanel implements SettingsPanel {
                 if (query.isEmpty()) {
                     personListView.getItems().setAll(repo.getAllPersons());
                 } else {
-                    personListView.getItems().setAll(
-                        repo.getAllPersons().stream()
+                    personListView.getItems().setAll(repo.getAllPersons().stream()
                             .filter(p -> (p.getName() != null && p.getName().toLowerCase().contains(query))
                                     || (p.getEmployeeId() != null && p.getEmployeeId().toLowerCase().contains(query)))
-                            .toList()
-                    );
+                            .toList());
                 }
             } catch (Exception ex) {
                 logger.warn("搜索失败", ex);
@@ -306,7 +304,8 @@ public class ProfilePanel implements SettingsPanel {
 
     private void showEditPersonDialog(Runnable refresh) {
         Person p = personListView.getSelectionModel().getSelectedItem();
-        if (p == null) return;
+        if (p == null)
+            return;
         Dialog<Person> personDialog = createPersonDialog("编辑人员", p);
         personDialog.showAndWait().ifPresent(pp -> {
             try {
@@ -322,9 +321,10 @@ public class ProfilePanel implements SettingsPanel {
         Dialog<Person> personDialog = new Dialog<>();
         personDialog.setTitle(title);
         personDialog.setHeaderText(null);
-        if (ctx.owner() != null) personDialog.initOwner(ctx.owner());
-        personDialog.getDialogPane().getStylesheets().add(
-                ProfilePanel.class.getResource("/css/style.css").toExternalForm());
+        if (ctx.owner() != null)
+            personDialog.initOwner(ctx.owner());
+        personDialog.getDialogPane().getStylesheets()
+                .add(ProfilePanel.class.getResource("/css/style.css").toExternalForm());
         ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn2 = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
         personDialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn2);
@@ -354,14 +354,14 @@ public class ProfilePanel implements SettingsPanel {
         SettingsUtils.addRow(g, 1, "工号", eidF, "可选");
         SettingsUtils.addRow(g, 2, "部门", deptF, "可选");
         SettingsUtils.addRow(g, 3, "备注", notesF, "可选");
-        g.getColumnConstraints().addAll(
-                SettingsUtils.col(80), SettingsUtils.col(200), SettingsUtils.col(160));
+        g.getColumnConstraints().addAll(SettingsUtils.col(80), SettingsUtils.col(200), SettingsUtils.col(160));
         personDialog.getDialogPane().setContent(g);
 
         personDialog.setResultConverter(btn -> {
             if (btn == okBtn) {
                 String name = nameF.getText().trim();
-                if (name.isEmpty()) return null;
+                if (name.isEmpty())
+                    return null;
                 if (existing != null) {
                     existing.setName(name);
                     existing.setEmployeeId(eidF.getText().trim());
@@ -381,9 +381,9 @@ public class ProfilePanel implements SettingsPanel {
 
     private void deletePerson(Runnable refresh) {
         Person p = personListView.getSelectionModel().getSelectedItem();
-        if (p == null) return;
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "确定要删除人员「" + p.getName() + "」及其所有会话记录吗？\n此操作不可撤销。",
+        if (p == null)
+            return;
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要删除人员「" + p.getName() + "」及其所有会话记录吗？\n此操作不可撤销。",
                 ButtonType.YES, ButtonType.NO);
         confirm.initOwner(ctx.owner());
         confirm.showAndWait().ifPresent(result -> {
@@ -405,19 +405,20 @@ public class ProfilePanel implements SettingsPanel {
             return;
         }
         PersonRegistry personRegistry = ctx.personRegistry();
-        if (personRegistry == null) return;
+        if (personRegistry == null)
+            return;
 
         FileChooser fc = new FileChooser();
         fc.setTitle("选择人脸照片");
-        fc.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("图片文件", "*.jpg", "*.jpeg", "*.png", "*.bmp"),
+        fc.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("图片文件", "*.jpg", "*.jpeg", "*.png", "*.bmp"),
                 new FileChooser.ExtensionFilter("所有文件", "*.*"));
         File imgFile = fc.showOpenDialog(ctx.owner());
-        if (imgFile == null) return;
+        if (imgFile == null)
+            return;
 
         try {
-            org.bytedeco.opencv.opencv_core.Mat bgr =
-                    org.bytedeco.opencv.global.opencv_imgcodecs.imread(imgFile.getAbsolutePath());
+            org.bytedeco.opencv.opencv_core.Mat bgr = org.bytedeco.opencv.global.opencv_imgcodecs
+                    .imread(imgFile.getAbsolutePath());
             if (bgr == null || bgr.empty()) {
                 new Alert(Alert.AlertType.ERROR, "无法读取图片文件").showAndWait();
                 return;
@@ -425,8 +426,8 @@ public class ProfilePanel implements SettingsPanel {
             int w = bgr.cols(), h = bgr.rows();
             int side = Math.min(w, h);
             int x = (w - side) / 2, y = (h - side) / 2;
-            org.bytedeco.opencv.opencv_core.Mat cropped = new org.bytedeco.opencv.opencv_core.Mat(
-                    bgr, new org.bytedeco.opencv.opencv_core.Rect(x, y, side, side));
+            org.bytedeco.opencv.opencv_core.Mat cropped = new org.bytedeco.opencv.opencv_core.Mat(bgr,
+                    new org.bytedeco.opencv.opencv_core.Rect(x, y, side, side));
 
             float[] embedding = personRegistry.getRecognitionService().extractEmbedding(cropped);
             bgr.release();
@@ -439,8 +440,7 @@ public class ProfilePanel implements SettingsPanel {
 
             boolean ok = personRegistry.registerFace(p.getId(), embedding);
             if (ok) {
-                new Alert(Alert.AlertType.INFORMATION,
-                        "人脸注册成功！\n人员: " + p.getName()).showAndWait();
+                new Alert(Alert.AlertType.INFORMATION, "人脸注册成功！\n人员: " + p.getName()).showAndWait();
                 refresh.run();
             } else {
                 new Alert(Alert.AlertType.ERROR, "人脸注册失败").showAndWait();
@@ -452,16 +452,17 @@ public class ProfilePanel implements SettingsPanel {
 
     private void deleteFace(Runnable refresh) {
         Person p = personListView.getSelectionModel().getSelectedItem();
-        if (p == null) return;
+        if (p == null)
+            return;
         PersonRegistry personRegistry = ctx.personRegistry();
-        if (personRegistry == null) return;
+        if (personRegistry == null)
+            return;
 
         if (p.getEmbedding() == null || p.getEmbedding().length == 0) {
             new Alert(Alert.AlertType.INFORMATION, "该人员尚未注册人脸").showAndWait();
             return;
         }
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "确定要删除「" + p.getName() + "」的人脸数据吗？\n删除后将无法自动识别此人。",
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要删除「" + p.getName() + "」的人脸数据吗？\n删除后将无法自动识别此人。",
                 ButtonType.YES, ButtonType.NO);
         confirm.initOwner(ctx.owner());
         confirm.showAndWait().ifPresent(result -> {
@@ -478,7 +479,8 @@ public class ProfilePanel implements SettingsPanel {
 
     private void viewSessionDetail() {
         Session s = sessionListView.getSelectionModel().getSelectedItem();
-        if (s == null) return;
+        if (s == null)
+            return;
         Person p = selectedPerson.get();
         Stage detailOwner = (ctx.owner() instanceof Stage) ? (Stage) ctx.owner() : null;
         SessionDetailDialog.show(detailOwner, s, p, repo);
@@ -486,18 +488,17 @@ public class ProfilePanel implements SettingsPanel {
 
     private void deleteSession() {
         Session s = sessionListView.getSelectionModel().getSelectedItem();
-        if (s == null) return;
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "确定要删除此会话记录吗？\n此操作不可撤销。",
-                ButtonType.YES, ButtonType.NO);
+        if (s == null)
+            return;
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要删除此会话记录吗？\n此操作不可撤销。", ButtonType.YES,
+                ButtonType.NO);
         confirm.initOwner(ctx.owner());
         confirm.showAndWait().ifPresent(result -> {
             if (result == ButtonType.YES) {
                 try {
                     repo.deleteSession(s.getId());
                     if (selectedPerson.get() != null) {
-                        sessionListView.getItems().setAll(
-                                repo.getSessionsByPerson(selectedPerson.get().getId()));
+                        sessionListView.getItems().setAll(repo.getSessionsByPerson(selectedPerson.get().getId()));
                     }
                 } catch (Exception ex) {
                     new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
@@ -508,7 +509,8 @@ public class ProfilePanel implements SettingsPanel {
 
     private void exportCsv() {
         Person p = selectedPerson.get();
-        if (p == null) return;
+        if (p == null)
+            return;
         List<Session> sessions = repo.getSessionsByPerson(p.getId());
         if (sessions.isEmpty()) {
             new Alert(Alert.AlertType.INFORMATION, "该人员暂无会话记录可导出。").showAndWait();
@@ -521,16 +523,20 @@ public class ProfilePanel implements SettingsPanel {
         File file = fc.showSaveDialog(ctx.owner());
         if (file != null) {
             DataExportService.exportSessionsCsv(file, sessions);
-            new Alert(Alert.AlertType.INFORMATION,
-                    "已导出 " + sessions.size() + " 条记录到:\n" + file.getAbsolutePath()).showAndWait();
+            new Alert(Alert.AlertType.INFORMATION, "已导出 " + sessions.size() + " 条记录到:\n" + file.getAbsolutePath())
+                    .showAndWait();
         }
     }
 
     @Override
-    public String getCategoryName() { return "个人档案"; }
+    public String getCategoryName() {
+        return "个人档案";
+    }
 
     @Override
-    public Node getNode() { return root; }
+    public Node getNode() {
+        return root;
+    }
 
     @Override
     public void loadFromConfig() {

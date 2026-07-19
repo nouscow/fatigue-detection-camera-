@@ -25,7 +25,8 @@ public class AudioTrimDialog {
     private final Stage owner;
 
     /** 截取结果：起始秒、结束秒。 */
-    public record TrimResult(double startSeconds, double endSeconds) {}
+    public record TrimResult(double startSeconds, double endSeconds) {
+    }
 
     private TrimResult result;
 
@@ -49,8 +50,8 @@ public class AudioTrimDialog {
         ButtonType confirmBtn = new ButtonType("确认截取", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
         trimDialog.getDialogPane().getButtonTypes().addAll(confirmBtn, cancelBtn);
-        trimDialog.getDialogPane().getStylesheets().add(
-                AudioTrimDialog.class.getResource("/css/style.css").toExternalForm());
+        trimDialog.getDialogPane().getStylesheets()
+                .add(AudioTrimDialog.class.getResource("/css/style.css").toExternalForm());
 
         VBox content = new VBox(12);
         content.setPadding(new Insets(16));
@@ -76,8 +77,8 @@ public class AudioTrimDialog {
         endSlider.getStyleClass().add("trim-slider");
 
         Label startLabel = new Label(String.format("开始: %.2f 秒", 0.0));
-        Label endLabel = new Label(String.format("结束: %.2f 秒 (%.2f 秒)",
-                Math.min(7.5, totalDuration), Math.min(7.5, totalDuration)));
+        Label endLabel = new Label(
+                String.format("结束: %.2f 秒 (%.2f 秒)", Math.min(7.5, totalDuration), Math.min(7.5, totalDuration)));
 
         endSlider.valueProperty().addListener((obs, oldVal, newVal) -> {
             double end = newVal.doubleValue();
@@ -114,6 +115,7 @@ public class AudioTrimDialog {
             trimPlayer.play();
 
             AnimationTimer timer = new AnimationTimer() {
+
                 @Override
                 public void handle(long now) {
                     if (trimPlayer != null && trimPlayer.getCurrentTime() != null
@@ -140,13 +142,8 @@ public class AudioTrimDialog {
             }
         });
 
-        content.getChildren().addAll(
-            durationLabel,
-            new Label("截取范围:"),
-            startSlider, startLabel,
-            endSlider, endLabel,
-            playBox
-        );
+        content.getChildren().addAll(durationLabel, new Label("截取范围:"), startSlider, startLabel, endSlider, endLabel,
+                playBox);
 
         trimDialog.getDialogPane().setContent(content);
 
@@ -154,10 +151,10 @@ public class AudioTrimDialog {
             SettingsUtils.updateSliderStyle(startSlider, totalDuration);
             SettingsUtils.updateSliderStyle(endSlider, totalDuration);
 
-            startSlider.valueProperty().addListener((obs, oldVal, newVal) ->
-                SettingsUtils.updateSliderStyle(startSlider, totalDuration));
-            endSlider.valueProperty().addListener((obs, oldVal, newVal) ->
-                SettingsUtils.updateSliderStyle(endSlider, totalDuration));
+            startSlider.valueProperty()
+                    .addListener((obs, oldVal, newVal) -> SettingsUtils.updateSliderStyle(startSlider, totalDuration));
+            endSlider.valueProperty()
+                    .addListener((obs, oldVal, newVal) -> SettingsUtils.updateSliderStyle(endSlider, totalDuration));
         });
 
         trimDialog.setResultConverter(btn -> {

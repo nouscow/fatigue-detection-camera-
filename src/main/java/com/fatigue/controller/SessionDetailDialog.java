@@ -5,7 +5,6 @@ import com.fatigue.db.entity.Person;
 import com.fatigue.db.entity.Record;
 import com.fatigue.db.entity.Session;
 import javafx.geometry.Insets;
-import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.control.*;
@@ -30,9 +29,10 @@ public class SessionDetailDialog {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("会话详情");
         dialog.setHeaderText(null);
-        if (owner != null) dialog.initOwner(owner);
-        dialog.getDialogPane().getStylesheets().add(
-                SessionDetailDialog.class.getResource("/css/style.css").toExternalForm());
+        if (owner != null)
+            dialog.initOwner(owner);
+        dialog.getDialogPane().getStylesheets()
+                .add(SessionDetailDialog.class.getResource("/css/style.css").toExternalForm());
 
         ButtonType closeBtn = new ButtonType("关闭", ButtonBar.ButtonData.CANCEL_CLOSE);
         dialog.getDialogPane().getButtonTypes().addAll(closeBtn);
@@ -43,10 +43,10 @@ public class SessionDetailDialog {
 
         // 人员信息
         if (person != null) {
-            Label personInfo = new Label(String.format("人员: %s  |  工号: %s  |  部门: %s",
-                    person.getName() != null ? person.getName() : "--",
-                    person.getEmployeeId() != null ? person.getEmployeeId() : "--",
-                    person.getDepartment() != null ? person.getDepartment() : "--"));
+            Label personInfo = new Label(
+                    String.format("人员: %s  |  工号: %s  |  部门: %s", person.getName() != null ? person.getName() : "--",
+                            person.getEmployeeId() != null ? person.getEmployeeId() : "--",
+                            person.getDepartment() != null ? person.getDepartment() : "--"));
             personInfo.setStyle("-fx-font-size: 13; -fx-text-fill: #555;");
             content.getChildren().add(personInfo);
         }
@@ -55,8 +55,8 @@ public class SessionDetailDialog {
         String startStr = session.getStartTime() != null ? session.getStartTime().format(TIME_FMT) : "--";
         String endStr = session.getEndTime() != null ? session.getEndTime().format(TIME_FMT) : "--";
         long dur = session.getDurationSeconds() != null ? session.getDurationSeconds() : 0;
-        Label sessionInfo = new Label(String.format("会话: %s ~ %s  |  时长: %d分%d秒",
-                startStr, endStr, dur / 60, dur % 60));
+        Label sessionInfo = new Label(
+                String.format("会话: %s ~ %s  |  时长: %d分%d秒", startStr, endStr, dur / 60, dur % 60));
         sessionInfo.setStyle("-fx-font-size: 12; -fx-text-fill: #666;");
         content.getChildren().add(sessionInfo);
 
@@ -75,14 +75,17 @@ public class SessionDetailDialog {
 
         VBox statsBox = new VBox(4);
         statsBox.setPadding(new Insets(8, 0, 0, 0));
-        statsBox.getChildren().addAll(
-                createStatLabel("最大疲劳指数", String.format("%.1f", maxIdx)),
+        statsBox.getChildren().addAll(createStatLabel("最大疲劳指数", String.format("%.1f", maxIdx)),
                 createStatLabel("平均疲劳指数", String.format("%.1f", avgIdx)),
                 createStatLabel("眨眼次数", String.valueOf(blinks)),
-                createStatLabel("正常状态", String.format("%d分%d秒 (%.0f%%)", normalDur / 60, normalDur % 60, dur > 0 ? normalDur * 100.0 / dur : 0)),
-                createStatLabel("轻度疲劳", String.format("%d分%d秒 (%.0f%%)", yellowDur / 60, yellowDur % 60, dur > 0 ? yellowDur * 100.0 / dur : 0)),
-                createStatLabel("重度疲劳", String.format("%d分%d秒 (%.0f%%)", redDur / 60, redDur % 60, dur > 0 ? redDur * 100.0 / dur : 0))
-        );
+                createStatLabel("正常状态",
+                        String.format("%d分%d秒 (%.0f%%)", normalDur / 60, normalDur % 60,
+                                dur > 0 ? normalDur * 100.0 / dur : 0)),
+                createStatLabel("轻度疲劳",
+                        String.format("%d分%d秒 (%.0f%%)", yellowDur / 60, yellowDur % 60,
+                                dur > 0 ? yellowDur * 100.0 / dur : 0)),
+                createStatLabel("重度疲劳", String.format("%d分%d秒 (%.0f%%)", redDur / 60, redDur % 60,
+                        dur > 0 ? redDur * 100.0 / dur : 0)));
         content.getChildren().add(statsBox);
 
         dialog.getDialogPane().setContent(content);
@@ -140,9 +143,11 @@ public class SessionDetailDialog {
         // 绘制阈值线
         gc.setStroke(Color.web("#FFD3B6"));
         gc.setLineWidth(1);
-        drawDashedLine(gc, padLeft, padTop + plotH * (1 - yellowTh / 100), padLeft + plotW, padTop + plotH * (1 - yellowTh / 100), 4);
+        drawDashedLine(gc, padLeft, padTop + plotH * (1 - yellowTh / 100), padLeft + plotW,
+                padTop + plotH * (1 - yellowTh / 100), 4);
         gc.setStroke(Color.web("#FF8B94"));
-        drawDashedLine(gc, padLeft, padTop + plotH * (1 - redTh / 100), padLeft + plotW, padTop + plotH * (1 - redTh / 100), 4);
+        drawDashedLine(gc, padLeft, padTop + plotH * (1 - redTh / 100), padLeft + plotW,
+                padTop + plotH * (1 - redTh / 100), 4);
 
         // 绘制曲线
         int n = records.size();
@@ -202,7 +207,8 @@ public class SessionDetailDialog {
         double dx = x2 - x1;
         double dy = y2 - y1;
         double len = Math.sqrt(dx * dx + dy * dy);
-        if (len == 0) return;
+        if (len == 0)
+            return;
         int dashes = (int) (len / dashLen);
         for (int i = 0; i < dashes; i += 2) {
             double start = i * dashLen / len;

@@ -6,10 +6,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
@@ -76,8 +74,8 @@ public class AlarmPanel implements SettingsPanel {
         customAlarmField.setPrefWidth(180);
         customAlarmField.setEditable(false);
         customAlarmField.getStyleClass().add("settings-hint");
-        customAlarmName = new Label(isCustom && !currentAlarmPath.isEmpty()
-                ? new File(currentAlarmPath).getName() : "未选择");
+        customAlarmName = new Label(
+                isCustom && !currentAlarmPath.isEmpty() ? new File(currentAlarmPath).getName() : "未选择");
         customAlarmName.getStyleClass().add("settings-label");
 
         Button customBrowseBtn = new Button("浏览…");
@@ -108,15 +106,13 @@ public class AlarmPanel implements SettingsPanel {
         alarmVBox.setAlignment(Pos.CENTER_LEFT);
         SettingsUtils.addRow(root, row++, "音效选择", alarmVBox, "选择内置音效或自定义音频文件");
 
-        root.getColumnConstraints().addAll(
-                SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
+        root.getColumnConstraints().addAll(SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
 
         Button resetBtn = new Button("恢复默认");
         resetBtn.getStyleClass().add("btn-settings");
         resetBtn.setMaxWidth(Double.MAX_VALUE);
         resetBtn.setOnAction(e -> {
-            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                    "确定要将报警音效恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要将报警音效恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
             confirm.initOwner(ctx.owner());
             confirm.showAndWait().ifPresent(result -> {
                 if (result == ButtonType.YES) {
@@ -168,8 +164,7 @@ public class AlarmPanel implements SettingsPanel {
                         customAlarmField.setText(audioFile.getAbsolutePath());
                         customAlarmName.setText(audioFile.getName() + " (已截取)");
                         soundComboBox.setValue("自定义...");
-                        customAlarmField.setUserData(
-                                new double[]{trimResult.startSeconds(), trimResult.endSeconds()});
+                        customAlarmField.setUserData(new double[]{trimResult.startSeconds(), trimResult.endSeconds()});
                     }
                 } else {
                     player.dispose();
@@ -205,7 +200,8 @@ public class AlarmPanel implements SettingsPanel {
         } else {
             soundPath = builtInSounds.getOrDefault(selected, "audio/beep.wav");
         }
-        if (soundPath.isEmpty()) return;
+        if (soundPath.isEmpty())
+            return;
         if (previewPlayerHolder[0] != null) {
             previewPlayerHolder[0].stop();
             previewPlayerHolder[0].dispose();
@@ -239,10 +235,14 @@ public class AlarmPanel implements SettingsPanel {
     }
 
     @Override
-    public String getCategoryName() { return "报警音效"; }
+    public String getCategoryName() {
+        return "报警音效";
+    }
 
     @Override
-    public Node getNode() { return root; }
+    public Node getNode() {
+        return root;
+    }
 
     @Override
     public void loadFromConfig() {
@@ -260,7 +260,8 @@ public class AlarmPanel implements SettingsPanel {
         soundComboBox.setValue(currentDisplayName);
         customAlarmField.setText(isCustom ? currentAlarmPath : "");
         customAlarmName.setText(isCustom && !currentAlarmPath.isEmpty()
-                ? new File(currentAlarmPath).getName() : "使用内置: " + currentDisplayName);
+                ? new File(currentAlarmPath).getName()
+                : "使用内置: " + currentDisplayName);
     }
 
     @Override

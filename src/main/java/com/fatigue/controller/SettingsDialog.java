@@ -34,9 +34,10 @@ import org.slf4j.LoggerFactory;
 /**
  * 齿轮设置对话框 — 运行时修改配置参数
  *
- * <p>左侧分类栏 + 右侧内容区的分栏布局。
- * 各分类面板由独立的 {@link SettingsPanel} 实现类提供，
- * SettingsDialog 仅负责编排与保存。</p>
+ * <p>
+ * 左侧分类栏 + 右侧内容区的分栏布局。 各分类面板由独立的 {@link SettingsPanel} 实现类提供， SettingsDialog
+ * 仅负责编排与保存。
+ * </p>
  */
 public class SettingsDialog {
 
@@ -52,40 +53,51 @@ public class SettingsDialog {
     /**
      * 显示设置对话框（含人脸库管理）。
      *
-     * @param owner             父窗口
-     * @param faceDetectorService 人脸检测服务（用于模型重载）
-     * @param personRegistry    人脸注册管理器（可为 null，启用时显示人脸库管理功能）
+     * @param owner
+     *            父窗口
+     * @param faceDetectorService
+     *            人脸检测服务（用于模型重载）
+     * @param personRegistry
+     *            人脸注册管理器（可为 null，启用时显示人脸库管理功能）
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
-                                PersonRegistry personRegistry) {
+            PersonRegistry personRegistry) {
         return show(owner, faceDetectorService, personRegistry, null, null);
     }
 
     /**
      * 显示设置对话框（含人脸库管理和智能体客户端）。
      *
-     * @param owner             父窗口
-     * @param faceDetectorService 人脸检测服务（用于模型重载）
-     * @param personRegistry    人脸注册管理器（可为 null，启用时显示人脸库管理功能）
-     * @param agentClient       云端智能体客户端（可为 null，配置变更时用于重载）
+     * @param owner
+     *            父窗口
+     * @param faceDetectorService
+     *            人脸检测服务（用于模型重载）
+     * @param personRegistry
+     *            人脸注册管理器（可为 null，启用时显示人脸库管理功能）
+     * @param agentClient
+     *            云端智能体客户端（可为 null，配置变更时用于重载）
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
-                                PersonRegistry personRegistry, AgentClient agentClient) {
+            PersonRegistry personRegistry, AgentClient agentClient) {
         return show(owner, faceDetectorService, personRegistry, agentClient, null);
     }
 
     /**
      * 显示设置对话框（完整参数）。
      *
-     * @param owner             父窗口
-     * @param faceDetectorService 人脸检测服务（用于模型重载）
-     * @param personRegistry    人脸注册管理器（可为 null，启用时显示人脸库管理功能）
-     * @param agentClient       云端智能体客户端（可为 null，配置变更时用于重载）
-     * @param dbManager         数据库管理器（可为 null，个人档案面板使用）
+     * @param owner
+     *            父窗口
+     * @param faceDetectorService
+     *            人脸检测服务（用于模型重载）
+     * @param personRegistry
+     *            人脸注册管理器（可为 null，启用时显示人脸库管理功能）
+     * @param agentClient
+     *            云端智能体客户端（可为 null，配置变更时用于重载）
+     * @param dbManager
+     *            数据库管理器（可为 null，个人档案面板使用）
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
-                                PersonRegistry personRegistry, AgentClient agentClient,
-                                DatabaseManager dbManager) {
+            PersonRegistry personRegistry, AgentClient agentClient, DatabaseManager dbManager) {
 
         SettingsContext ctx = new SettingsContext(owner, faceDetectorService, personRegistry, dbManager);
 
@@ -96,8 +108,8 @@ public class SettingsDialog {
             dialog.initOwner(owner);
         }
         dialog.getDialogPane().getStyleClass().add("settings-dialog");
-        dialog.getDialogPane().getStylesheets().add(
-                SettingsDialog.class.getResource("/css/style.css").toExternalForm());
+        dialog.getDialogPane().getStylesheets()
+                .add(SettingsDialog.class.getResource("/css/style.css").toExternalForm());
 
         ButtonType saveBtn = new ButtonType("保存", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
@@ -118,14 +130,8 @@ public class SettingsDialog {
         HBox.setHgrow(contentArea, Priority.ALWAYS);
 
         // ===== 构建各分类面板 =====
-        List<SettingsPanel> panelList = List.of(
-                new DetectionPanel(ctx),
-                new AlarmPanel(ctx),
-                new NotificationPanel(ctx),
-                new AgentPanel(ctx),
-                new DemoPanel(ctx),
-                new ProfilePanel(ctx)
-        );
+        List<SettingsPanel> panelList = List.of(new DetectionPanel(ctx), new AlarmPanel(ctx),
+                new NotificationPanel(ctx), new AgentPanel(ctx), new DemoPanel(ctx), new ProfilePanel(ctx));
 
         // 加载配置到各面板
         for (SettingsPanel panel : panelList) {
@@ -148,15 +154,14 @@ public class SettingsDialog {
             catLabel.setMaxWidth(Double.MAX_VALUE);
             catLabel.setOnMouseEntered(e -> {
                 if (!catLabel.getStyleClass().contains("settings-nav-item-hover")
-                    && !catLabel.getStyleClass().contains("settings-nav-item-active")) {
+                        && !catLabel.getStyleClass().contains("settings-nav-item-active")) {
                     catLabel.getStyleClass().add("settings-nav-item-hover");
                 }
             });
             catLabel.setOnMouseExited(e -> {
                 catLabel.getStyleClass().remove("settings-nav-item-hover");
             });
-            catLabel.setOnMouseClicked(e ->
-                    selectCategory(category, panels, contentArea, categoryLabels));
+            catLabel.setOnMouseClicked(e -> selectCategory(category, panels, contentArea, categoryLabels));
             sidebar.getChildren().add(catLabel);
             categoryLabels.put(category, catLabel);
         }
@@ -203,8 +208,8 @@ public class SettingsDialog {
     /**
      * 切换分类面板：隐藏所有面板，显示选中面板，更新侧边栏高亮。
      */
-    private static void selectCategory(String category, Map<String, javafx.scene.Node> panels,
-                                       StackPane contentArea, Map<String, Label> categoryLabels) {
+    private static void selectCategory(String category, Map<String, javafx.scene.Node> panels, StackPane contentArea,
+            Map<String, Label> categoryLabels) {
         for (javafx.scene.Node panel : panels.values()) {
             if (panel != null) {
                 panel.setVisible(false);

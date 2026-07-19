@@ -13,11 +13,14 @@ import javafx.scene.layout.Priority;
 /**
  * 设置面板的通用 UI 工具方法。
  *
- * <p>从 SettingsDialog 中提取的静态辅助方法，供各面板类复用。</p>
+ * <p>
+ * 从 SettingsDialog 中提取的静态辅助方法，供各面板类复用。
+ * </p>
  */
 public final class SettingsUtils {
 
-    private SettingsUtils() {}
+    private SettingsUtils() {
+    }
 
     /** 创建标准设置 GridPane（3 列布局：标签 | 控件 | 提示）。 */
     public static GridPane createGrid() {
@@ -75,8 +78,7 @@ public final class SettingsUtils {
     }
 
     /**
-     * 动态更新滑块的蓝色进度条样式。
-     * 通过 lookup 查找 track 节点并设置 linear-gradient 背景。
+     * 动态更新滑块的蓝色进度条样式。 通过 lookup 查找 track 节点并设置 linear-gradient 背景。
      */
     public static void updateSliderStyle(Slider slider, double max) {
         Node track = slider.lookup(".track");
@@ -84,9 +86,8 @@ public final class SettingsUtils {
             double value = slider.getValue();
             double percent = (value / max) * 100;
             String style = String.format(
-                "-fx-background-color: linear-gradient(to right, #2196F3 0%%, #2196F3 %.1f%%, rgba(33,150,243,0.2) %.1f%%, rgba(33,150,243,0.2) 100%%);",
-                percent, percent
-            );
+                    "-fx-background-color: linear-gradient(to right, #2196F3 0%%, #2196F3 %.1f%%, rgba(33,150,243,0.2) %.1f%%, rgba(33,150,243,0.2) 100%%);",
+                    percent, percent);
             track.setStyle(style);
         }
     }
