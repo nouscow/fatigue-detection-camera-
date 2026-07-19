@@ -15,34 +15,34 @@ package com.fatigue.config;
 public enum Theme {
 
     /** 薰衣草暖阳（默认主题） — 温暖柔和 */
-    LAVENDER("薰衣草暖阳", "/css/theme-lavender.css"),
+    LAVENDER("薰衣草暖阳", "/css/theme-lavender.css", "#C3AED6"),
 
     /** 深海静谧（暗色主题） — 夜间/低光环境护眼 */
-    DARK("深海静谧", "/css/theme-dark.css"),
+    DARK("深海静谧", "/css/theme-dark.css", "#4A90D9"),
 
     /** 森林清新 — 自然绿色调，清新护眼 */
-    FOREST("森林清新", "/css/theme-forest.css"),
+    FOREST("森林清新", "/css/theme-forest.css", "#4CAF50"),
 
     /** 极简纯净 — 黑白灰极简风格，专业严肃 */
-    MINIMAL("极简纯净", "/css/theme-minimal.css"),
+    MINIMAL("极简纯净", "/css/theme-minimal.css", "#757575"),
 
     /** 活力橙黄 — 明亮活泼，年轻化风格 */
-    SUNSHINE("活力橙黄", "/css/theme-sunshine.css"),
+    SUNSHINE("活力橙黄", "/css/theme-sunshine.css", "#FF9800"),
 
     /** 科技蓝境 — 冷色调科技风，理性专业 */
-    TECHBLUE("科技蓝境", "/css/theme-techblue.css"),
+    TECHBLUE("科技蓝境", "/css/theme-techblue.css", "#2196F3"),
 
     /** 莫兰迪灰粉 — 低饱和莫兰迪色系，高级灰调 */
-    MORANDI("莫兰迪灰粉", "/css/theme-morandi.css"),
+    MORANDI("莫兰迪灰粉", "/css/theme-morandi.css", "#B0A090"),
 
     /** 赛博霓虹（暗色） — 深色底 + 霓虹高饱和点缀 */
-    CYBER("赛博霓虹", "/css/theme-cyber.css"),
+    CYBER("赛博霓虹", "/css/theme-cyber.css", "#00FF41"),
 
     /** 大地暖棕 — 泥土皮革咖啡色调，沉稳温暖 */
-    EARTH("大地暖棕", "/css/theme-earth.css"),
+    EARTH("大地暖棕", "/css/theme-earth.css", "#8D6E63"),
 
     /** 高对比无障碍 — WCAG AAA 标准，色盲友好 */
-    ACCESSIBLE("高对比无障碍", "/css/theme-accessible.css");
+    ACCESSIBLE("高对比无障碍", "/css/theme-accessible.css", "#0066FF");
 
     /** 默认主题别名（兼容旧代码） */
     public static final Theme DEFAULT = LAVENDER;
@@ -53,14 +53,23 @@ public enum Theme {
     /** CSS 样式表 classpath 路径 */
     private final String stylesheetPath;
 
-    Theme(String displayName, String stylesheetPath) {
+    /** 主题主色调（十六进制色值，用于色块提示） */
+    private final String primaryColor;
+
+    Theme(String displayName, String stylesheetPath, String primaryColor) {
         this.displayName = displayName;
         this.stylesheetPath = stylesheetPath;
+        this.primaryColor = primaryColor;
     }
 
     /** 获取主题显示名称 */
     public String getDisplayName() {
         return displayName;
+    }
+
+    /** 获取主题主色调 */
+    public String getPrimaryColor() {
+        return primaryColor;
     }
 
     /** 获取 CSS 样式表路径 */

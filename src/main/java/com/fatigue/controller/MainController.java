@@ -606,10 +606,21 @@ public class MainController implements Initializable {
         com.fatigue.config.Theme current = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme();
 
         for (com.fatigue.config.Theme theme : com.fatigue.config.ThemeManager.getInstance().getAvailableThemes()) {
-            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(theme.getDisplayName());
-            if (theme == current) {
-                item.setStyle("-fx-font-weight: bold;");
-            }
+            // 色块 + 主题名
+            javafx.scene.layout.HBox graphic = new javafx.scene.layout.HBox(8);
+            graphic.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+            javafx.scene.shape.Circle colorDot = new javafx.scene.shape.Circle(6);
+            colorDot.setFill(javafx.scene.paint.Color.web(theme.getPrimaryColor()));
+
+            javafx.scene.control.Label nameLabel = new javafx.scene.control.Label(theme.getDisplayName());
+            nameLabel.setStyle("-fx-font-family: '隶书'; -fx-font-size: 13px;"
+                    + (theme == current ? " -fx-font-weight: bold;" : ""));
+
+            graphic.getChildren().addAll(colorDot, nameLabel);
+
+            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem();
+            item.setGraphic(graphic);
             item.setOnAction(e -> {
                 com.fatigue.config.ThemeManager.getInstance().switchTheme(theme);
                 logger.info("主题切换为: {}", theme.getDisplayName());
