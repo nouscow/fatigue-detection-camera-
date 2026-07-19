@@ -1,6 +1,8 @@
 package com.fatigue.config;
 
 import javafx.scene.Scene;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +29,8 @@ import java.util.function.Consumer;
  * <p>当前主题持久化在 config.json 的 {@code ui.theme} 字段。</p>
  */
 public class ThemeManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(ThemeManager.class);
 
     private static ThemeManager instance;
 
@@ -56,7 +60,7 @@ public class ThemeManager {
         } catch (IllegalArgumentException e) {
             currentTheme = Theme.DEFAULT;
         }
-        System.out.println("[ThemeManager] 当前主题: " + currentTheme.getDisplayName());
+        logger.info("当前主题: {}", currentTheme.getDisplayName());
     }
 
     /**
@@ -103,12 +107,11 @@ public class ThemeManager {
             try {
                 listener.accept(newTheme);
             } catch (Exception e) {
-                System.err.println("[ThemeManager] 监听器回调异常: " + e.getMessage());
+                logger.error("监听器回调异常", e);
             }
         }
 
-        System.out.println("[ThemeManager] 主题切换: " + oldTheme.getDisplayName()
-                + " -> " + newTheme.getDisplayName());
+        logger.info("主题切换: {} -> {}", oldTheme.getDisplayName(), newTheme.getDisplayName());
     }
 
     /**

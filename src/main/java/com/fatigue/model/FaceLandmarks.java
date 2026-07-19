@@ -1,5 +1,8 @@
 package com.fatigue.model;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.List;
 
 /**
@@ -20,6 +23,8 @@ import java.util.List;
  * <p>【樊】如需在画面上绘制关键点，遍历 {@link #getAllPoints()} 即可。</p>
  */
 public class FaceLandmarks {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceLandmarks.class);
 
     /**
      * 单个关键点坐标（归一化到 0.0–1.0 范围，需乘以画面宽高得到像素坐标）
@@ -163,8 +168,8 @@ public class FaceLandmarks {
 
             // 检查是否在归一化坐标范围内（允许微小越界）
             if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) {
-                System.out.printf("[FaceLandmarks] 眼部验证失败: 索引%d 越界 (%.4f, %.4f)%n",
-                        idx, x, y);
+                logger.debug("眼部验证失败: 索引{} 越界 ({}, {})",
+                        idx, String.format("%.4f", x), String.format("%.4f", y));
                 return false; // 关键点超出画面范围
             }
 
@@ -184,14 +189,14 @@ public class FaceLandmarks {
         if (spreadX < 0.003 || spreadY < 0.003) {
             // 输出诊断信息：帮助判断是阈值太严还是关键点确实异常
             StringBuilder sb = new StringBuilder();
-            sb.append(String.format("[FaceLandmarks] 眼部验证失败: spreadX=%.4f, spreadY=%.4f",
+            sb.append(String.format("眼部验证失败: spreadX=%.4f, spreadY=%.4f",
                     spreadX, spreadY));
             sb.append(" | 关键点: ");
             for (int i = 0; i < Math.min(eyeIndices.length, 4); i++) {
                 Point p = allPoints.get(eyeIndices[i]);
                 sb.append(String.format("[%d]=(%.4f,%.4f) ", eyeIndices[i], p.x(), p.y()));
             }
-            System.out.println(sb.toString());
+            logger.debug(sb.toString());
             return false;
         }
 
@@ -202,13 +207,13 @@ public class FaceLandmarks {
             double eyeNoseDist = eyeCenterY - noseTipY; // 正常为负值（眼睛在鼻子上方）
 
             if (eyeNoseDist > 0.05) {
-                System.out.printf("[FaceLandmarks] 眼部验证失败(仰视跳点): eyeNoseDist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
-                        eyeNoseDist, eyeCenterY, noseTipY);
+                logger.debug("眼部验证失败(仰视跳点): eyeNoseDist={} (eyeY={}, noseY={})",
+                        String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
             if (eyeNoseDist < -0.25) {
-                System.out.printf("[FaceLandmarks] 眼部验证失败(俯视跳点): eyeNoseDist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
-                        eyeNoseDist, eyeCenterY, noseTipY);
+                logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})",
+                        String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
 
@@ -219,8 +224,8 @@ public class FaceLandmarks {
                 double eyeMouthDist = mouthY - eyeCenterY; // 正值（嘴在眼睛下方）
                 double ratio = -eyeNoseDist / eyeMouthDist; // 正值
                 if (ratio > 0.7) {
-                    System.out.printf("[FaceLandmarks] 眼部验证失败(比例异常): ratio=%.4f, eyeNose=%.4f, eyeMouth=%.4f%n",
-                            ratio, eyeNoseDist, -eyeMouthDist);
+                    logger.debug("眼部验证失败(比例异常): ratio={}, eyeNose={}, eyeMouth={}",
+                            String.format("%.4f", ratio), String.format("%.4f", eyeNoseDist), String.format("%.4f", -eyeMouthDist));
                     return false;
                 }
             }
@@ -233,15 +238,22 @@ public class FaceLandmarks {
             double noseTipX = allPoints.get(1).x();
             double eyeCenterX = (minX + maxX) / 2.0;
             if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
-                System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 左眼中心X=%.4f > 鼻尖X+0.02=%.4f%n",
-                        eyeCenterX, noseTipX + 0.02);
+                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+0.02={}",
+                        String.format("%.4f", eyeCenterX), String.format("%.4f", noseTipX + 0.02));
                 return false;
             }
             if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
-                System.out.printf("[FaceLandmarks] 眼部验证失败(左右异常): 右眼中心X=%.4f < 鼻尖X-0.02=%.4f%n",
-                        eyeCenterX, noseTipX - 0.02);
+                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-0.02={}",
+                        String.format("%.4f", eyeCenterX), String.format("%.4f", noseTipX - 0.02));
                 return false;
             }
+        }
+
+        // P0: 鼻孔误检排除 — 眼部关键点落在鼻部区域时视为无效
+        // 与 EarCalculator.calculateAverageEar() 的 P0 检查对齐，
+        // 防止遮挡时关键点退化到鼻翼附近仍被绘制
+        if (isInNoseRegion(eyeIndices)) {
+            return false;
         }
 
         return true;
@@ -301,8 +313,8 @@ public class FaceLandmarks {
         // 仰视跳点到鼻孔：dist 为明显正值（眼睛中心明显低于鼻子）
         // 阈值放宽到 0.05，避免正常仰头时误拒（实测仰头可达 0.04）
         if (dist > 0.05) {
-            System.out.printf("[FaceLandmarks] 眼-鼻关系异常(仰视跳点): dist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
-                    dist, eyeCenterY, noseY);
+            logger.debug("眼-鼻关系异常(仰视跳点): dist={} (eyeY={}, noseY={})",
+                    String.format("%.4f", dist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
             return false;
         }
 
@@ -310,8 +322,8 @@ public class FaceLandmarks {
         // 阈值 -0.25：与 isValidEyePoints()/assessQuality() 同步（三处一致）
         // 正常低头可达 -0.20，15° 俯角约 -0.22，-0.25 拦截跳点到额头的情况
         if (dist < -0.25) {
-            System.out.printf("[FaceLandmarks] 眼-鼻关系异常(俯视跳点): dist=%.4f (eyeY=%.4f, noseY=%.4f)%n",
-                    dist, eyeCenterY, noseY);
+            logger.debug("眼-鼻关系异常(俯视跳点): dist={} (eyeY={}, noseY={})",
+                    String.format("%.4f", dist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
             return false;
         }
 
@@ -358,8 +370,9 @@ public class FaceLandmarks {
 
         boolean inNoseRegion = dx < 0.03 && dy < 0.03;
         if (inNoseRegion) {
-            System.out.printf("[FaceLandmarks] 眼部关键点落在鼻部区域: eyeCenter=(%.4f,%.4f), noseCenter=(%.4f,%.4f)%n",
-                    eyeCenter.x(), eyeCenter.y(), noseCenterX, noseCenterY);
+            logger.debug("眼部关键点落在鼻部区域: eyeCenter=({},{}), noseCenter=({},{})",
+                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", eyeCenter.y()),
+                    String.format("%.4f", noseCenterX), String.format("%.4f", noseCenterY));
         }
         return inNoseRegion;
     }
@@ -384,14 +397,14 @@ public class FaceLandmarks {
         boolean isLeftEye = (eyeIndices == LEFT_EYE_INDICES);
 
         if (isLeftEye && eyeCenter.x() > noseTip.x() + 0.02) {
-            System.out.printf("[FaceLandmarks] 左眼位置异常: eyeCenterX=%.4f > noseX=%.4f%n",
-                    eyeCenter.x(), noseTip.x());
+            logger.debug("左眼位置异常: eyeCenterX={} > noseX={}",
+                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", noseTip.x()));
             return false;
         }
 
         if (!isLeftEye && eyeCenter.x() < noseTip.x() - 0.02) {
-            System.out.printf("[FaceLandmarks] 右眼位置异常: eyeCenterX=%.4f < noseX=%.4f%n",
-                    eyeCenter.x(), noseTip.x());
+            logger.debug("右眼位置异常: eyeCenterX={} < noseX={}",
+                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", noseTip.x()));
             return false;
         }
 

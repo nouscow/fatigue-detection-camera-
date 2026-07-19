@@ -15,6 +15,8 @@ import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.RectVector;
 import org.bytedeco.opencv.opencv_core.Size;
 import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -36,6 +38,8 @@ import java.util.List;
  * <p>从原 FaceDetector 重构，ONNX 推理逻辑已下沉到 MediaPipeFaceMeshModel。</p>
  */
 public class FaceDetectorService {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceDetectorService.class);
 
     /** 可插拔的人脸检测模型（OCP 扩展点） */
     private FaceDetectionModel detectionModel;
@@ -85,15 +89,15 @@ public class FaceDetectorService {
      * 初始化人脸关键点模型。
      */
     public void init() {
-        System.out.println("[FaceDetectorService] 初始化 (" + detectionModel.getName() + ")...");
+        logger.info("初始化 ({})...", detectionModel.getName());
 
         // Step 1: 加载可插拔模型
         if (!detectionModel.load()) {
-            System.err.println("[FaceDetectorService] ⚠️ 模型加载失败");
+            logger.error("模型加载失败");
             return;
         }
 
-        System.out.println("[FaceDetectorService] 模型初始化完成 ✓");
+        logger.info("模型初始化完成");
 
         // Step 2: 加载 Haar 级联
         loadHaarCascades();
@@ -395,16 +399,20 @@ public class FaceDetectorService {
             if (leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)) {
                 double jump = Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft);
                 if (jump > 0.06) {
-                    System.out.printf("[FaceDetectorService] 左眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
-                            prevEyeNoseDistLeft, leftEyeNoseDist, jump);
+                    logger.warn("左眼-鼻距离帧间突变: prev={} curr={} jump={}",
+                            String.format("%.4f", prevEyeNoseDistLeft),
+                            String.format("%.4f", leftEyeNoseDist),
+                            String.format("%.4f", jump));
                     leftEyeValid = false;
                 }
             }
             if (rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)) {
                 double jump = Math.abs(rightEyeNoseDist - prevEyeNoseDistRight);
                 if (jump > 0.06) {
-                    System.out.printf("[FaceDetectorService] 右眼-鼻距离帧间突变: prev=%.4f curr=%.4f jump=%.4f%n",
-                            prevEyeNoseDistRight, rightEyeNoseDist, jump);
+                    logger.warn("右眼-鼻距离帧间突变: prev={} curr={} jump={}",
+                            String.format("%.4f", prevEyeNoseDistRight),
+                            String.format("%.4f", rightEyeNoseDist),
+                            String.format("%.4f", jump));
                     rightEyeValid = false;
                 }
             }
@@ -644,16 +652,16 @@ public class FaceDetectorService {
                 profileCascade = null;
             }
         } catch (Exception e) {
-            System.err.println("[FaceDetectorService] 释放资源失败: " + e.getMessage());
+            logger.error("释放资源失败", e);
         }
-        System.out.println("[FaceDetectorService] 资源已释放");
+        logger.info("资源已释放");
     }
 
     /**
      * 运行时切换模型。
      */
     public boolean reloadModel() {
-        System.out.println("[FaceDetectorService] 重新加载模型...");
+        logger.info("重新加载模型...");
 
         // 释放旧模型
         if (detectionModel != null) {
@@ -662,10 +670,10 @@ public class FaceDetectorService {
 
         // 重新加载
         if (detectionModel.load()) {
-            System.out.println("[FaceDetectorService] 模型切换完成 ✓");
+            logger.info("模型切换完成");
             return true;
         } else {
-            System.err.println("[FaceDetectorService] 新模型加载失败");
+            logger.error("新模型加载失败");
             return false;
         }
     }
@@ -684,13 +692,13 @@ public class FaceDetectorService {
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     loadFile = tempCascade;
                 } catch (Exception copyEx) {
-                    System.err.println("[FaceDetectorService] 复制 Haar 级联到临时目录失败: " + copyEx.getMessage());
+                    logger.error("复制 Haar 级联到临时目录失败", copyEx);
                 }
             }
 
             faceCascade = new CascadeClassifier(loadFile.getAbsolutePath());
             if (faceCascade.empty()) {
-                System.err.println("[FaceDetectorService] ⚠️ Haar 级联文件加载失败");
+                logger.error("Haar 级联文件加载失败");
                 faceCascade = null;
             }
         }
@@ -706,7 +714,7 @@ public class FaceDetectorService {
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     profileLoadFile = tempProfile;
                 } catch (Exception copyEx) {
-                    System.err.println("[FaceDetectorService] 复制侧面级联到临时目录失败: " + copyEx.getMessage());
+                    logger.error("复制侧面级联到临时目录失败", copyEx);
                 }
             }
             profileCascade = new CascadeClassifier(profileLoadFile.getAbsolutePath());

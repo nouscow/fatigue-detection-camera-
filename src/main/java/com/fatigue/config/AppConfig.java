@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -31,6 +33,8 @@ import java.nio.file.*;
  * <p>【李】各 Service 通过 {@link #getInstance()} 获取配置值。</p>
  */
 public class AppConfig {
+
+    private static final Logger logger = LoggerFactory.getLogger(AppConfig.class);
 
     private static final String CONFIG_FILE = "config.json";
     private static AppConfig instance;
@@ -74,13 +78,13 @@ public class AppConfig {
         if (Files.exists(configPath)) {
             try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
                 config = JsonParser.parseReader(reader).getAsJsonObject();
-                System.out.println("[AppConfig] 配置已加载: " + configPath.toAbsolutePath());
+                logger.info("配置已加载: {}", configPath.toAbsolutePath());
             } catch (Exception e) {
-                System.err.println("[AppConfig] 读取配置文件失败，使用默认值: " + e.getMessage());
+                logger.error("读取配置文件失败，使用默认值", e);
                 config = new JsonObject();
             }
         } else {
-            System.out.println("[AppConfig] 未找到配置文件，使用默认值，正在生成默认配置...");
+            logger.info("未找到配置文件，使用默认值，正在生成默认配置...");
             config = new JsonObject();
             generateDefaultConfig(configPath);
         }
@@ -412,9 +416,9 @@ public class AppConfig {
         try {
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
             Files.writeString(configPath, gson.toJson(config), StandardCharsets.UTF_8);
-            System.out.println("[AppConfig] 配置已保存: " + configPath.toAbsolutePath());
+            logger.info("配置已保存: {}", configPath.toAbsolutePath());
         } catch (IOException e) {
-            System.err.println("[AppConfig] 保存配置失败: " + e.getMessage());
+            logger.error("保存配置失败", e);
         }
     }
 
@@ -429,7 +433,7 @@ public class AppConfig {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+            logger.warn("读取配置 {}.{} 失败，使用默认值: {}", group, key, defaultValue);
         }
         return defaultValue;
     }
@@ -443,7 +447,7 @@ public class AppConfig {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+            logger.warn("读取配置 {}.{} 失败，使用默认值: {}", group, key, defaultValue);
         }
         return defaultValue;
     }
@@ -457,7 +461,7 @@ public class AppConfig {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+            logger.warn("读取配置 {}.{} 失败，使用默认值: {}", group, key, defaultValue);
         }
         return defaultValue;
     }
@@ -471,7 +475,7 @@ public class AppConfig {
                 }
             }
         } catch (Exception e) {
-            System.err.println("[AppConfig] 读取配置 " + group + "." + key + " 失败，使用默认值: " + defaultValue);
+            logger.warn("读取配置 {}.{} 失败，使用默认值: {}", group, key, defaultValue);
         }
         return defaultValue;
     }
@@ -567,9 +571,9 @@ public class AppConfig {
         try {
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
             Files.writeString(path, gson.toJson(root), StandardCharsets.UTF_8);
-            System.out.println("[AppConfig] 已生成默认配置: " + path.toAbsolutePath());
+            logger.info("已生成默认配置: {}", path.toAbsolutePath());
         } catch (IOException e) {
-            System.err.println("[AppConfig] 生成默认配置失败: " + e.getMessage());
+            logger.error("生成默认配置失败", e);
         }
     }
 
@@ -592,7 +596,7 @@ public class AppConfig {
             }
             return props.getProperty(key);
         } catch (Exception e) {
-            System.err.println("[AppConfig] 读取 secrets.properties 失败: " + e.getMessage());
+            logger.error("读取 secrets.properties 失败", e);
             return null;
         }
     }
@@ -609,7 +613,7 @@ public class AppConfig {
             try (java.io.Reader reader = Files.newBufferedReader(secretsPath, StandardCharsets.UTF_8)) {
                 props.load(reader);
             } catch (Exception e) {
-                System.err.println("[AppConfig] 读取 secrets.properties 失败: " + e.getMessage());
+                logger.error("读取 secrets.properties 失败", e);
             }
         }
 
@@ -624,7 +628,7 @@ public class AppConfig {
         try (java.io.Writer writer = Files.newBufferedWriter(secretsPath, StandardCharsets.UTF_8)) {
             props.store(writer, "云端智能体 API 配置（敏感信息，请勿提交到版本库）");
         } catch (Exception e) {
-            System.err.println("[AppConfig] 写入 secrets.properties 失败: " + e.getMessage());
+            logger.error("写入 secrets.properties 失败", e);
         }
     }
 }

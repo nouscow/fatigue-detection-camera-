@@ -1,5 +1,8 @@
 package com.fatigue.service.lifecycle;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +26,8 @@ import java.util.Map;
  */
 public class ServiceRegistry {
 
+    private static final Logger logger = LoggerFactory.getLogger(ServiceRegistry.class);
+
     /** 按注册顺序存储服务（LinkedHashMap 保证迭代顺序 = 注册顺序） */
     private final Map<String, Object> services = new LinkedHashMap<>();
 
@@ -34,7 +39,7 @@ public class ServiceRegistry {
      */
     public void register(String name, Object service) {
         if (service == null) {
-            System.err.println("[ServiceRegistry] 忽略 null 服务: " + name);
+            logger.warn("忽略 null 服务: {}", name);
             return;
         }
         services.put(name, service);
@@ -85,14 +90,14 @@ public class ServiceRegistry {
      * 非 Lifecycle 服务自动跳过（静默忽略）。
      */
     public void startAll() {
-        System.out.println("[ServiceRegistry] 启动所有服务 (" + services.size() + " 个)...");
+        logger.info("启动所有服务 ({} 个)...", services.size());
         for (Map.Entry<String, Object> entry : services.entrySet()) {
             if (entry.getValue() instanceof Lifecycle lc) {
                 try {
                     lc.start();
-                    System.out.println("[ServiceRegistry] ✓ " + entry.getKey() + " 已启动");
+                    logger.info("{} 已启动", entry.getKey());
                 } catch (Exception e) {
-                    System.err.println("[ServiceRegistry] ✗ " + entry.getKey() + " 启动失败: " + e.getMessage());
+                    logger.error("{} 启动失败", entry.getKey(), e);
                 }
             }
         }
@@ -102,16 +107,16 @@ public class ServiceRegistry {
      * 停止所有 Lifecycle 服务（逆序，先启动的后停止）。
      */
     public void stopAll() {
-        System.out.println("[ServiceRegistry] 停止所有服务...");
+        logger.info("停止所有服务...");
         List<Map.Entry<String, Object>> entries = new ArrayList<>(services.entrySet());
         for (int i = entries.size() - 1; i >= 0; i--) {
             Map.Entry<String, Object> entry = entries.get(i);
             if (entry.getValue() instanceof Lifecycle lc) {
                 try {
                     lc.stop();
-                    System.out.println("[ServiceRegistry] ✓ " + entry.getKey() + " 已停止");
+                    logger.info("{} 已停止", entry.getKey());
                 } catch (Exception e) {
-                    System.err.println("[ServiceRegistry] ✗ " + entry.getKey() + " 停止失败: " + e.getMessage());
+                    logger.error("{} 停止失败", entry.getKey(), e);
                 }
             }
         }
@@ -121,16 +126,16 @@ public class ServiceRegistry {
      * 释放所有 Lifecycle 服务（逆序，先启动的后释放）。
      */
     public void shutdownAll() {
-        System.out.println("[ServiceRegistry] 释放所有服务...");
+        logger.info("释放所有服务...");
         List<Map.Entry<String, Object>> entries = new ArrayList<>(services.entrySet());
         for (int i = entries.size() - 1; i >= 0; i--) {
             Map.Entry<String, Object> entry = entries.get(i);
             if (entry.getValue() instanceof Lifecycle lc) {
                 try {
                     lc.shutdown();
-                    System.out.println("[ServiceRegistry] ✓ " + entry.getKey() + " 已释放");
+                    logger.info("{} 已释放", entry.getKey());
                 } catch (Exception e) {
-                    System.err.println("[ServiceRegistry] ✗ " + entry.getKey() + " 释放失败: " + e.getMessage());
+                    logger.error("{} 释放失败", entry.getKey(), e);
                 }
             }
         }
@@ -141,14 +146,14 @@ public class ServiceRegistry {
      * 非 Resettable 服务自动跳过。
      */
     public void resetAll() {
-        System.out.println("[ServiceRegistry] 重置所有服务...");
+        logger.info("重置所有服务...");
         for (Map.Entry<String, Object> entry : services.entrySet()) {
             if (entry.getValue() instanceof Resettable r) {
                 try {
                     r.reset();
-                    System.out.println("[ServiceRegistry] ✓ " + entry.getKey() + " 已重置");
+                    logger.info("{} 已重置", entry.getKey());
                 } catch (Exception e) {
-                    System.err.println("[ServiceRegistry] ✗ " + entry.getKey() + " 重置失败: " + e.getMessage());
+                    logger.error("{} 重置失败", entry.getKey(), e);
                 }
             }
         }
