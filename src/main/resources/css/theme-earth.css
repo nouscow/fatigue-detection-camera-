@@ -1,0 +1,684 @@
+/*
+ * 大地暖棕主题 — 人物疲劳监测系统
+ *
+ * 设计语言：泥土咖啡色调 — 亚麻白背景 + 拿铁棕强调 + 沉稳温暖
+ * 色板：#F5F0EB 背景 / #8D6E63 拿铁棕 / #7CB342 正常 / #FF8F00 轻度 / #D84315 重度
+ */
+
+/* ===== CSS 变量 ===== */
+.root {
+    -seed-bg: #F5F0EB;
+    -seed-fg: #3E2723;
+    -seed-primary: #8D6E63;
+    -seed-accent: #A1887F;
+    -seed-surface: #EFEBE9;
+    -seed-radius: 6px;
+    -surface-elevated: #FFFFFF;
+    -surface-hover: #D7CCC8;
+    -surface-video: #3E2723;
+    -surface-video-deep: #2C1A12;
+    -surface-gradient-mid: #D7CCC8;
+    -surface-tint: #D7CCC8;
+    -border-subtle: rgba(141, 110, 99, 0.20);
+    -border-accent: rgba(141, 110, 99, 0.40);
+    -border-line: rgba(141, 110, 99, 0.12);
+    -text-muted: #4E342E;
+    -text-dim: #795548;
+    -state-normal: #7CB342;
+    -state-mild: #FF8F00;
+    -state-severe: #D84315;
+}
+
+/* ===== 根容器 ===== */
+.root-pane {
+    -fx-background-color: linear-gradient(to bottom, #EFEBE9, #F5F0EB, #D7CCC8);
+    -fx-font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* ===== 顶部工具栏 ===== */
+.toolbar {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent rgba(141, 110, 99, 0.20) transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.04), 8, 0, 0, 2);
+    -fx-min-height: 50;
+    -fx-pref-height: 50;
+}
+
+.toolbar-title {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 15px;
+    -fx-font-weight: 500;
+}
+
+.toolbar-subtitle {
+    -fx-text-fill: #5D4037;
+    -fx-font-size: 11px;
+    -fx-font-weight: 400;
+    -fx-padding: 0 0 0 12;
+    -fx-border-color: transparent transparent transparent rgba(141, 110, 99, 0.12);
+    -fx-border-width: 0 0 0 1;
+}
+
+.toolbar-fps {
+    -fx-text-fill: #795548;
+    -fx-font-size: 12px;
+    -fx-font-weight: 400;
+}
+
+.toolbar-status-dot {
+    -fx-fill: #795548;
+}
+
+.toolbar-status-text {
+    -fx-text-fill: #5D4037;
+    -fx-font-size: 12px;
+    -fx-font-weight: 400;
+}
+
+.toolbar-divider *.line {
+    -fx-border-color: rgba(141, 110, 99, 0.12);
+}
+
+/* ===== 监测按钮 ===== */
+.btn-monitor {
+    -fx-background-color: #F5F0EB;
+    -fx-border-color: #E0DCE8;
+    -fx-border-width: 1;
+    -fx-border-radius: 20;
+    -fx-background-radius: 20;
+    -fx-text-fill: #4E342E;
+    -fx-font-size: 12px;
+    -fx-font-weight: 500;
+    -fx-padding: 6 24 6 24;
+    -fx-cursor: hand;
+}
+
+.btn-monitor:hover {
+    -fx-background-color: #D7CCC8;
+    -fx-border-color: #8D6E63;
+    -fx-text-fill: #3E2723;
+}
+
+.btn-monitor:pressed {
+    -fx-background-color: #D7CCC8;
+}
+
+/* ===== 齿轮设置按钮 ===== */
+.btn-settings {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(141, 110, 99, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 18px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-settings:hover {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-border-color: #8D6E63;
+}
+
+.btn-settings:pressed {
+    -fx-background-color: rgba(141, 110, 99, 0.30);
+}
+
+/* ===== 配色切换按钮 ===== */
+.btn-theme {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(141, 110, 99, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 18px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-theme:hover {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-border-color: #8D6E63;
+}
+
+.btn-theme:pressed {
+    -fx-background-color: rgba(141, 110, 99, 0.30);
+}
+
+/* ===== 视频区域 ===== */
+.video-pane {
+    -fx-background-color: #3E2723;
+}
+
+/* ===== 右侧面板 ===== */
+.face-list-panel {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent transparent rgba(141, 110, 99, 0.15);
+    -fx-border-width: 0 0 0 1;
+    -fx-min-width: 340;
+    -fx-pref-width: 340;
+    -fx-max-width: 340;
+}
+
+.face-list-header {
+    -fx-border-color: transparent transparent rgba(141, 110, 99, 0.10) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.face-list-num {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 10px;
+    -fx-font-weight: 600;
+    -fx-min-width: 20;
+    -fx-min-height: 20;
+    -fx-pref-width: 20;
+    -fx-pref-height: 20;
+    -fx-alignment: center;
+    -fx-background-radius: 10;
+}
+
+.face-list-title {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+}
+
+.face-list-sub {
+    -fx-text-fill: #5D4037;
+    -fx-font-size: 11px;
+    -fx-font-weight: 400;
+}
+
+/* 滚动区域 */
+.face-list-scroll {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.face-list-scroll .viewport {
+    -fx-background-color: transparent;
+}
+
+.face-list-scroll .scroll-bar:vertical {
+    -fx-pref-width: 3;
+    -fx-background-color: transparent;
+}
+
+.face-list-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(141, 110, 99, 0.30);
+    -fx-background-radius: 2;
+}
+
+.face-list-scroll .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+}
+
+.face-list-cards {
+    -fx-background-color: transparent;
+}
+
+/* ===== 人脸卡片 ===== */
+.face-card {
+    -fx-background-color: #F2ECE8;
+    -fx-border-color: rgba(124, 179, 66, 0.30);
+    -fx-border-width: 1.5;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 12;
+    -fx-spacing: 10;
+}
+
+.face-card:hover {
+    -fx-border-color: rgba(124, 179, 66, 0.60);
+    -fx-effect: dropshadow(gaussian, rgba(124, 179, 66, 0.15), 8, 0, 0, 2);
+}
+
+.face-card-normal {
+    -fx-border-color: rgba(124, 179, 66, 0.30);
+}
+
+.face-card-mild {
+    -fx-border-color: rgba(255, 143, 0, 0.40);
+}
+
+.face-card-severe {
+    -fx-border-color: rgba(216, 67, 21, 0.40);
+}
+
+/* 卡片头部 */
+.card-header {
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}
+
+.face-id-badge {
+    -fx-background-color: rgba(141, 110, 99, 0.12);
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 11px;
+    -fx-font-weight: 600;
+    -fx-min-width: 28;
+    -fx-pref-height: 22;
+    -fx-alignment: center;
+    -fx-background-radius: 4;
+    -fx-padding: 0 6 0 6;
+}
+
+.card-state {
+    -fx-font-size: 11px;
+    -fx-font-weight: 500;
+}
+
+/* 指标行 */
+.metric-row {
+    -fx-spacing: 8;
+    -fx-alignment: center-left;
+}
+
+.metric-label {
+    -fx-text-fill: #5D4037;
+    -fx-font-size: 10px;
+    -fx-font-weight: 400;
+    -fx-min-width: 26;
+}
+
+.metric-bar {
+    -fx-pref-height: 12;
+    -fx-max-height: 12;
+}
+
+.metric-bar .bar {
+    -fx-background-color: #7CB342;
+    -fx-background-radius: 3;
+    -fx-padding: 0;
+    -fx-min-height: 12;
+}
+
+.metric-bar .track {
+    -fx-background-color: #E0E0E0;
+    -fx-background-radius: 3;
+    -fx-padding: 0;
+    -fx-min-height: 12;
+}
+
+.metric-bar-mild .bar {
+    -fx-background-color: #FF8F00;
+}
+
+.metric-bar-severe .bar {
+    -fx-background-color: #D84315;
+}
+
+.metric-value-text {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 11px;
+    -fx-font-weight: 500;
+    -fx-min-width: 34;
+    -fx-alignment: center-right;
+}
+
+/* 仪表环容器 */
+.gauge-container {
+    -fx-alignment: center;
+    -fx-min-width: 80;
+    -fx-pref-width: 80;
+    -fx-max-width: 80;
+}
+
+.gauge-ring {
+    -fx-progress-color: #7CB342;
+    -fx-min-width: 80;
+    -fx-min-height: 80;
+    -fx-pref-width: 80;
+    -fx-pref-height: 80;
+}
+
+.gauge-ring .indicator {
+    -fx-border-width: 0;
+}
+
+.gauge-ring-mild {
+    -fx-progress-color: #FF8F00;
+}
+
+.gauge-ring-severe {
+    -fx-progress-color: #D84315;
+}
+
+.gauge-value {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 17px;
+    -fx-font-weight: 600;
+}
+
+.gauge-unit {
+    -fx-text-fill: #5D4037;
+    -fx-font-size: 9px;
+    -fx-font-weight: 400;
+}
+
+/* ===== 底部状态栏 ===== */
+.status-bar {
+    -fx-background-color: #E8E0DB;
+    -fx-border-color: rgba(141, 110, 99, 0.12) transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-min-height: 32;
+    -fx-pref-height: 32;
+}
+
+.status-item {
+    -fx-text-fill: #795548;
+    -fx-font-size: 11px;
+    -fx-font-weight: 400;
+}
+
+.status-divider *.line {
+    -fx-border-color: rgba(141, 110, 99, 0.10);
+}
+
+.status-brand {
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 10px;
+    -fx-font-weight: 400;
+}
+
+/* ===== 分隔符通用 ===== */
+.separator *.line {
+    -fx-border-color: rgba(141, 110, 99, 0.10);
+}
+
+/* ===== 空状态 ===== */
+.empty-state-label {
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 12px;
+    -fx-font-style: italic;
+    -fx-padding: 24 0 24 0;
+}
+
+/* ===== 进度条通用 ===== */
+.progress-bar {
+    -fx-pref-height: 3;
+}
+
+.progress-bar > .bar {
+    -fx-background-radius: 2;
+    -fx-padding: 0;
+}
+
+.progress-bar > .track {
+    -fx-background-radius: 2;
+    -fx-padding: 0;
+}
+
+/* ===== 水下波纹画布 ===== */
+.wave-canvas {
+    -fx-opacity: 0.07;
+}
+
+/* ===== 遮挡提示横幅 ===== */
+.occlusion-hint {
+    -fx-background-color: rgba(42, 37, 64, 0.75);
+    -fx-text-fill: #FF8F00;
+    -fx-font-size: 16px;
+    -fx-font-weight: 500;
+    -fx-padding: 12 32 12 32;
+    -fx-background-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.3), 12, 0, 0, 2);
+}
+
+/* ===== 视频文件选择按钮 ===== */
+.btn-video-file {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(141, 110, 99, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-font-size: 16px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-video-file:hover {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-border-color: #8D6E63;
+}
+
+.btn-video-file:pressed {
+    -fx-background-color: rgba(141, 110, 99, 0.30);
+}
+
+/* ===== 设置对话框 ===== */
+.settings-dialog {
+    -fx-background-color: #EFEBE9;
+}
+
+.settings-dialog .header-panel {
+    -fx-background-color: linear-gradient(to right, #F5F0EB, #D7CCC8);
+    -fx-padding: 16 24 16 24;
+}
+
+.settings-dialog .header-panel .label {
+    -fx-font-size: 16px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #3E2723;
+}
+
+.settings-dialog .content {
+    -fx-background-color: #EFEBE9;
+    -fx-padding: 8;
+}
+
+.settings-grid {
+    -fx-background-color: transparent;
+}
+
+.settings-section {
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-padding: 8 0 2 0;
+    -fx-border-color: transparent transparent rgba(141, 110, 99, 0.20) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.settings-label {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 12px;
+    -fx-font-weight: 500;
+}
+
+.settings-hint {
+    -fx-text-fill: #795548;
+    -fx-font-size: 10px;
+    -fx-font-weight: 400;
+}
+
+.settings-spinner {
+    -fx-pref-width: 100;
+}
+
+.settings-slider {
+    -fx-pref-width: 200;
+}
+
+.settings-slider .thumb {
+    -fx-background-color: #8D6E63;
+}
+
+.settings-slider .track {
+    -fx-background-color: rgba(141, 110, 99, 0.20);
+    -fx-pref-height: 3;
+}
+
+.slider-value {
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-min-width: 36;
+    -fx-alignment: center-right;
+}
+
+/* ===== 音频截取滑块 ===== */
+.trim-slider {
+    -fx-pref-width: 280;
+}
+
+.trim-slider .track {
+    -fx-background-color: linear-gradient(to right, #2196F3 0%, #2196F3 50%, rgba(33, 150, 243, 0.20) 50%, rgba(33, 150, 243, 0.20) 100%);
+    -fx-background-radius: 2;
+    -fx-pref-height: 4;
+}
+
+.trim-slider .thumb {
+    -fx-background-color: #2196F3;
+    -fx-background-radius: 8;
+    -fx-pref-width: 16;
+    -fx-pref-height: 16;
+    -fx-border-color: white;
+    -fx-border-width: 2;
+    -fx-border-radius: 8;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.2), 4, 0, 0, 1);
+}
+
+/* ===== 智能体建议栏 ===== */
+.agent-advice-bar {
+    -fx-background-color: linear-gradient(to right, #D7CCC8, #EFEBE9);
+    -fx-border-color: transparent transparent rgba(141, 110, 99, 0.30) transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.agent-advice-icon {
+    -fx-font-size: 16px;
+}
+
+.agent-advice-text {
+    -fx-text-fill: #3E2723;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+}
+
+/* ===== 设置对话框 — 左侧分类栏 ===== */
+.settings-sidebar {
+    -fx-background-color: #F5F0EB;
+    -fx-border-color: transparent rgba(141, 110, 99, 0.25) transparent transparent;
+    -fx-border-width: 0 1 0 0;
+    -fx-padding: 8 0 8 0;
+}
+
+.settings-content {
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 0;
+}
+
+.settings-nav-item {
+    -fx-text-fill: #4E342E;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-cursor: hand;
+    -fx-border-color: transparent transparent transparent transparent;
+    -fx-border-width: 0 0 0 3;
+}
+
+.settings-nav-item-hover {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-text-fill: #3E2723;
+}
+
+.settings-nav-item-active {
+    -fx-background-color: rgba(141, 110, 99, 0.22);
+    -fx-text-fill: #3E2723;
+    -fx-font-weight: 600;
+    -fx-border-color: transparent transparent transparent #8D6E63;
+    -fx-border-width: 0 0 0 3;
+}
+
+/* ===== 个人档案标签页 ===== */
+.profile-tab-pane .tab-header-background {
+    -fx-background-color: #FFFFFF;
+}
+
+.profile-tab-pane .tab {
+    -fx-background-color: transparent;
+    -fx-padding: 8 20 8 20;
+    -fx-cursor: hand;
+}
+
+.profile-tab-pane .tab:selected {
+    -fx-background-color: rgba(141, 110, 99, 0.15);
+    -fx-border-color: transparent transparent #8D6E63 transparent;
+    -fx-border-width: 0 0 2 0;
+}
+
+.profile-tab-pane .tab .tab-label {
+    -fx-text-fill: #4E342E;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+}
+
+.profile-tab-pane .tab:selected .tab-label {
+    -fx-text-fill: #3E2723;
+    -fx-font-weight: 600;
+}
+
+.profile-list-view {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: rgba(141, 110, 99, 0.15);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.profile-list-view .list-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 8 12 8 12;
+}
+
+.profile-list-view .list-cell:hover {
+    -fx-background-color: rgba(141, 110, 99, 0.08);
+}
+
+.profile-list-view .list-cell:selected {
+    -fx-background-color: rgba(141, 110, 99, 0.18);
+}
+
+.profile-list-view .list-cell:selected .label {
+    -fx-text-fill: #3E2723;
+}
+
+.profile-list-view .scroll-bar:vertical {
+    -fx-pref-width: 4;
+    -fx-background-color: transparent;
+}
+
+.profile-list-view .scroll-bar:vertical .thumb {
+    -fx-background-color: rgba(141, 110, 99, 0.30);
+    -fx-background-radius: 2;
+}
+
+.profile-list-view .scroll-bar:vertical .track {
+    -fx-background-color: transparent;
+}
+
+.profile-list-view .list-placeholder {
+    -fx-text-fill: #8D6E63;
+    -fx-font-size: 12px;
+    -fx-font-style: italic;
+}
+
+.profile-hint-label {
+    -fx-text-fill: #795548;
+    -fx-font-size: 12px;
+    -fx-font-style: italic;
+}
+
+.profile-stats-label {
+    -fx-text-fill: #795548;
+    -fx-font-size: 11px;
+    -fx-padding: 8 16 8 16;
+}

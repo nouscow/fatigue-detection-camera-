@@ -293,7 +293,7 @@
 }
 
 .metric-bar .bar {
-    -fx-background-color: #4CAF50;
+    -fx-background-color: #A8E6CF;
     -fx-background-radius: 3;
     -fx-padding: 0;
     -fx-min-height: 12;
@@ -307,11 +307,11 @@
 }
 
 .metric-bar-mild .bar {
-    -fx-background-color: #FF9800;
+    -fx-background-color: #FFD3B6;
 }
 
 .metric-bar-severe .bar {
-    -fx-background-color: #F44336;
+    -fx-background-color: #FF8B94;
 }
 
 .metric-value-text {

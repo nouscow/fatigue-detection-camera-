@@ -27,7 +27,22 @@ public enum Theme {
     MINIMAL("极简纯净", "/css/theme-minimal.css"),
 
     /** 活力橙黄 — 明亮活泼，年轻化风格 */
-    SUNSHINE("活力橙黄", "/css/theme-sunshine.css");
+    SUNSHINE("活力橙黄", "/css/theme-sunshine.css"),
+
+    /** 科技蓝境 — 冷色调科技风，理性专业 */
+    TECHBLUE("科技蓝境", "/css/theme-techblue.css"),
+
+    /** 莫兰迪灰粉 — 低饱和莫兰迪色系，高级灰调 */
+    MORANDI("莫兰迪灰粉", "/css/theme-morandi.css"),
+
+    /** 赛博霓虹（暗色） — 深色底 + 霓虹高饱和点缀 */
+    CYBER("赛博霓虹", "/css/theme-cyber.css"),
+
+    /** 大地暖棕 — 泥土皮革咖啡色调，沉稳温暖 */
+    EARTH("大地暖棕", "/css/theme-earth.css"),
+
+    /** 高对比无障碍 — WCAG AAA 标准，色盲友好 */
+    ACCESSIBLE("高对比无障碍", "/css/theme-accessible.css");
 
     /** 默认主题别名（兼容旧代码） */
     public static final Theme DEFAULT = LAVENDER;
