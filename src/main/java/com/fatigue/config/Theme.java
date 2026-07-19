@@ -14,14 +14,23 @@ package com.fatigue.config;
  */
 public enum Theme {
 
-    /** 默认主题（当前使用的深色薄荷风格） */
-    DEFAULT("默认", "/css/style.css"),
+    /** 薰衣草暖阳（默认主题） — 温暖柔和 */
+    LAVENDER("薰衣草暖阳", "/css/theme-lavender.css"),
 
-    /** 暗色主题（深色背景，低对比度，护眼模式） */
-    DARK("暗色护眼", "/css/theme-dark.css"),
+    /** 深海静谧（暗色主题） — 夜间/低光环境护眼 */
+    DARK("深海静谧", "/css/theme-dark.css"),
 
-    /** 浅色主题（明亮背景，适合白天使用） */
-    LIGHT("浅色明亮", "/css/theme-light.css");
+    /** 森林清新 — 自然绿色调，清新护眼 */
+    FOREST("森林清新", "/css/theme-forest.css"),
+
+    /** 极简纯净 — 黑白灰极简风格，专业严肃 */
+    MINIMAL("极简纯净", "/css/theme-minimal.css"),
+
+    /** 活力橙黄 — 明亮活泼，年轻化风格 */
+    SUNSHINE("活力橙黄", "/css/theme-sunshine.css");
+
+    /** 默认主题别名（兼容旧代码） */
+    public static final Theme DEFAULT = LAVENDER;
 
     /** 主题显示名称（用于设置面板下拉框） */
     private final String displayName;
