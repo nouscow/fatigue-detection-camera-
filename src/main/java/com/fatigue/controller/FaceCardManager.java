@@ -134,7 +134,14 @@ public class FaceCardManager {
         int faceCount = faces.size();
         int displayedCount = 0;
 
-        faceCardHolders.keySet().removeIf(k -> k > faceCount);
+        faceCardHolders.keySet().removeIf(k -> {
+            if (k > faceCount) {
+                FaceCardHolder removed = faceCardHolders.get(k);
+                if (removed != null) faceListPane.getChildren().remove(removed.card);
+                return true;
+            }
+            return false;
+        });
         faceEarHistories.keySet().removeIf(k -> k > faceCount);
         faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
 
