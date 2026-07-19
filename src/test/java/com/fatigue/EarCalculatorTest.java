@@ -316,13 +316,13 @@ class EarCalculatorTest {
         }
 
         @Test
-        @DisplayName("getCalibratedThreshold：基线就绪后返回 baseline × 0.75 与 fallback × 0.8 的较大值")
+        @DisplayName("getCalibratedThreshold：基线就绪后返回 baseline × 0.80 与 fallback × 0.8 的较大值")
         void calibratedThreshold_afterBaselineReady() {
             for (int i = 0; i < 30; i++) {
                 calc.updateBaseline(0.30);
             }
             double threshold = calc.getCalibratedThreshold(0.20);
-            assertEquals(0.225, threshold, 0.001);
+            assertEquals(0.24, threshold, 0.001);
         }
 
         @Test
