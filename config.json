@@ -45,5 +45,8 @@
     "password": "fatigue123",
     "maxPoolSize": 5,
     "fallbackUrl": "jdbc:h2:mem:fatigue;MODE\u003dPostgreSQL"
+  },
+  "ui": {
+    "theme": "DARK"
   }
 }

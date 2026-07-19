@@ -127,6 +127,29 @@
     -fx-background-color: rgba(195, 174, 214, 0.30);
 }
 
+/* ===== 配色切换按钮 ===== */
+.btn-theme {
+    -fx-background-color: transparent;
+    -fx-border-color: rgba(195, 174, 214, 0.30);
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-text-fill: #C3AED6;
+    -fx-font-size: 18px;
+    -fx-cursor: hand;
+    -fx-padding: 0;
+    -fx-alignment: center;
+}
+
+.btn-theme:hover {
+    -fx-background-color: rgba(195, 174, 214, 0.15);
+    -fx-border-color: #C3AED6;
+}
+
+.btn-theme:pressed {
+    -fx-background-color: rgba(195, 174, 214, 0.30);
+}
+
 /* ===== 视频区域 ===== */
 .video-pane {
     -fx-background-color: #2A2540;
