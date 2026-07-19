@@ -13,14 +13,16 @@ import javafx.util.Duration;
 /**
  * 网络状态监测器 - 独立的网络连通性检测组件
  *
- * <p>从 MainController 提取，职责：
+ * <p>
+ * 从 MainController 提取，职责：
  * <ul>
- *   <li>定时检测网络连通性（默认每 10 秒）</li>
- *   <li>更新 UI 指示器（网络状态灯 + 标签）</li>
+ * <li>定时检测网络连通性（默认每 10 秒）</li>
+ * <li>更新 UI 指示器（网络状态灯 + 标签）</li>
  * </ul>
  *
- * <p>OCP 扩展点：可替换 {@link NetworkChecker} 实现以支持不同的检测策略
- *（如 HTTP 探测、DNS 查询、ping 等）。</p>
+ * <p>
+ * OCP 扩展点：可替换 {@link NetworkChecker} 实现以支持不同的检测策略 （如 HTTP 探测、DNS 查询、ping 等）。
+ * </p>
  */
 public class NetworkMonitor {
 
@@ -29,6 +31,7 @@ public class NetworkMonitor {
      */
     @FunctionalInterface
     public interface NetworkChecker {
+
         boolean isNetworkAvailable();
     }
 
@@ -102,7 +105,8 @@ public class NetworkMonitor {
 
     private void updateUI(boolean online) {
         lastKnownStatus = online;
-        if (networkLabel == null || networkDot == null) return;
+        if (networkLabel == null || networkDot == null)
+            return;
 
         if (online) {
             networkLabel.setText("网络: 已连接");

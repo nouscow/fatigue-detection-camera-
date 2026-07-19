@@ -3,15 +3,17 @@ package com.fatigue.model;
 /**
  * 疲劳分析报告 - 聚合一段时间的统计数据
  *
- * <p>此类用于汇总整个监测会话或指定时间段内的疲劳相关统计信息，
- * 可用于生成报告、历史记录或导出分析结果。</p>
+ * <p>
+ * 此类用于汇总整个监测会话或指定时间段内的疲劳相关统计信息， 可用于生成报告、历史记录或导出分析结果。
+ * </p>
  *
- * <p>典型使用场景：
+ * <p>
+ * 典型使用场景：
  * <ul>
- *   <li>会话结束时生成总结报告</li>
- *   <li>定时（如每小时）生成阶段性报告</li>
- *   <li>导出CSV/Excel格式的疲劳历史</li>
- *   <li>UI显示"今日统计"面板</li>
+ * <li>会话结束时生成总结报告</li>
+ * <li>定时（如每小时）生成阶段性报告</li>
+ * <li>导出CSV/Excel格式的疲劳历史</li>
+ * <li>UI显示"今日统计"面板</li>
  * </ul>
  */
 public class FatigueReport {
@@ -52,21 +54,30 @@ public class FatigueReport {
     /**
      * 构造疲劳报告。
      *
-     * @param maxFatigueIdx 最大疲劳指数
-     * @param avgFatigueIdx 平均疲劳指数
-     * @param blinkCount 总眨眼次数
-     * @param durationSec 会话持续时间（秒）
-     * @param finalSt 最终疲劳状态
-     * @param redDurSec RED状态累计时长（秒）
-     * @param yellowDurSec YELLOW状态累计时长（秒）
-     * @param normalDurSec NORMAL状态累计时长（秒）
-     * @param faceDetectCount 检测到人脸的总次数
-     * @param noFaceCount 未检测到人脸的帧数
+     * @param maxFatigueIdx
+     *            最大疲劳指数
+     * @param avgFatigueIdx
+     *            平均疲劳指数
+     * @param blinkCount
+     *            总眨眼次数
+     * @param durationSec
+     *            会话持续时间（秒）
+     * @param finalSt
+     *            最终疲劳状态
+     * @param redDurSec
+     *            RED状态累计时长（秒）
+     * @param yellowDurSec
+     *            YELLOW状态累计时长（秒）
+     * @param normalDurSec
+     *            NORMAL状态累计时长（秒）
+     * @param faceDetectCount
+     *            检测到人脸的总次数
+     * @param noFaceCount
+     *            未检测到人脸的帧数
      */
-    public FatigueReport(double maxFatigueIdx, double avgFatigueIdx, int blinkCount,
-                        long durationSec, FatigueState finalSt,
-                        long redDurSec, long yellowDurSec, long normalDurSec,
-                        long faceDetectCount, long noFaceCount) {
+    public FatigueReport(double maxFatigueIdx, double avgFatigueIdx, int blinkCount, long durationSec,
+            FatigueState finalSt, long redDurSec, long yellowDurSec, long normalDurSec, long faceDetectCount,
+            long noFaceCount) {
         this.maxFatigueIndex = maxFatigueIdx;
         this.avgFatigueIndex = avgFatigueIdx;
         this.totalBlinkCount = blinkCount;
@@ -134,7 +145,8 @@ public class FatigueReport {
      * @return 0-100的百分比值
      */
     public double getRedStatePercentage() {
-        if (sessionDurationSeconds <= 0) return 0.0;
+        if (sessionDurationSeconds <= 0)
+            return 0.0;
         return (double) redStateDurationSeconds / sessionDurationSeconds * 100.0;
     }
 
@@ -144,7 +156,8 @@ public class FatigueReport {
      * @return 0-100的百分比值
      */
     public double getYellowStatePercentage() {
-        if (sessionDurationSeconds <= 0) return 0.0;
+        if (sessionDurationSeconds <= 0)
+            return 0.0;
         return (double) yellowStateDurationSeconds / sessionDurationSeconds * 100.0;
     }
 
@@ -154,7 +167,8 @@ public class FatigueReport {
      * @return 0-100的百分比值
      */
     public double getNormalStatePercentage() {
-        if (sessionDurationSeconds <= 0) return 0.0;
+        if (sessionDurationSeconds <= 0)
+            return 0.0;
         return (double) normalStateDurationSeconds / sessionDurationSeconds * 100.0;
     }
 
@@ -187,17 +201,15 @@ public class FatigueReport {
         sb.append(String.format("YELLOW状态占比: %.1f%%\n", getYellowStatePercentage()));
         sb.append(String.format("NORMAL状态占比: %.1f%%\n", getNormalStatePercentage()));
         sb.append(String.format("人脸检测成功率: %.1f%%\n",
-            getTotalFaceDetections() > 0 ?
-                (double) (totalFaceDetections) / (totalFaceDetections + noFaceFrameCount) * 100.0 : 0.0));
+                getTotalFaceDetections() > 0
+                        ? (double) (totalFaceDetections) / (totalFaceDetections + noFaceFrameCount) * 100.0
+                        : 0.0));
         return sb.toString();
     }
 
     @Override
     public String toString() {
-        return String.format(
-            "FatigueReport{max=%.1f, avg=%.1f, blinks=%d, duration=%s, final=%s}",
-            maxFatigueIndex, avgFatigueIndex, totalBlinkCount,
-            getFormattedDuration(), finalState.getLabel()
-        );
+        return String.format("FatigueReport{max=%.1f, avg=%.1f, blinks=%d, duration=%s, final=%s}", maxFatigueIndex,
+                avgFatigueIndex, totalBlinkCount, getFormattedDuration(), finalState.getLabel());
     }
 }

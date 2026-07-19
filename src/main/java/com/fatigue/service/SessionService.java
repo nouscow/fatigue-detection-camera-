@@ -13,14 +13,18 @@ import org.slf4j.LoggerFactory;
 /**
  * 会话管理服务 — 管理监测会话的生命周期与记录缓冲。
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>创建/结束监测会话（Session）</li>
- *   <li>缓冲帧数据为记录（Record），定期批量刷新</li>
- *   <li>跟踪当前识别到的人（lastIdentifiedPerson）</li>
+ * <li>创建/结束监测会话（Session）</li>
+ * <li>缓冲帧数据为记录（Record），定期批量刷新</li>
+ * <li>跟踪当前识别到的人（lastIdentifiedPerson）</li>
  * </ul>
  *
- * <p>从 MainController 提取（阶段二 2d），原 startNewSession / endCurrentSession / bufferCurrentRecord。</p>
+ * <p>
+ * 从 MainController 提取（阶段二 2d），原 startNewSession / endCurrentSession /
+ * bufferCurrentRecord。
+ * </p>
  */
 public class SessionService {
 
@@ -45,7 +49,8 @@ public class SessionService {
     /**
      * 构造会话服务。
      *
-     * @param dbManager 数据库管理器
+     * @param dbManager
+     *            数据库管理器
      */
     public SessionService(DatabaseManager dbManager) {
         this.dbManager = dbManager;
@@ -66,8 +71,7 @@ public class SessionService {
             }
 
             faceDataRepository = new FaceDataRepository(dbManager);
-            logger.info("FaceDataRepository 已初始化{}",
-                    dbManager.isUsingFallback() ? "（H2 降级模式）" : "");
+            logger.info("FaceDataRepository 已初始化{}", dbManager.isUsingFallback() ? "（H2 降级模式）" : "");
             return true;
         } catch (Exception e) {
             logger.error("数据库初始化失败", e);
@@ -79,10 +83,12 @@ public class SessionService {
     /**
      * 创建新的监测会话。
      *
-     * @param monitorStartTime 监测开始时间戳（用于会话关联）
+     * @param monitorStartTime
+     *            监测开始时间戳（用于会话关联）
      */
     public void startNewSession(long monitorStartTime) {
-        if (faceDataRepository == null) return;
+        if (faceDataRepository == null)
+            return;
         try {
             currentSession = new Session();
             if (lastIdentifiedPerson != null) {
@@ -102,11 +108,14 @@ public class SessionService {
     /**
      * 结束当前监测会话，汇总统计数据并写入数据库。
      *
-     * @param monitorStartTime 监测开始时间戳
-     * @param currentState     当前疲劳状态
+     * @param monitorStartTime
+     *            监测开始时间戳
+     * @param currentState
+     *            当前疲劳状态
      */
     public void endCurrentSession(long monitorStartTime, FatigueState currentState) {
-        if (faceDataRepository == null || currentSession == null) return;
+        if (faceDataRepository == null || currentSession == null)
+            return;
         try {
             // 刷新缓冲区中剩余的 Record
             int flushed = faceDataRepository.flushRecords();
@@ -115,8 +124,7 @@ public class SessionService {
             }
 
             // 汇总会话统计
-            long elapsed = monitorStartTime > 0
-                    ? (System.currentTimeMillis() - monitorStartTime) / 1000 : 0;
+            long elapsed = monitorStartTime > 0 ? (System.currentTimeMillis() - monitorStartTime) / 1000 : 0;
             currentSession.setDurationSeconds(elapsed);
             currentSession.setEndTime(java.time.LocalDateTime.now());
             currentSession.setFinalState(currentState.name());
@@ -136,18 +144,12 @@ public class SessionService {
      * 将当前帧数据缓冲为 Record（定期批量刷新）。
      */
     public void bufferCurrentRecord(PipelineResult result) {
-        if (faceDataRepository == null || currentSession == null) return;
+        if (faceDataRepository == null || currentSession == null)
+            return;
         try {
-            Record record = new Record(
-                    currentSession.getId(),
-                    result.getDetectedFaces().size(),
-                    result.getAverageEar(),
-                    result.isEarValid(),
-                    result.getFatigueIndex(),
-                    result.getFatigueState().name(),
-                    result.getBestFaceQuality().name(),
-                    result.getConfidence()
-            );
+            Record record = new Record(currentSession.getId(), result.getDetectedFaces().size(), result.getAverageEar(),
+                    result.isEarValid(), result.getFatigueIndex(), result.getFatigueState().name(),
+                    result.getBestFaceQuality().name(), result.getConfidence());
             faceDataRepository.bufferRecord(record);
 
             // 定期刷新
@@ -164,17 +166,20 @@ public class SessionService {
     /**
      * 更新当前识别到的人。
      *
-     * <p>如果识别到新的人，更新 lastIdentifiedPerson 并关联到当前会话。</p>
+     * <p>
+     * 如果识别到新的人，更新 lastIdentifiedPerson 并关联到当前会话。
+     * </p>
      *
-     * @param identified 新识别到的人（null 表示未识别到）
+     * @param identified
+     *            新识别到的人（null 表示未识别到）
      */
     public void updateIdentifiedPerson(Person identified) {
-        if (identified != null && (lastIdentifiedPerson == null ||
-                !identified.getId().equals(lastIdentifiedPerson.getId()))) {
+        if (identified != null
+                && (lastIdentifiedPerson == null || !identified.getId().equals(lastIdentifiedPerson.getId()))) {
             lastIdentifiedPerson = identified;
             // 如果当前会话尚未关联 personId，仅更新 person_id（不覆盖统计数据）
-            if (currentSession != null &&
-                    (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
+            if (currentSession != null
+                    && (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
                 currentSession.setPersonId(identified.getId());
                 if (faceDataRepository != null) {
                     faceDataRepository.updateSessionPersonId(currentSession.getId(), identified.getId());
@@ -194,8 +199,16 @@ public class SessionService {
 
     // ========== Getters ==========
 
-    public FaceDataRepository getRepository() { return faceDataRepository; }
-    public Session getCurrentSession() { return currentSession; }
-    public Person getLastIdentifiedPerson() { return lastIdentifiedPerson; }
-    public boolean isAvailable() { return faceDataRepository != null; }
+    public FaceDataRepository getRepository() {
+        return faceDataRepository;
+    }
+    public Session getCurrentSession() {
+        return currentSession;
+    }
+    public Person getLastIdentifiedPerson() {
+        return lastIdentifiedPerson;
+    }
+    public boolean isAvailable() {
+        return faceDataRepository != null;
+    }
 }

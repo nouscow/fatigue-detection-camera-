@@ -26,17 +26,19 @@ import java.util.Queue;
 /**
  * 多脸监测卡片列表管理器 - 独立的 UI 组件
  *
- * <p>从 MainController 提取，职责：
+ * <p>
+ * 从 MainController 提取，职责：
  * <ul>
- *   <li>维护每张脸的 EAR 历史和疲劳指数缓存</li>
- *   <li>复用 FaceCardHolder 缓存 UI 节点，避免每帧重建</li>
- *   <li>根据疲劳状态动态更新卡片样式</li>
+ * <li>维护每张脸的 EAR 历史和疲劳指数缓存</li>
+ * <li>复用 FaceCardHolder 缓存 UI 节点，避免每帧重建</li>
+ * <li>根据疲劳状态动态更新卡片样式</li>
  * </ul>
  *
- * <p>OCP 扩展点：
+ * <p>
+ * OCP 扩展点：
  * <ul>
- *   <li>可通过替换 {@link CardFactory} 自定义卡片 UI 布局</li>
- *   <li>可扩展为支持不同类型的监测卡片（如心率卡片、血氧卡片）</li>
+ * <li>可通过替换 {@link CardFactory} 自定义卡片 UI 布局</li>
+ * <li>可扩展为支持不同类型的监测卡片（如心率卡片、血氧卡片）</li>
  * </ul>
  */
 public class FaceCardManager {
@@ -45,6 +47,7 @@ public class FaceCardManager {
      * 卡片工厂接口 - 支持自定义卡片 UI 布局。
      */
     public interface CardFactory {
+
         FaceCardHolder createCard(int faceNum);
     }
 
@@ -72,8 +75,8 @@ public class FaceCardManager {
     private double currentSmoothedEar = 0.0;
     private boolean currentEarValid = false;
 
-    public FaceCardManager(VBox faceListPane, EarCalculator earCalculator,
-                           FatigueJudge fatigueJudge, FrameProcessingService frameProcessingService) {
+    public FaceCardManager(VBox faceListPane, EarCalculator earCalculator, FatigueJudge fatigueJudge,
+            FrameProcessingService frameProcessingService) {
         this.faceListPane = faceListPane;
         this.earCalculator = earCalculator;
         this.fatigueJudge = fatigueJudge;
@@ -91,11 +94,14 @@ public class FaceCardManager {
     /**
      * 更新多脸监测卡片列表。
      *
-     * @param faces 检测到的人脸列表
-     * @param faceIdentities 人脸识别结果映射
+     * @param faces
+     *            检测到的人脸列表
+     * @param faceIdentities
+     *            人脸识别结果映射
      */
     public int updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
-        if (faceListPane == null) return 0;
+        if (faceListPane == null)
+            return 0;
 
         if (faces == null || faces.isEmpty()) {
             faceListPane.getChildren().clear();
@@ -137,7 +143,8 @@ public class FaceCardManager {
         faceCardHolders.keySet().removeIf(k -> {
             if (k > faceCount) {
                 FaceCardHolder removed = faceCardHolders.get(k);
-                if (removed != null) faceListPane.getChildren().remove(removed.card);
+                if (removed != null)
+                    faceListPane.getChildren().remove(removed.card);
                 return true;
             }
             return false;
@@ -148,7 +155,8 @@ public class FaceCardManager {
         if (faceListPane.getChildren().isEmpty() && !faceCardHolders.isEmpty()) {
             for (int i = 1; i <= faceCount; i++) {
                 FaceCardHolder h = faceCardHolders.get(i);
-                if (h != null) faceListPane.getChildren().add(h.card);
+                if (h != null)
+                    faceListPane.getChildren().add(h.card);
             }
         }
 
@@ -156,8 +164,7 @@ public class FaceCardManager {
             FaceLandmarks face = faces.get(fi);
 
             // 过滤低质量人脸：只展示 MEDIUM 及以上质量的人脸
-            if (face.getQuality() == FaceQuality.LOW
-                    || face.getQuality() == FaceQuality.INVALID) {
+            if (face.getQuality() == FaceQuality.LOW || face.getQuality() == FaceQuality.INVALID) {
                 continue;
             }
 
@@ -176,8 +183,7 @@ public class FaceCardManager {
                 boolean faceEarValid = (avgEar >= 0);
 
                 Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-                double earThreshold = earCalculator.getAdaptiveThreshold(
-                        AppConfig.getInstance().getEarThreshold());
+                double earThreshold = earCalculator.getAdaptiveThreshold(AppConfig.getInstance().getEarThreshold());
                 if (faceEarValid) {
                     history.add(avgEar < earThreshold);
                     while (history.size() > windowSize) {
@@ -185,8 +191,7 @@ public class FaceCardManager {
                     }
                 }
                 long closedFrames = history.stream().filter(b -> b).count();
-                faceFatigueIndex = history.isEmpty() ? 0.0 :
-                        (double) closedFrames / history.size() * 100.0;
+                faceFatigueIndex = history.isEmpty() ? 0.0 : (double) closedFrames / history.size() * 100.0;
             }
             faceFatigueIndices.put(faceNum, faceFatigueIndex);
 
@@ -305,7 +310,8 @@ public class FaceCardManager {
     }
 
     private String getEmptyStateMessage() {
-        if (frameProcessingService == null) return "暂无检测到人脸";
+        if (frameProcessingService == null)
+            return "暂无检测到人脸";
         com.fatigue.model.OcclusionHint hint = frameProcessingService.getCurrentOcclusionHint();
         return hint.getMessage().isEmpty() ? "暂无检测到人脸" : hint.getMessage();
     }
@@ -316,6 +322,7 @@ public class FaceCardManager {
      * 人脸卡片 UI 节点持有者。
      */
     private static class FaceCardHolder {
+
         final VBox card;
         final Label nameLabel;
         final Label stateLabel;
@@ -323,8 +330,8 @@ public class FaceCardManager {
         final Label progressLabel;
         final Label earLabel;
 
-        FaceCardHolder(VBox card, Label nameLabel, Label stateLabel,
-                       ProgressBar progressBar, Label progressLabel, Label earLabel) {
+        FaceCardHolder(VBox card, Label nameLabel, Label stateLabel, ProgressBar progressBar, Label progressLabel,
+                Label earLabel) {
             this.card = card;
             this.nameLabel = nameLabel;
             this.stateLabel = stateLabel;

@@ -8,19 +8,29 @@ import java.util.List;
 /**
  * 人脸关键点数据类
  *
- * <p>封装 MediaPipe Face Mesh 输出的 478 个面部关键点坐标，
- * 并提供眼部、嘴部关键点的快捷访问方法。</p>
+ * <p>
+ * 封装 MediaPipe Face Mesh 输出的 478 个面部关键点坐标， 并提供眼部、嘴部关键点的快捷访问方法。
+ * </p>
  *
- * <p>MediaPipe Face Mesh 关键点索引参考：
+ * <p>
+ * MediaPipe Face Mesh 关键点索引参考：
  * <ul>
- *   <li>左眼轮廓：33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246</li>
- *   <li>右眼轮廓：362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398</li>
- *   <li>左眼 EAR 6点：33(左角), 160(上1), 158(上2), 133(右角), 153(下1), 145(下2) — 参考值，可调整</li>
- *   <li>右眼 EAR 6点：362(左角), 385(上1), 387(上2), 263(右角), 373(下1), 374(下2) — 参考值，可调整</li>
+ * <li>左眼轮廓：33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160,
+ * 161, 246</li>
+ * <li>右眼轮廓：362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386,
+ * 385, 384, 398</li>
+ * <li>左眼 EAR 6点：33(左角), 160(上1), 158(上2), 133(右角), 153(下1), 145(下2) —
+ * 参考值，可调整</li>
+ * <li>右眼 EAR 6点：362(左角), 385(上1), 387(上2), 263(右角), 373(下1), 374(下2) —
+ * 参考值，可调整</li>
  * </ul>
  *
- * <p>【李】在 FaceDetector 中构造此对象，在 EarCalculator 中消费。</p>
- * <p>【樊】如需在画面上绘制关键点，遍历 {@link #getAllPoints()} 即可。</p>
+ * <p>
+ * 【李】在 FaceDetector 中构造此对象，在 EarCalculator 中消费。
+ * </p>
+ * <p>
+ * 【樊】如需在画面上绘制关键点，遍历 {@link #getAllPoints()} 即可。
+ * </p>
  */
 public class FaceLandmarks {
 
@@ -30,6 +40,7 @@ public class FaceLandmarks {
      * 单个关键点坐标（归一化到 0.0–1.0 范围，需乘以画面宽高得到像素坐标）
      */
     public record Point(double x, double y, double z) {
+
         public Point(double x, double y) {
             this(x, y, 0);
         }
@@ -72,9 +83,11 @@ public class FaceLandmarks {
     /**
      * 按 MediaPipe 索引获取关键点（像素坐标）。
      *
-     * @param index 关键点索引（0–477）
+     * @param index
+     *            关键点索引（0–477）
      * @return 像素坐标的 Point
-     * @throws IndexOutOfBoundsException 索引越界时抛出
+     * @throws IndexOutOfBoundsException
+     *             索引越界时抛出
      */
     public Point getPoint(int index) {
         Point p = allPoints.get(index);
@@ -85,8 +98,12 @@ public class FaceLandmarks {
 
     /**
      * 左眼 EAR 关键点索引（8 点，3 对垂直距离）。
-     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(上3/中), P5(右角), P6(下3/中), P7(下2), P8(下1)</p>
-     * <p>3 对垂直：P2-P8, P3-P7, P4-P6；水平：P1-P5</p>
+     * <p>
+     * 顺序：P1(左角), P2(上1), P3(上2), P4(上3/中), P5(右角), P6(下3/中), P7(下2), P8(下1)
+     * </p>
+     * <p>
+     * 3 对垂直：P2-P8, P3-P7, P4-P6；水平：P1-P5
+     * </p>
      */
     public static final int[] LEFT_EYE_INDICES = {33, 160, 158, 153, 133, 154, 145, 144};
 
@@ -94,18 +111,18 @@ public class FaceLandmarks {
     public static final int[] RIGHT_EYE_INDICES = {362, 385, 387, 373, 263, 374, 380, 381};
 
     /** 左眼完整轮廓关键点索引（MediaPipe Face Mesh 标准，16 个点） */
-    public static final int[] LEFT_EYE_CONTOUR_INDICES = {
-            33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246
-    };
+    public static final int[] LEFT_EYE_CONTOUR_INDICES = {33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159,
+            160, 161, 246};
 
     /** 右眼完整轮廓关键点索引（MediaPipe Face Mesh 标准，16 个点） */
-    public static final int[] RIGHT_EYE_CONTOUR_INDICES = {
-            362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398
-    };
+    public static final int[] RIGHT_EYE_CONTOUR_INDICES = {362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387,
+            386, 385, 384, 398};
 
     /**
      * 获取左眼 EAR 计算所需的 8 个关键点（像素坐标）。
-     * <p>顺序：P1(左角), P2(上1), P3(上2), P4(上3), P5(右角), P6(下3), P7(下2), P8(下1)</p>
+     * <p>
+     * 顺序：P1(左角), P2(上1), P3(上2), P4(上3), P5(右角), P6(下3), P7(下2), P8(下1)
+     * </p>
      */
     public Point[] getLeftEyePoints() {
         return getPointsByIndices(LEFT_EYE_INDICES);
@@ -148,15 +165,18 @@ public class FaceLandmarks {
     /**
      * 判断指定眼部关键点是否有效（未被遮挡且在画面内）。
      *
-     * <p>MediaPipe Face Mesh 无论眼睛是否被遮挡都会输出关键点，
-     * 遮挡时关键点会聚集在很小区域或偏离正常位置。
-     * 此方法通过检查关键点的空间分布范围、画面边界和 z 深度一致性来判断有效性。</p>
+     * <p>
+     * MediaPipe Face Mesh 无论眼睛是否被遮挡都会输出关键点， 遮挡时关键点会聚集在很小区域或偏离正常位置。
+     * 此方法通过检查关键点的空间分布范围、画面边界和 z 深度一致性来判断有效性。
+     * </p>
      *
-     * @param eyeIndices 眼部关键点索引数组
+     * @param eyeIndices
+     *            眼部关键点索引数组
      * @return true 表示眼部关键点有效（可见且在画面内）
      */
     public boolean isValidEyePoints(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 3) return false;
+        if (eyeIndices == null || eyeIndices.length < 3)
+            return false;
 
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
@@ -168,15 +188,18 @@ public class FaceLandmarks {
 
             // 检查是否在归一化坐标范围内（允许微小越界）
             if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05) {
-                logger.debug("眼部验证失败: 索引{} 越界 ({}, {})",
-                        idx, String.format("%.4f", x), String.format("%.4f", y));
+                logger.debug("眼部验证失败: 索引{} 越界 ({}, {})", idx, String.format("%.4f", x), String.format("%.4f", y));
                 return false; // 关键点超出画面范围
             }
 
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
+            if (y < minY)
+                minY = y;
+            if (y > maxY)
+                maxY = y;
         }
 
         double spreadX = maxX - minX;
@@ -189,8 +212,7 @@ public class FaceLandmarks {
         if (spreadX < 0.003 || spreadY < 0.003) {
             // 输出诊断信息：帮助判断是阈值太严还是关键点确实异常
             StringBuilder sb = new StringBuilder();
-            sb.append(String.format("眼部验证失败: spreadX=%.4f, spreadY=%.4f",
-                    spreadX, spreadY));
+            sb.append(String.format("眼部验证失败: spreadX=%.4f, spreadY=%.4f", spreadX, spreadY));
             sb.append(" | 关键点: ");
             for (int i = 0; i < Math.min(eyeIndices.length, 4); i++) {
                 Point p = allPoints.get(eyeIndices[i]);
@@ -207,13 +229,13 @@ public class FaceLandmarks {
             double eyeNoseDist = eyeCenterY - noseTipY; // 正常为负值（眼睛在鼻子上方）
 
             if (eyeNoseDist > 0.05) {
-                logger.debug("眼部验证失败(仰视跳点): eyeNoseDist={} (eyeY={}, noseY={})",
-                        String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
+                logger.debug("眼部验证失败(仰视跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
+                        String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
             if (eyeNoseDist < -0.22) {
-                logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})",
-                        String.format("%.4f", eyeNoseDist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
+                logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
+                        String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
 
@@ -224,8 +246,8 @@ public class FaceLandmarks {
                 double eyeMouthDist = mouthY - eyeCenterY; // 正值（嘴在眼睛下方）
                 double ratio = -eyeNoseDist / eyeMouthDist; // 正值
                 if (ratio > 0.7) {
-                    logger.debug("眼部验证失败(比例异常): ratio={}, eyeNose={}, eyeMouth={}",
-                            String.format("%.4f", ratio), String.format("%.4f", eyeNoseDist), String.format("%.4f", -eyeMouthDist));
+                    logger.debug("眼部验证失败(比例异常): ratio={}, eyeNose={}, eyeMouth={}", String.format("%.4f", ratio),
+                            String.format("%.4f", eyeNoseDist), String.format("%.4f", -eyeMouthDist));
                     return false;
                 }
             }
@@ -238,13 +260,13 @@ public class FaceLandmarks {
             double noseTipX = allPoints.get(1).x();
             double eyeCenterX = (minX + maxX) / 2.0;
             if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
-                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+0.02={}",
-                        String.format("%.4f", eyeCenterX), String.format("%.4f", noseTipX + 0.02));
+                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+0.02={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX + 0.02));
                 return false;
             }
             if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
-                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-0.02={}",
-                        String.format("%.4f", eyeCenterX), String.format("%.4f", noseTipX - 0.02));
+                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-0.02={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX - 0.02));
                 return false;
             }
         }
@@ -292,18 +314,22 @@ public class FaceLandmarks {
     /**
      * 检查眼部关键点与鼻部的空间关系，检测关键点是否误跳到鼻孔或额头。
      *
-     * <p>MediaPipe Face Mesh 在极端俯仰角时，眼部 landmark 可能跳到非眼部区域：
+     * <p>
+     * MediaPipe Face Mesh 在极端俯仰角时，眼部 landmark 可能跳到非眼部区域：
      * <ul>
-     *   <li>仰视 → 关键点跳至鼻孔（eyeCenterY ≈ noseY）</li>
-     *   <li>俯视 → 关键点跳至额头（eyeCenterY ≪ noseY）</li>
+     * <li>仰视 → 关键点跳至鼻孔（eyeCenterY ≈ noseY）</li>
+     * <li>俯视 → 关键点跳至额头（eyeCenterY ≪ noseY）</li>
      * </ul>
-     * 此方法通过眼部中心与鼻 tip 的垂直距离来判定。</p>
+     * 此方法通过眼部中心与鼻 tip 的垂直距离来判定。
+     * </p>
      *
-     * @param eyeIndices 眼部关键点索引数组（左眼或右眼）
+     * @param eyeIndices
+     *            眼部关键点索引数组（左眼或右眼）
      * @return true 表示眼-鼻空间关系正常
      */
     public boolean checkEyeNoseRelationship(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1) return true;
+        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1)
+            return true;
 
         Point noseTip = allPoints.get(1); // 鼻 tip
         double eyeCenterY = computeEyeCenter(eyeIndices).y();
@@ -313,8 +339,8 @@ public class FaceLandmarks {
         // 仰视跳点到鼻孔：dist 为明显正值（眼睛中心明显低于鼻子）
         // 阈值放宽到 0.05，避免正常仰头时误拒（实测仰头可达 0.04）
         if (dist > 0.05) {
-            logger.debug("眼-鼻关系异常(仰视跳点): dist={} (eyeY={}, noseY={})",
-                    String.format("%.4f", dist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
+            logger.debug("眼-鼻关系异常(仰视跳点): dist={} (eyeY={}, noseY={})", String.format("%.4f", dist),
+                    String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
             return false;
         }
 
@@ -322,8 +348,8 @@ public class FaceLandmarks {
         // 阈值 -0.25：与 isValidEyePoints()/assessQuality() 同步（三处一致）
         // 正常低头可达 -0.20，15° 俯角约 -0.22，-0.25 拦截跳点到额头的情况
         if (dist < -0.25) {
-            logger.debug("眼-鼻关系异常(俯视跳点): dist={} (eyeY={}, noseY={})",
-                    String.format("%.4f", dist), String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
+            logger.debug("眼-鼻关系异常(俯视跳点): dist={} (eyeY={}, noseY={})", String.format("%.4f", dist),
+                    String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
             return false;
         }
 
@@ -337,15 +363,18 @@ public class FaceLandmarks {
     /**
      * 检查眼部关键点是否落在鼻部区域（鼻孔误检）。
      *
-     * <p>当一只眼睛被遮挡时，MediaPipe 可能将鼻孔暗区识别为"另一只眼睛"。
-     * 通过鼻尖（index 1）和两侧鼻翼（index 129, 358）构建鼻部区域中心，
-     * 检查眼部中心是否在鼻部区域 ± 0.03 范围内来排除这种误检。</p>
+     * <p>
+     * 当一只眼睛被遮挡时，MediaPipe 可能将鼻孔暗区识别为"另一只眼睛"。 通过鼻尖（index 1）和两侧鼻翼（index 129,
+     * 358）构建鼻部区域中心， 检查眼部中心是否在鼻部区域 ± 0.03 范围内来排除这种误检。
+     * </p>
      *
-     * @param eyeIndices 眼部关键点索引数组
+     * @param eyeIndices
+     *            眼部关键点索引数组
      * @return true 表示眼部关键点在鼻部区域（是误检，应拒绝）
      */
     public boolean isInNoseRegion(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1) return false;
+        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1)
+            return false;
 
         // 构建鼻部区域中心：鼻尖 + 左鼻翼 + 右鼻翼的质心
         Point noseTip = allPoints.get(1);
@@ -370,9 +399,9 @@ public class FaceLandmarks {
 
         boolean inNoseRegion = dx < 0.03 && dy < 0.03;
         if (inNoseRegion) {
-            logger.debug("眼部关键点落在鼻部区域: eyeCenter=({},{}), noseCenter=({},{})",
-                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", eyeCenter.y()),
-                    String.format("%.4f", noseCenterX), String.format("%.4f", noseCenterY));
+            logger.debug("眼部关键点落在鼻部区域: eyeCenter=({},{}), noseCenter=({},{})", String.format("%.4f", eyeCenter.x()),
+                    String.format("%.4f", eyeCenter.y()), String.format("%.4f", noseCenterX),
+                    String.format("%.4f", noseCenterY));
         }
         return inNoseRegion;
     }
@@ -380,14 +409,17 @@ public class FaceLandmarks {
     /**
      * 检查左右眼是否在鼻子的正确两侧。
      *
-     * <p>左眼中心 X 应 < 鼻尖 X，右眼中心 X 应 > 鼻尖 X。
-     * 如果某只眼的中心跑到了鼻子另一侧，说明关键点误检。</p>
+     * <p>
+     * 左眼中心 X 应 < 鼻尖 X，右眼中心 X 应 > 鼻尖 X。 如果某只眼的中心跑到了鼻子另一侧，说明关键点误检。
+     * </p>
      *
-     * @param eyeIndices 眼部关键点索引数组
+     * @param eyeIndices
+     *            眼部关键点索引数组
      * @return true 表示左右位置正确
      */
     public boolean checkLeftRightEyePosition(int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1) return true;
+        if (eyeIndices == null || eyeIndices.length < 3 || allPoints.size() <= 1)
+            return true;
 
         Point noseTip = allPoints.get(1);
         Point eyeCenter = computeEyeCenter(eyeIndices);
@@ -397,14 +429,14 @@ public class FaceLandmarks {
         boolean isLeftEye = (eyeIndices == LEFT_EYE_INDICES);
 
         if (isLeftEye && eyeCenter.x() > noseTip.x() + 0.02) {
-            logger.debug("左眼位置异常: eyeCenterX={} > noseX={}",
-                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", noseTip.x()));
+            logger.debug("左眼位置异常: eyeCenterX={} > noseX={}", String.format("%.4f", eyeCenter.x()),
+                    String.format("%.4f", noseTip.x()));
             return false;
         }
 
         if (!isLeftEye && eyeCenter.x() < noseTip.x() - 0.02) {
-            logger.debug("右眼位置异常: eyeCenterX={} < noseX={}",
-                    String.format("%.4f", eyeCenter.x()), String.format("%.4f", noseTip.x()));
+            logger.debug("右眼位置异常: eyeCenterX={} < noseX={}", String.format("%.4f", eyeCenter.x()),
+                    String.format("%.4f", noseTip.x()));
             return false;
         }
 
@@ -414,15 +446,21 @@ public class FaceLandmarks {
     /**
      * 计算 EAR 8 点质心与轮廓 16 点质心的欧氏距离。
      *
-     * <p>用于绘制层判断轮廓可靠性：距离较小时轮廓可信，距离大时轮廓不可靠。</p>
+     * <p>
+     * 用于绘制层判断轮廓可靠性：距离较小时轮廓可信，距离大时轮廓不可靠。
+     * </p>
      *
-     * @param earIndices EAR 关键点索引（8 点）
-     * @param contourIndices 轮廓关键点索引（16 点）
+     * @param earIndices
+     *            EAR 关键点索引（8 点）
+     * @param contourIndices
+     *            轮廓关键点索引（16 点）
      * @return 两组质心的欧氏距离（归一化坐标）；参数无效时返回 0
      */
     public double computeEyeContourCentroidDistance(int[] earIndices, int[] contourIndices) {
-        if (earIndices == null || earIndices.length < 3) return 0;
-        if (contourIndices == null || contourIndices.length < 3) return 0;
+        if (earIndices == null || earIndices.length < 3)
+            return 0;
+        if (contourIndices == null || contourIndices.length < 3)
+            return 0;
 
         Point earCenter = computeCentroid(earIndices);
         Point contourCenter = computeCentroid(contourIndices);
@@ -435,26 +473,33 @@ public class FaceLandmarks {
     /**
      * 检查 EAR 8 点与轮廓 16 点的空间一致性。
      *
-     * <p>双重验证（bbox 包含 + 质心距离），解决仰视时 EAR 点落在轮廓框外的问题：
+     * <p>
+     * 双重验证（bbox 包含 + 质心距离），解决仰视时 EAR 点落在轮廓框外的问题：
      * <ol>
-     *   <li>Bbox 包含检查：EAR 质心是否在轮廓包围盒（含 50% 容差）内</li>
-     *   <li>质心距离检查：EAR 质心与轮廓质心的欧氏距离是否在合理范围内</li>
+     * <li>Bbox 包含检查：EAR 质心是否在轮廓包围盒（含 50% 容差）内</li>
+     * <li>质心距离检查：EAR 质心与轮廓质心的欧氏距离是否在合理范围内</li>
      * </ol>
-     * 任一检查通过即视为一致（OR 逻辑），避免仰视角度下 bbox 容差不足导致的误拒。</p>
+     * 任一检查通过即视为一致（OR 逻辑），避免仰视角度下 bbox 容差不足导致的误拒。
+     * </p>
      *
-     * @param earIndices     EAR 关键点索引（8 点）
-     * @param contourIndices 轮廓关键点索引（16 点）
+     * @param earIndices
+     *            EAR 关键点索引（8 点）
+     * @param contourIndices
+     *            轮廓关键点索引（16 点）
      * @return EAR 与轮廓空间一致时返回 true；参数无效时返回 false
      */
     public boolean isEyeContourConsistent(int[] earIndices, int[] contourIndices) {
-        if (earIndices == null || earIndices.length < 3) return false;
-        if (contourIndices == null || contourIndices.length < 3) return false;
+        if (earIndices == null || earIndices.length < 3)
+            return false;
+        if (contourIndices == null || contourIndices.length < 3)
+            return false;
 
         // 检查 1: Bbox 包含检查（含 50% 外扩容差）
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (int idx : contourIndices) {
-            if (idx >= allPoints.size()) continue;
+            if (idx >= allPoints.size())
+                continue;
             Point p = allPoints.get(idx);
             minX = Math.min(minX, p.x());
             maxX = Math.max(maxX, p.x());
@@ -470,7 +515,8 @@ public class FaceLandmarks {
         boolean bboxConsistent = earCenter.x() >= minX - padX && earCenter.x() <= maxX + padX
                 && earCenter.y() >= minY - padY && earCenter.y() <= maxY + padY;
 
-        if (bboxConsistent) return true;
+        if (bboxConsistent)
+            return true;
 
         // 检查 2: 质心距离检查（仰视时 bbox 容差不足的兜底）
         // 正常眼睛 EAR 质心与轮廓质心距离 < 0.06，仰视偏移时可达 0.08
@@ -505,12 +551,15 @@ public class FaceLandmarks {
     /**
      * 计算嘴部中心 Y 坐标（归一化）。
      *
-     * <p>使用 MediaPipe 上唇（index 13）和下唇（index 14）的中点。</p>
+     * <p>
+     * 使用 MediaPipe 上唇（index 13）和下唇（index 14）的中点。
+     * </p>
      *
      * @return 嘴部中心 Y 坐标；关键点不可用时返回 -1
      */
     public double computeMouthCenterY() {
-        if (allPoints.size() <= 14) return -1;
+        if (allPoints.size() <= 14)
+            return -1;
         double upperLipY = allPoints.get(13).y();
         double lowerLipY = allPoints.get(14).y();
         return (upperLipY + lowerLipY) / 2.0;

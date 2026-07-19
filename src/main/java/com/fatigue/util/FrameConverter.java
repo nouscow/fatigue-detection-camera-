@@ -15,22 +15,29 @@ import com.fatigue.config.AppConfig;
 /**
  * JavaCV Frame → JavaFX Image 转换器
  *
- * <p>摄像头采集到的帧是 JavaCV 的 {@link Frame} 格式（底层是 OpenCV Mat），
- * JavaFX 的 {@link javafx.scene.image.ImageView} 只能显示 {@link Image}，
- * 因此需要做格式转换。</p>
+ * <p>
+ * 摄像头采集到的帧是 JavaCV 的 {@link Frame} 格式（底层是 OpenCV Mat）， JavaFX 的
+ * {@link javafx.scene.image.ImageView} 只能显示 {@link Image}， 因此需要做格式转换。
+ * </p>
  *
- * <p>转换流程：
+ * <p>
+ * 转换流程：
  * <ol>
- *   <li>Frame → OpenCV Mat（通过 OpenCVFrameConverter）</li>
- *   <li>Mat BGR → Mat RGB（OpenCV 默认 BGR，JavaFX 需要 RGB）</li>
- *   <li>Mat RGB → byte[] → WritableImage（通过 PixelWriter）</li>
+ * <li>Frame → OpenCV Mat（通过 OpenCVFrameConverter）</li>
+ * <li>Mat BGR → Mat RGB（OpenCV 默认 BGR，JavaFX 需要 RGB）</li>
+ * <li>Mat RGB → byte[] → WritableImage（通过 PixelWriter）</li>
  * </ol>
  *
- * <p>【性能提示】避免每帧都 new WritableImage，应复用同一实例。
- * 本类内部缓存了 rgbMat 和 WritableImage，只需首次创建。</p>
+ * <p>
+ * 【性能提示】避免每帧都 new WritableImage，应复用同一实例。 本类内部缓存了 rgbMat 和 WritableImage，只需首次创建。
+ * </p>
  *
- * <p>【李】在 CameraService 的采集循环中调用 {@link #convert(Frame)} 拿到 JavaFX Image。</p>
- * <p>【樊】在 MainController 中将返回的 Image 设置到 ImageView。</p>
+ * <p>
+ * 【李】在 CameraService 的采集循环中调用 {@link #convert(Frame)} 拿到 JavaFX Image。
+ * </p>
+ * <p>
+ * 【樊】在 MainController 中将返回的 Image 设置到 ImageView。
+ * </p>
  */
 public class FrameConverter {
 
@@ -52,11 +59,13 @@ public class FrameConverter {
     /**
      * 将 JavaCV Frame 转换为 JavaFX Image。
      *
-     * <p>注意：此方法返回的 Image 是内部缓存的 WritableImage，
-     * 每次调用都会覆盖其内容。如果需要在别处保留某一帧的快照，
-     * 请调用 {@code SnapshotParameters} 截图。</p>
+     * <p>
+     * 注意：此方法返回的 Image 是内部缓存的 WritableImage， 每次调用都会覆盖其内容。如果需要在别处保留某一帧的快照， 请调用
+     * {@code SnapshotParameters} 截图。
+     * </p>
      *
-     * @param frame JavaCV 采集到的原始帧
+     * @param frame
+     *            JavaCV 采集到的原始帧
      * @return 可直接设置到 ImageView 的 JavaFX Image，转换失败返回 null
      */
     public Image convert(Frame frame) {
@@ -102,11 +111,8 @@ public class FrameConverter {
 
         // 写入后缓冲区（JavaFX 渲染线程正在读前缓冲区，互不干扰）
         WritableImage backBuffer = buffers[writeIndex];
-        backBuffer.getPixelWriter().setPixels(
-                0, 0, width, height,
-                PixelFormat.getByteRgbInstance(),
-                ByteBuffer.wrap(pixelBuffer),
-                width * 3 // scanline stride
+        backBuffer.getPixelWriter().setPixels(0, 0, width, height, PixelFormat.getByteRgbInstance(),
+                ByteBuffer.wrap(pixelBuffer), width * 3 // scanline stride
         );
 
         // 交换缓冲区

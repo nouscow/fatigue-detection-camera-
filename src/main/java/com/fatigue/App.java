@@ -15,16 +15,20 @@ import javafx.stage.Stage;
 /**
  * 应用入口 — 人物疲劳监测摄像头
  *
- * <p>启动 JavaFX 应用，加载 FXML 布局，显示主窗口。
- * 支持最小化到系统托盘后台运行。</p>
+ * <p>
+ * 启动 JavaFX 应用，加载 FXML 布局，显示主窗口。 支持最小化到系统托盘后台运行。
+ * </p>
  *
- * <p>【樊】此类一般不需要修改，除非需要添加启动画面（SplashScreen）等。</p>
+ * <p>
+ * 【樊】此类一般不需要修改，除非需要添加启动画面（SplashScreen）等。
+ * </p>
  *
- * <p>启动方式：
+ * <p>
+ * 启动方式：
  * <ul>
- *   <li>IDE：直接运行此类的 main 方法</li>
- *   <li>Maven：{@code mvn javafx:run}</li>
- *   <li>打包后：{@code java -jar fatigue-detection-camera.jar}</li>
+ * <li>IDE：直接运行此类的 main 方法</li>
+ * <li>Maven：{@code mvn javafx:run}</li>
+ * <li>打包后：{@code java -jar fatigue-detection-camera.jar}</li>
  * </ul>
  */
 public class App extends Application {
@@ -96,18 +100,18 @@ public class App extends Application {
         String closeBehavior = com.fatigue.config.AppConfig.getInstance().getCloseBehavior();
 
         switch (closeBehavior) {
-            case "minimize_to_tray":
+            case "minimize_to_tray" :
                 // 最小化到托盘
                 trayManager.hideToTray();
                 break;
 
-            case "exit":
+            case "exit" :
                 // 直接退出
                 Platform.exit();
                 break;
 
-            case "ask":
-            default:
+            case "ask" :
+            default :
                 // 弹出对话框询问
                 showCloseDialog();
                 break;
@@ -124,7 +128,8 @@ public class App extends Application {
 
         javafx.scene.control.ButtonType minimizeBtn = new javafx.scene.control.ButtonType("最小化到托盘");
         javafx.scene.control.ButtonType exitBtn = new javafx.scene.control.ButtonType("直接退出");
-        javafx.scene.control.ButtonType cancelBtn = new javafx.scene.control.ButtonType("取消", javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
+        javafx.scene.control.ButtonType cancelBtn = new javafx.scene.control.ButtonType("取消",
+                javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
 
         dialog.getDialogPane().getButtonTypes().addAll(minimizeBtn, exitBtn, cancelBtn);
 
@@ -156,8 +161,9 @@ public class App extends Application {
     /**
      * main 方法 — JavaFX 启动入口。
      *
-     * <p>注意：如果使用 Maven javafx:run 启动，此方法可以不写。
-     * 但保留它可以方便直接在 IDE 中右键运行。</p>
+     * <p>
+     * 注意：如果使用 Maven javafx:run 启动，此方法可以不写。 但保留它可以方便直接在 IDE 中右键运行。
+     * </p>
      */
     public static void main(String[] args) {
         launch(args);

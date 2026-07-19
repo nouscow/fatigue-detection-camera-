@@ -4,12 +4,10 @@ import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 import com.fatigue.config.AppConfig;
-import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.util.FileResolver;
 import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.opencv.opencv_core.Mat;
-import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,10 +20,14 @@ import java.util.Map;
 /**
  * MediaPipe Face Mesh ONNX 模型实现。
  *
- * <p>使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型，
- * 原生支持 NHWC 输入布局，提取面部 478 个关键点。</p>
+ * <p>
+ * 使用 ONNX Runtime Java API 加载 MediaPipe Face Mesh 的 ONNX 模型， 原生支持 NHWC
+ * 输入布局，提取面部 478 个关键点。
+ * </p>
  *
- * <p>从 FaceDetectorService 中提取，职责单一：模型加载 + 推理。</p>
+ * <p>
+ * 从 FaceDetectorService 中提取，职责单一：模型加载 + 推理。
+ * </p>
  */
 public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
@@ -85,9 +87,9 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
     }
 
     @Override
-    public List<Point> inferLandmarks(Mat faceBgr, int origX, int origY,
-                                       int cropW, int cropH, int imgW, int imgH) {
-        if (session == null) return new ArrayList<>();
+    public List<Point> inferLandmarks(Mat faceBgr, int origX, int origY, int cropW, int cropH, int imgW, int imgH) {
+        if (session == null)
+            return new ArrayList<>();
 
         try {
             // resize 到模型输入尺寸
@@ -140,7 +142,8 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
     // ========== 内部方法 ==========
 
     private void warmup() {
-        if (session == null) return;
+        if (session == null)
+            return;
         try {
             float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
             long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
@@ -162,9 +165,9 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
         float[] nhwc = new float[pixelCount * 3];
 
         for (int i = 0; i < pixelCount; i++) {
-            nhwc[i * 3]     = buffer.get(i * 3 + 2) / 255.0f;
+            nhwc[i * 3] = buffer.get(i * 3 + 2) / 255.0f;
             nhwc[i * 3 + 1] = buffer.get(i * 3 + 1) / 255.0f;
-            nhwc[i * 3 + 2] = buffer.get(i * 3)     / 255.0f;
+            nhwc[i * 3 + 2] = buffer.get(i * 3) / 255.0f;
         }
 
         floatMat.release();
@@ -176,11 +179,13 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
         try {
             for (var entry : result) {
                 var value = entry.getValue();
-                if (!(value instanceof OnnxTensor tensor)) continue;
+                if (!(value instanceof OnnxTensor tensor))
+                    continue;
                 long[] tensorShape = tensor.getInfo().getShape();
 
                 long totalElements = 1;
-                for (long dim : tensorShape) totalElements *= dim;
+                for (long dim : tensorShape)
+                    totalElements *= dim;
 
                 if (totalElements >= 478 * 3) {
                     float[] data = new float[(int) totalElements];
@@ -189,7 +194,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
                     int numLandmarks = (int) (totalElements / 3);
                     for (int i = 0; i < numLandmarks; i++) {
-                        float x = data[i * 3]     / INPUT_SIZE;
+                        float x = data[i * 3] / INPUT_SIZE;
                         float y = data[i * 3 + 1] / INPUT_SIZE;
                         float z = data[i * 3 + 2];
                         points.add(new Point(x, y, z));

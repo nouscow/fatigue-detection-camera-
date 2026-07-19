@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-07-19 · 代码质量工具接入：SpotBugs + PMD + Spotless（2026-07-19-quality 分支）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 新增 Maven 插件
+
+| 工具 | 版本 | 用途 | 命令 |
+|------|------|------|------|
+| SpotBugs | 4.8.5.0 | 字节码静态分析，检测 Bug 模式 | `mvn spotbugs:check` |
+| PMD | 3.23.0 (PMD 7.0.0) | 源码级静态分析，检测代码问题 | `mvn pmd:check` |
+| Spotless | 2.43.0 | 代码格式化检查 | `mvn spotless:check` / `mvn spotless:apply` |
+
+### 配置文件
+
+- `config/pmd/pmd-ruleset.xml` — PMD 自定义规则集（errorprone + bestpractices + performance，排除噪音规则）
+- `config/spotless/eclipse-java-formatter.xml` — Eclipse 格式化配置（4 空格缩进，120 字符行宽，K&R 花括号）
+
+### 代码格式化
+
+- Spotless 对 90 个 Java 文件执行了统一格式化
+- 254 个测试全部通过，编译无错误
+
+### 注意事项
+
+- PMD 设置 `failOnViolation=false`，首次接入不阻塞构建，后续逐步修复违规项
+- 三个工具均绑定到 Maven 插件但不绑定构建生命周期，需手动执行对应 goal
+
+---
+
 ## 2026-07-19 · D16 Bug 修复 + UI 优化（newbug 分支）
 
 **参与人**：designer 樊（PM/开发），coder 李（核心开发）

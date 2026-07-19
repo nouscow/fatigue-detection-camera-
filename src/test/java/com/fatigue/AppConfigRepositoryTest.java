@@ -116,12 +116,9 @@ class AppConfigRepositoryTest {
         void saveAgentConfig() {
             repo.saveAgentConfig("https://api.example.com", "sk-verylongapikey1234", "gpt-4");
 
-            assertEquals("https://api.example.com",
-                    repo.load("agent.endpoint", ""));
-            assertEquals("sk-verylongapikey1234",
-                    repo.load("agent.apiKey", ""));
-            assertEquals("gpt-4",
-                    repo.load("agent.model", ""));
+            assertEquals("https://api.example.com", repo.load("agent.endpoint", ""));
+            assertEquals("sk-verylongapikey1234", repo.load("agent.apiKey", ""));
+            assertEquals("gpt-4", repo.load("agent.model", ""));
         }
 
         @Test

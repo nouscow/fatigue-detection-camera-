@@ -25,17 +25,22 @@ import java.util.List;
 /**
  * 人脸检测服务 - 协调器模式（OCP 重构版）
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>协调 FaceDetectionModel（可插拔检测引擎）+ Haar 级联 + 质量评估</li>
- *   <li>Haar 级联定位人脸区域，FaceDetectionModel 推理关键点</li>
- *   <li>时序平滑、NMS 去重、质量评估等编排逻辑</li>
+ * <li>协调 FaceDetectionModel（可插拔检测引擎）+ Haar 级联 + 质量评估</li>
+ * <li>Haar 级联定位人脸区域，FaceDetectionModel 推理关键点</li>
+ * <li>时序平滑、NMS 去重、质量评估等编排逻辑</li>
  * </ul>
  *
- * <p>OCP 保证：换用 YOLO-Face → 创建 YoloFaceModel implements FaceDetectionModel，
- * 注入即可，此协调器无需任何修改。</p>
+ * <p>
+ * OCP 保证：换用 YOLO-Face → 创建 YoloFaceModel implements FaceDetectionModel，
+ * 注入即可，此协调器无需任何修改。
+ * </p>
  *
- * <p>从原 FaceDetector 重构，ONNX 推理逻辑已下沉到 MediaPipeFaceMeshModel。</p>
+ * <p>
+ * 从原 FaceDetector 重构，ONNX 推理逻辑已下沉到 MediaPipeFaceMeshModel。
+ * </p>
  */
 public class FaceDetectorService {
 
@@ -80,9 +85,12 @@ public class FaceDetectorService {
     /**
      * 构造函数 — 注入可插拔的检测模型（OCP 扩展点）。
      *
-     * <p>换用其他检测模型只需传入不同的 FaceDetectionModel 实现。</p>
+     * <p>
+     * 换用其他检测模型只需传入不同的 FaceDetectionModel 实现。
+     * </p>
      *
-     * @param detectionModel 人脸检测模型
+     * @param detectionModel
+     *            人脸检测模型
      */
     public FaceDetectorService(FaceDetectionModel detectionModel) {
         this.detectionModel = detectionModel;
@@ -109,7 +117,8 @@ public class FaceDetectorService {
     /**
      * 从帧中检测单个人脸并提取关键点。
      *
-     * @param frame 摄像头采集的原始帧
+     * @param frame
+     *            摄像头采集的原始帧
      * @return 人脸关键点数据，未检测到人脸或模型未加载时返回 null
      */
     public FaceLandmarks detect(Frame frame) {
@@ -120,7 +129,8 @@ public class FaceDetectorService {
     /**
      * 检测帧中的所有人脸并提取关键点。
      *
-     * @param frame 摄像头原始帧
+     * @param frame
+     *            摄像头原始帧
      * @return 所有检测到的人脸关键点列表，未检测到时返回空列表
      */
     public List<FaceLandmarks> detectAll(Frame frame) {
@@ -199,7 +209,8 @@ public class FaceDetectorService {
                 // 选面积最大的人脸做平滑（通常是主脸）
                 int[] largest = faceRects.get(0);
                 for (int[] r : faceRects) {
-                    if (r[2] * r[3] > largest[2] * largest[3]) largest = r;
+                    if (r[2] * r[3] > largest[2] * largest[3])
+                        largest = r;
                 }
 
                 if (smoothedFaceRect == null) {
@@ -245,7 +256,8 @@ public class FaceDetectorService {
             // 按质量排序（HIGH优先），同质量按面积降序（大脸优先）
             results.sort((a, b) -> {
                 int qCompare = Integer.compare(a.getQuality().ordinal(), b.getQuality().ordinal());
-                if (qCompare != 0) return qCompare;
+                if (qCompare != 0)
+                    return qCompare;
                 // 同质量时面积大的排前面
                 double areaA = computeFaceArea(a);
                 double areaB = computeFaceArea(b);
@@ -273,8 +285,7 @@ public class FaceDetectorService {
     /**
      * 处理单张人脸区域。
      */
-    private FaceLandmarks processSingleFace(Mat bgr, int[] fr, int imgW, int imgH,
-                                           Mat resized, Size inputSize) {
+    private FaceLandmarks processSingleFace(Mat bgr, int[] fr, int imgW, int imgH, Mat resized, Size inputSize) {
         int fx = fr[0], fy = fr[1], fw = fr[2], fh = fr[3];
 
         // 扩大裁剪区域 30%
@@ -285,7 +296,8 @@ public class FaceDetectorService {
         int w = Math.min(imgW - x, fw + expandX * 2);
         int h = Math.min(imgH - y, fh + expandY * 2);
 
-        if (w < 40 || h < 40) return null;
+        if (w < 40 || h < 40)
+            return null;
 
         // 检测边缘裁剪
         boolean isEdgeClipped = (fx <= 0 || fy <= 0 || fx + fw >= imgW || fy + fh >= imgH);
@@ -322,34 +334,37 @@ public class FaceDetectorService {
     /**
      * 质量评估 — 多层纵深防御判定人脸关键点质量。
      *
-     * <p>验证层级（按优先级递降）：
+     * <p>
+     * 验证层级（按优先级递降）：
      * <ol>
-     *   <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
-     *   <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
-     *   <li>双眼对称性：左右眼 spread 比值是否合理</li>
-     *   <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
-     *   <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
-     *   <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
-     *   <li>人脸完整度：部分出画时降级为 LOW</li>
-     *   <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
+     * <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
+     * <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
+     * <li>双眼对称性：左右眼 spread 比值是否合理</li>
+     * <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
+     * <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
+     * <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
+     * <li>人脸完整度：部分出画时降级为 LOW</li>
+     * <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
      * </ol>
      *
-     * <p>【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID，
-     * 保证单眼可见时仍能输出有效的 EAR 值。</p>
+     * <p>
+     * 【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID， 保证单眼可见时仍能输出有效的 EAR 值。
+     * </p>
      */
-    private FaceQuality assessQuality(List<Point> points, int imgW, int imgH,
-                                     boolean isEdgeClipped, double clipRatio) {
+    private FaceQuality assessQuality(List<Point> points, int imgW, int imgH, boolean isEdgeClipped, double clipRatio) {
         double[] spread = LandmarkValidator.computeFaceSpread(points);
         double spreadX = spread[0];
         double spreadY = spread[1];
 
-        if (spreadX < 0.03 || spreadY < 0.03) return FaceQuality.INVALID;
+        if (spreadX < 0.03 || spreadY < 0.03)
+            return FaceQuality.INVALID;
 
         // 眼部关键点展开度
         double leftEyeSpread = computeEyeSpreadFromPoints(points, FaceLandmarks.LEFT_EYE_INDICES);
         double rightEyeSpread = computeEyeSpreadFromPoints(points, FaceLandmarks.RIGHT_EYE_INDICES);
 
-        if (leftEyeSpread < 0.005 && rightEyeSpread < 0.005) return FaceQuality.INVALID;
+        if (leftEyeSpread < 0.005 && rightEyeSpread < 0.005)
+            return FaceQuality.INVALID;
 
         // 双眼对称性
         double symmetry = 1.0;
@@ -357,8 +372,10 @@ public class FaceDetectorService {
             symmetry = Math.min(leftEyeSpread, rightEyeSpread) / Math.max(leftEyeSpread, rightEyeSpread);
         }
 
-        if (isEdgeClipped && clipRatio > 0.3) return FaceQuality.LOW;
-        if (symmetry < 0.2) return FaceQuality.LOW;
+        if (isEdgeClipped && clipRatio > 0.3)
+            return FaceQuality.LOW;
+        if (symmetry < 0.2)
+            return FaceQuality.LOW;
 
         // P1: 逐眼检查眼-鼻空间关系 — 每只眼独立验证，一只眼bad landmark不连累整张脸
         // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
@@ -414,20 +431,16 @@ public class FaceDetectorService {
             if (leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)) {
                 double jump = Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft);
                 if (jump > 0.06) {
-                    logger.warn("左眼-鼻距离帧间突变: prev={} curr={} jump={}",
-                            String.format("%.4f", prevEyeNoseDistLeft),
-                            String.format("%.4f", leftEyeNoseDist),
-                            String.format("%.4f", jump));
+                    logger.warn("左眼-鼻距离帧间突变: prev={} curr={} jump={}", String.format("%.4f", prevEyeNoseDistLeft),
+                            String.format("%.4f", leftEyeNoseDist), String.format("%.4f", jump));
                     leftEyeValid = false;
                 }
             }
             if (rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)) {
                 double jump = Math.abs(rightEyeNoseDist - prevEyeNoseDistRight);
                 if (jump > 0.06) {
-                    logger.warn("右眼-鼻距离帧间突变: prev={} curr={} jump={}",
-                            String.format("%.4f", prevEyeNoseDistRight),
-                            String.format("%.4f", rightEyeNoseDist),
-                            String.format("%.4f", jump));
+                    logger.warn("右眼-鼻距离帧间突变: prev={} curr={} jump={}", String.format("%.4f", prevEyeNoseDistRight),
+                            String.format("%.4f", rightEyeNoseDist), String.format("%.4f", jump));
                     rightEyeValid = false;
                 }
             }
@@ -439,13 +452,16 @@ public class FaceDetectorService {
             }
 
             // 更新时序状态（仅对有效眼）
-            if (leftEyeValid) prevEyeNoseDistLeft = leftEyeNoseDist;
-            if (rightEyeValid) prevEyeNoseDistRight = rightEyeNoseDist;
+            if (leftEyeValid)
+                prevEyeNoseDistLeft = leftEyeNoseDist;
+            if (rightEyeValid)
+                prevEyeNoseDistRight = rightEyeNoseDist;
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
         double completeness = computeFaceCompleteness(points);
-        if (completeness < 0.3) return FaceQuality.LOW;
+        if (completeness < 0.3)
+            return FaceQuality.LOW;
 
         // P2: EAR 8 点与轮廓 16 点空间一致性检查
         // 人脸不完整时（completeness < 0.5）模型预测精度下降，
@@ -469,23 +485,29 @@ public class FaceDetectorService {
     }
 
     private double computeEyeSpreadFromPoints(List<Point> points, int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length < 2) return 0;
+        if (eyeIndices == null || eyeIndices.length < 2)
+            return 0;
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         for (int idx : eyeIndices) {
-            if (idx >= points.size()) continue;
+            if (idx >= points.size())
+                continue;
             double x = points.get(idx).x();
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
         }
         return maxX - minX;
     }
 
     private double computeEyeCenterY(List<Point> points, int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length == 0) return 0;
+        if (eyeIndices == null || eyeIndices.length == 0)
+            return 0;
         double sumY = 0;
         int count = 0;
         for (int idx : eyeIndices) {
-            if (idx >= points.size()) continue;
+            if (idx >= points.size())
+                continue;
             sumY += points.get(idx).y();
             count++;
         }
@@ -493,30 +515,34 @@ public class FaceDetectorService {
     }
 
     /**
-     * P0: 检查左右眼水平位置是否正确（左眼在鼻左，右眼在鼻右）。
-     * 防止鼻孔暗区被误认为第二只眼睛。
+     * P0: 检查左右眼水平位置是否正确（左眼在鼻左，右眼在鼻右）。 防止鼻孔暗区被误认为第二只眼睛。
      */
     private boolean checkEyeLeftRightPosition(List<Point> points, double noseY) {
-        if (points.size() <= 1) return true;
+        if (points.size() <= 1)
+            return true;
         Point noseTip = points.get(1);
 
         // 左眼中心 X 应 < 鼻尖 X + 容差
         double leftEyeX = computeEyeCenterX(points, FaceLandmarks.LEFT_EYE_INDICES);
-        if (leftEyeX > noseTip.x() + 0.02) return false;
+        if (leftEyeX > noseTip.x() + 0.02)
+            return false;
 
         // 右眼中心 X 应 > 鼻尖 X - 容差
         double rightEyeX = computeEyeCenterX(points, FaceLandmarks.RIGHT_EYE_INDICES);
-        if (rightEyeX < noseTip.x() - 0.02) return false;
+        if (rightEyeX < noseTip.x() - 0.02)
+            return false;
 
         return true;
     }
 
     private double computeEyeCenterX(List<Point> points, int[] eyeIndices) {
-        if (eyeIndices == null || eyeIndices.length == 0) return 0;
+        if (eyeIndices == null || eyeIndices.length == 0)
+            return 0;
         double sumX = 0;
         int count = 0;
         for (int idx : eyeIndices) {
-            if (idx >= points.size()) continue;
+            if (idx >= points.size())
+                continue;
             sumX += points.get(idx).x();
             count++;
         }
@@ -524,23 +550,26 @@ public class FaceDetectorService {
     }
 
     /**
-     * P2: 检查 EAR 8 点与轮廓 16 点的空间一致性。
-     * EAR 8 点的质心应在轮廓 16 点的边界框内（允许 50% 容差）。
+     * P2: 检查 EAR 8 点与轮廓 16 点的空间一致性。 EAR 8 点的质心应在轮廓 16 点的边界框内（允许 50% 容差）。
      */
     private boolean isEyeContourConsistent(List<Point> points, int[] earIndices, int[] contourIndices) {
-        if (earIndices == null || earIndices.length < 3) return true;
-        if (contourIndices == null || contourIndices.length < 3) return true;
+        if (earIndices == null || earIndices.length < 3)
+            return true;
+        if (contourIndices == null || contourIndices.length < 3)
+            return true;
 
         // EAR 8 点质心
         double earCenterX = 0, earCenterY = 0;
         int earCount = 0;
         for (int idx : earIndices) {
-            if (idx >= points.size()) continue;
+            if (idx >= points.size())
+                continue;
             earCenterX += points.get(idx).x();
             earCenterY += points.get(idx).y();
             earCount++;
         }
-        if (earCount == 0) return true;
+        if (earCount == 0)
+            return true;
         earCenterX /= earCount;
         earCenterY /= earCount;
 
@@ -548,27 +577,33 @@ public class FaceDetectorService {
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
         for (int idx : contourIndices) {
-            if (idx >= points.size()) continue;
+            if (idx >= points.size())
+                continue;
             double x = points.get(idx).x();
             double y = points.get(idx).y();
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
+            if (y < minY)
+                minY = y;
+            if (y > maxY)
+                maxY = y;
         }
 
         // EAR 中心应在轮廓 bbox 内（50% 容差）
         double padX = (maxX - minX) * 0.5;
         double padY = (maxY - minY) * 0.5;
-        return earCenterX >= minX - padX && earCenterX <= maxX + padX
-                && earCenterY >= minY - padY && earCenterY <= maxY + padY;
+        return earCenterX >= minX - padX && earCenterX <= maxX + padX && earCenterY >= minY - padY
+                && earCenterY <= maxY + padY;
     }
 
     /**
      * P2: 计算人脸完整度（0.0~1.0），基于关键特征点到画面边缘的距离。
      */
     private double computeFaceCompleteness(List<Point> points) {
-        if (points.isEmpty()) return 0;
+        if (points.isEmpty())
+            return 0;
 
         // 关键特征点：鼻尖(1)、左嘴角(61)、右嘴角(291)
         int[] keyIndices = {1, 61, 291};
@@ -578,10 +613,14 @@ public class FaceDetectorService {
         for (int idx : keyIndices) {
             if (idx < points.size()) {
                 Point p = points.get(idx);
-                if (p.x() < minX) minX = p.x();
-                if (p.x() > maxX) maxX = p.x();
-                if (p.y() < minY) minY = p.y();
-                if (p.y() > maxY) maxY = p.y();
+                if (p.x() < minX)
+                    minX = p.x();
+                if (p.x() > maxX)
+                    maxX = p.x();
+                if (p.y() < minY)
+                    minY = p.y();
+                if (p.y() > maxY)
+                    maxY = p.y();
             }
         }
 
@@ -603,7 +642,8 @@ public class FaceDetectorService {
         double distBottom = 1.0 - maxY;
         double minDist = Math.min(Math.min(distLeft, distRight), Math.min(distTop, distBottom));
 
-        if (minDist >= edgeMargin) return 1.0;
+        if (minDist >= edgeMargin)
+            return 1.0;
         return Math.max(0.0, minDist / edgeMargin);
     }
 
@@ -612,13 +652,18 @@ public class FaceDetectorService {
      */
     private double computeFaceArea(FaceLandmarks face) {
         List<FaceLandmarks.Point> pts = face.getAllPoints();
-        if (pts == null || pts.isEmpty()) return 0;
+        if (pts == null || pts.isEmpty())
+            return 0;
         double minX = 1, maxX = 0, minY = 1, maxY = 0;
         for (FaceLandmarks.Point p : pts) {
-            if (p.x() < minX) minX = p.x();
-            if (p.x() > maxX) maxX = p.x();
-            if (p.y() < minY) minY = p.y();
-            if (p.y() > maxY) maxY = p.y();
+            if (p.x() < minX)
+                minX = p.x();
+            if (p.x() > maxX)
+                maxX = p.x();
+            if (p.y() < minY)
+                minY = p.y();
+            if (p.y() > maxY)
+                maxY = p.y();
         }
         return (maxX - minX) * (maxY - minY);
     }
@@ -627,7 +672,8 @@ public class FaceDetectorService {
      * NMS 去重。
      */
     private List<int[]> nonMaxSuppression(List<int[]> rects, double iouThreshold) {
-        if (rects.size() <= 1) return new ArrayList<>(rects);
+        if (rects.size() <= 1)
+            return new ArrayList<>(rects);
 
         rects.sort((a, b) -> (b[2] * b[3]) - (a[2] * a[3]));
 
@@ -635,11 +681,13 @@ public class FaceDetectorService {
         List<int[]> kept = new ArrayList<>();
 
         for (int i = 0; i < rects.size(); i++) {
-            if (suppressed[i]) continue;
+            if (suppressed[i])
+                continue;
             kept.add(rects.get(i));
 
             for (int j = i + 1; j < rects.size(); j++) {
-                if (suppressed[j]) continue;
+                if (suppressed[j])
+                    continue;
                 if (computeIoU(rects.get(i), rects.get(j)) > iouThreshold) {
                     suppressed[j] = true;
                 }
@@ -655,7 +703,8 @@ public class FaceDetectorService {
         int x2 = Math.min(a[0] + a[2], b[0] + b[2]);
         int y2 = Math.min(a[1] + a[3], b[1] + b[3]);
 
-        if (x2 <= x1 || y2 <= y1) return 0;
+        if (x2 <= x1 || y2 <= y1)
+            return 0;
 
         double intersection = (x2 - x1) * (y2 - y1);
         double areaA = a[2] * a[3];
@@ -739,8 +788,7 @@ public class FaceDetectorService {
             File profileLoadFile = profileCascadeFile;
             if (!FileResolver.isAsciiPath(profileCascadeFile.getAbsolutePath())) {
                 try {
-                    File tempProfile = new File(System.getProperty("java.io.tmpdir"),
-                            "haarcascade_profileface.xml");
+                    File tempProfile = new File(System.getProperty("java.io.tmpdir"), "haarcascade_profileface.xml");
                     java.nio.file.Files.copy(profileCascadeFile.toPath(), tempProfile.toPath(),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     profileLoadFile = tempProfile;

@@ -11,14 +11,17 @@ import java.util.List;
 /**
  * 演示模式服务 — 管理无摄像头时的模拟人脸检测与疲劳判定。
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>生成模拟人脸关键点数据（478 点）</li>
- *   <li>模拟 EAR 眨眼波形</li>
- *   <li>调用 EarCalculator / FatigueJudge 进行疲劳判定</li>
+ * <li>生成模拟人脸关键点数据（478 点）</li>
+ * <li>模拟 EAR 眨眼波形</li>
+ * <li>调用 EarCalculator / FatigueJudge 进行疲劳判定</li>
  * </ul>
  *
- * <p>从 MainController 提取（阶段二 2c），原 processDemoFrame + generateDemoFace。</p>
+ * <p>
+ * 从 MainController 提取（阶段二 2c），原 processDemoFrame + generateDemoFace。
+ * </p>
  */
 public class DemoService {
 
@@ -37,8 +40,10 @@ public class DemoService {
     /**
      * 构造演示服务。
      *
-     * @param earCalculator EAR 计算器（共享实例，演示模式下也需更新基线）
-     * @param fatigueJudge  疲劳判定器（共享实例）
+     * @param earCalculator
+     *            EAR 计算器（共享实例，演示模式下也需更新基线）
+     * @param fatigueJudge
+     *            疲劳判定器（共享实例）
      */
     public DemoService(EarCalculator earCalculator, FatigueJudge fatigueJudge) {
         this.earCalculator = earCalculator;
@@ -48,7 +53,9 @@ public class DemoService {
     /**
      * 处理一帧演示数据。
      *
-     * <p>生成模拟人脸 → 模拟 EAR → 更新基线 → 疲劳判定。</p>
+     * <p>
+     * 生成模拟人脸 → 模拟 EAR → 更新基线 → 疲劳判定。
+     * </p>
      *
      * @return 不可变的演示帧结果
      */
@@ -72,8 +79,7 @@ public class DemoService {
             earCalculator.updateEarRange(rawEar);
 
             // 疲劳判定
-            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(
-                    AppConfig.getInstance().getEarThreshold());
+            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(AppConfig.getInstance().getEarThreshold());
             fatigueJudge.update(rawEar, adaptiveThreshold, 1.0);
         } else {
             fatigueJudge.onNoFaceDetected();
@@ -135,6 +141,7 @@ public class DemoService {
      * 演示帧处理结果（不可变）。
      */
     public static class DemoResult {
+
         private final List<FaceLandmarks> faces;
         private final double rawEar;
         private final boolean earValid;
@@ -142,9 +149,8 @@ public class DemoService {
         private final FatigueState fatigueState;
         private final FaceLandmarks primaryFace;
 
-        public DemoResult(List<FaceLandmarks> faces, double rawEar, boolean earValid,
-                           boolean faceDetected, FatigueState fatigueState,
-                           FaceLandmarks primaryFace) {
+        public DemoResult(List<FaceLandmarks> faces, double rawEar, boolean earValid, boolean faceDetected,
+                FatigueState fatigueState, FaceLandmarks primaryFace) {
             this.faces = faces;
             this.rawEar = rawEar;
             this.earValid = earValid;
@@ -153,16 +159,32 @@ public class DemoService {
             this.primaryFace = primaryFace;
         }
 
-        public List<FaceLandmarks> getFaces() { return faces; }
-        public double getRawEar() { return rawEar; }
-        public boolean isEarValid() { return earValid; }
-        public boolean isFaceDetected() { return faceDetected; }
-        public FatigueState getFatigueState() { return fatigueState; }
-        public FaceLandmarks getPrimaryFace() { return primaryFace; }
+        public List<FaceLandmarks> getFaces() {
+            return faces;
+        }
+        public double getRawEar() {
+            return rawEar;
+        }
+        public boolean isEarValid() {
+            return earValid;
+        }
+        public boolean isFaceDetected() {
+            return faceDetected;
+        }
+        public FatigueState getFatigueState() {
+            return fatigueState;
+        }
+        public FaceLandmarks getPrimaryFace() {
+            return primaryFace;
+        }
     }
 
     // ========== Getters / Setters ==========
 
-    public boolean isActive() { return active; }
-    public void setActive(boolean active) { this.active = active; }
+    public boolean isActive() {
+        return active;
+    }
+    public void setActive(boolean active) {
+        this.active = active;
+    }
 }

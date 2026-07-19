@@ -14,16 +14,19 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * 人脸注册管理器 - 管理人脸注册、识别和未知脸提示
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>跟踪未注册的人脸（临时 embedding 缓存）</li>
- *   <li>当检测到未知脸时，提示用户命名并注册</li>
- *   <li>提供人脸识别查询接口</li>
- *   <li>管理已注册人员列表</li>
+ * <li>跟踪未注册的人脸（临时 embedding 缓存）</li>
+ * <li>当检测到未知脸时，提示用户命名并注册</li>
+ * <li>提供人脸识别查询接口</li>
+ * <li>管理已注册人员列表</li>
  * </ul>
  * </p>
  *
- * <p>【李】这是拓展二的核心管理模块，串联 FaceRecognitionService 和 FaceDetectorService。</p>
+ * <p>
+ * 【李】这是拓展二的核心管理模块，串联 FaceRecognitionService 和 FaceDetectorService。
+ * </p>
  */
 public class PersonRegistry {
 
@@ -42,13 +45,16 @@ public class PersonRegistry {
     private final Map<String, Mat> pendingFaceCrops = new ConcurrentHashMap<>();
 
     /** 未知脸计数器（用于生成临时 ID，AtomicInteger保证线程安全） */
-    private final java.util.concurrent.atomic.AtomicInteger unknownCounter = new java.util.concurrent.atomic.AtomicInteger(0);
+    private final java.util.concurrent.atomic.AtomicInteger unknownCounter = new java.util.concurrent.atomic.AtomicInteger(
+            0);
 
     /**
      * 构造函数。
      *
-     * @param recognitionService 人脸识别服务
-     * @param repository 数据访问层
+     * @param recognitionService
+     *            人脸识别服务
+     * @param repository
+     *            数据访问层
      */
     public PersonRegistry(FaceRecognitionService recognitionService, FaceDataRepository repository) {
         this.recognitionService = recognitionService;
@@ -65,7 +71,8 @@ public class PersonRegistry {
     /**
      * 识别人脸：将输入 embedding 与所有已注册的人脸进行比对。
      *
-     * @param embedding 待识别的特征向量
+     * @param embedding
+     *            待识别的特征向量
      * @return 匹配的人员，未匹配返回 null
      */
     public Person identify(float[] embedding) {
@@ -75,8 +82,10 @@ public class PersonRegistry {
     /**
      * 注册新人脸：将人脸特征向量与人员关联。
      *
-     * @param personId 人员 ID
-     * @param embedding 特征向量
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            特征向量
      * @return 是否注册成功
      */
     public boolean registerFace(long personId, float[] embedding) {
@@ -86,9 +95,12 @@ public class PersonRegistry {
     /**
      * 记录未注册的人脸（用于后续提示用户命名）。
      *
-     * @param trackingId 临时跟踪 ID
-     * @param embedding 特征向量
-     * @param faceCrop 人脸裁剪图像（可选，用于预览）
+     * @param trackingId
+     *            临时跟踪 ID
+     * @param embedding
+     *            特征向量
+     * @param faceCrop
+     *            人脸裁剪图像（可选，用于预览）
      */
     public void trackUnknownFace(String trackingId, float[] embedding, Mat faceCrop) {
         pendingRegistrations.put(trackingId, embedding);
@@ -101,7 +113,8 @@ public class PersonRegistry {
     /**
      * 获取未注册人脸的特征向量。
      *
-     * @param trackingId 临时跟踪 ID
+     * @param trackingId
+     *            临时跟踪 ID
      * @return 特征向量，不存在返回 null
      */
     public float[] getPendingEmbedding(String trackingId) {
@@ -111,7 +124,8 @@ public class PersonRegistry {
     /**
      * 获取未注册人脸的裁剪图像。
      *
-     * @param trackingId 临时跟踪 ID
+     * @param trackingId
+     *            临时跟踪 ID
      * @return 人脸裁剪图像，不存在返回 null
      */
     public Mat getPendingFaceCrop(String trackingId) {
@@ -121,10 +135,14 @@ public class PersonRegistry {
     /**
      * 完成注册：将未注册的人脸与新创建的人员关联。
      *
-     * @param trackingId 临时跟踪 ID
-     * @param name 人员姓名
-     * @param employeeId 工号（可选）
-     * @param department 部门（可选）
+     * @param trackingId
+     *            临时跟踪 ID
+     * @param name
+     *            人员姓名
+     * @param employeeId
+     *            工号（可选）
+     * @param department
+     *            部门（可选）
      * @return 新创建的人员，失败返回 null
      */
     public Person completeRegistration(String trackingId, String name, String employeeId, String department) {
@@ -163,7 +181,8 @@ public class PersonRegistry {
     /**
      * 取消注册（用户放弃命名）。
      *
-     * @param trackingId 临时跟踪 ID
+     * @param trackingId
+     *            临时跟踪 ID
      */
     public void cancelRegistration(String trackingId) {
         pendingRegistrations.remove(trackingId);
@@ -200,7 +219,8 @@ public class PersonRegistry {
     /**
      * 删除人员及其人脸特征。
      *
-     * @param personId 人员 ID
+     * @param personId
+     *            人员 ID
      * @return 是否删除成功
      */
     public boolean deletePerson(long personId) {

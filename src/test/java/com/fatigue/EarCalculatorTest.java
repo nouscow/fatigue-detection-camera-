@@ -1,6 +1,5 @@
 package com.fatigue;
 
-import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.EarCalculator;
@@ -9,15 +8,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * EarCalculator 单元测试
  *
- * <p>覆盖 EAR 计算（8 点/6 点模式）、平滑、自适应基线校准、自适应阈值。</p>
+ * <p>
+ * 覆盖 EAR 计算（8 点/6 点模式）、平滑、自适应基线校准、自适应阈值。
+ * </p>
  */
 class EarCalculatorTest {
 
@@ -32,13 +30,12 @@ class EarCalculatorTest {
         @Test
         @DisplayName("6 点模式：睁眼 EAR > 0.2")
         void sixPointMode_openEye() {
-            Point[] eyePoints = {
-                new Point(10, 50),  // P1 左眼角
-                new Point(30, 35),  // P2 上眼睑1
-                new Point(50, 35),  // P3 上眼睑2
-                new Point(70, 50),  // P4 右眼角
-                new Point(50, 65),  // P5 下眼睑1
-                new Point(30, 65),  // P6 下眼睑2
+            Point[] eyePoints = {new Point(10, 50), // P1 左眼角
+                    new Point(30, 35), // P2 上眼睑1
+                    new Point(50, 35), // P3 上眼睑2
+                    new Point(70, 50), // P4 右眼角
+                    new Point(50, 65), // P5 下眼睑1
+                    new Point(30, 65), // P6 下眼睑2
             };
             double ear = calculator.calculateEar(eyePoints);
             assertTrue(ear > 0.2, "睁眼时 EAR 应 > 0.2，实际: " + ear);
@@ -47,14 +44,8 @@ class EarCalculatorTest {
         @Test
         @DisplayName("6 点模式：闭眼 EAR < 0.1")
         void sixPointMode_closedEye() {
-            Point[] eyePoints = {
-                new Point(10, 50),
-                new Point(30, 49),
-                new Point(50, 49),
-                new Point(70, 50),
-                new Point(50, 51),
-                new Point(30, 51),
-            };
+            Point[] eyePoints = {new Point(10, 50), new Point(30, 49), new Point(50, 49), new Point(70, 50),
+                    new Point(50, 51), new Point(30, 51),};
             double ear = calculator.calculateEar(eyePoints);
             assertTrue(ear < 0.1, "闭眼时 EAR 应 < 0.1，实际: " + ear);
         }
@@ -62,15 +53,14 @@ class EarCalculatorTest {
         @Test
         @DisplayName("8 点模式：正常睁眼 EAR 在合理范围")
         void eightPointMode_openEye() {
-            Point[] eyePoints = {
-                new Point(10, 50),   // P1 左角
-                new Point(25, 35),   // P2 上1
-                new Point(40, 30),   // P3 上2
-                new Point(55, 35),   // P4 上3
-                new Point(70, 50),   // P5 右角
-                new Point(55, 65),   // P6 下3
-                new Point(40, 70),   // P7 下2
-                new Point(25, 65),   // P8 下1
+            Point[] eyePoints = {new Point(10, 50), // P1 左角
+                    new Point(25, 35), // P2 上1
+                    new Point(40, 30), // P3 上2
+                    new Point(55, 35), // P4 上3
+                    new Point(70, 50), // P5 右角
+                    new Point(55, 65), // P6 下3
+                    new Point(40, 70), // P7 下2
+                    new Point(25, 65), // P8 下1
             };
             double ear = calculator.calculateEar(eyePoints);
             assertTrue(ear > 0.15, "8 点睁眼 EAR 应 > 0.15，实际: " + ear);
@@ -81,16 +71,8 @@ class EarCalculatorTest {
         @DisplayName("8 点模式：所有点聚集 → 水平距离为 0 → 返回 -1")
         void eightPointMode_horizontalCollapse_returnsNegative() {
             // 所有点在同一位置 → distance(p1,p5) = 0 → h < 1e-6 → 返回 -1
-            Point[] eyePoints = {
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-                new Point(50, 50),
-            };
+            Point[] eyePoints = {new Point(50, 50), new Point(50, 50), new Point(50, 50), new Point(50, 50),
+                    new Point(50, 50), new Point(50, 50), new Point(50, 50), new Point(50, 50),};
             assertEquals(-1, calculator.calculateEar(eyePoints), 1e-9);
         }
 
@@ -98,7 +80,8 @@ class EarCalculatorTest {
         @DisplayName("非法点数（7 点）→ 抛出 IllegalArgumentException")
         void invalidPointCount_shouldThrow() {
             Point[] eyePoints = new Point[7];
-            for (int i = 0; i < 7; i++) eyePoints[i] = new Point(i * 10, 50);
+            for (int i = 0; i < 7; i++)
+                eyePoints[i] = new Point(i * 10, 50);
             assertThrows(IllegalArgumentException.class, () -> calculator.calculateEar(eyePoints));
         }
     }
@@ -216,8 +199,7 @@ class EarCalculatorTest {
             double baselineBefore = calc.getBaselineEar();
 
             calc.updateBaseline(0.40);
-            assertTrue(calc.getBaselineEar() > baselineBefore,
-                "高于基线的值应使基线上调");
+            assertTrue(calc.getBaselineEar() > baselineBefore, "高于基线的值应使基线上调");
         }
 
         @Test
@@ -229,8 +211,7 @@ class EarCalculatorTest {
             double baselineBefore = calc.getBaselineEar();
 
             calc.updateBaseline(0.20);
-            assertTrue(calc.getBaselineEar() < baselineBefore,
-                "低于基线的值应使基线下调");
+            assertTrue(calc.getBaselineEar() < baselineBefore, "低于基线的值应使基线下调");
             double shift = baselineBefore - calc.getBaselineEar();
             assertTrue(shift < 0.01, "下调幅度应较小");
         }

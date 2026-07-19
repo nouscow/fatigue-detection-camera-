@@ -11,14 +11,17 @@ import java.util.function.Consumer;
 /**
  * UI 主题管理器 - 控制全局主题切换
  *
- * <p>职责：
+ * <p>
+ * 职责：
  * <ul>
- *   <li>维护当前主题状态</li>
- *   <li>提供主题切换 API（切换时自动刷新所有已注册 Scene）</li>
- *   <li>支持主题变更监听（供 Controller 响应式更新）</li>
+ * <li>维护当前主题状态</li>
+ * <li>提供主题切换 API（切换时自动刷新所有已注册 Scene）</li>
+ * <li>支持主题变更监听（供 Controller 响应式更新）</li>
  * </ul>
  *
- * <p>使用方式：
+ * <p>
+ * 使用方式：
+ * 
  * <pre>
  *   ThemeManager tm = ThemeManager.getInstance();
  *   tm.registerScene(scene);
@@ -26,7 +29,9 @@ import java.util.function.Consumer;
  *   tm.addListener(newTheme -&gt; { ... });
  * </pre>
  *
- * <p>当前主题持久化在 config.json 的 {@code ui.theme} 字段。</p>
+ * <p>
+ * 当前主题持久化在 config.json 的 {@code ui.theme} 字段。
+ * </p>
  */
 public class ThemeManager {
 
@@ -40,7 +45,8 @@ public class ThemeManager {
 
     private final List<Consumer<Theme>> listeners = new ArrayList<>();
 
-    private ThemeManager() {}
+    private ThemeManager() {
+    }
 
     public static synchronized ThemeManager getInstance() {
         if (instance == null) {
@@ -50,8 +56,7 @@ public class ThemeManager {
     }
 
     /**
-     * 初始化 - 从 AppConfig 加载上次使用的主题。
-     * 应在 App.start() 中、Scene 创建之后调用。
+     * 初始化 - 从 AppConfig 加载上次使用的主题。 应在 App.start() 中、Scene 创建之后调用。
      */
     public void initialize() {
         String savedTheme = AppConfig.getInstance().getTheme();
@@ -84,7 +89,8 @@ public class ThemeManager {
     /**
      * 切换主题并通知所有监听器。
      *
-     * @param newTheme 目标主题
+     * @param newTheme
+     *            目标主题
      */
     public void switchTheme(Theme newTheme) {
         if (newTheme == null || newTheme == currentTheme) {
@@ -145,8 +151,7 @@ public class ThemeManager {
     }
 
     /**
-     * 将主题样式表应用到指定 Scene。
-     * 移除旧的主题样式表，添加新的。
+     * 将主题样式表应用到指定 Scene。 移除旧的主题样式表，添加新的。
      */
     private void applyThemeToScene(Scene scene, Theme theme) {
         // 移除所有旧主题样式表

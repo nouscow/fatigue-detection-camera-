@@ -3,17 +3,21 @@ package com.fatigue.model;
 /**
  * 疲劳状态枚举 — 每个状态自带行为，消除 switch 链。
  *
- * <p>根据疲劳指数（fatigueIndex）划分为三个等级，
- * 对应不同的 UI 表现（颜色、预警行为）。</p>
+ * <p>
+ * 根据疲劳指数（fatigueIndex）划分为三个等级， 对应不同的 UI 表现（颜色、预警行为）。
+ * </p>
  *
- * <p>阈值可在 config.json 中调整：
+ * <p>
+ * 阈值可在 config.json 中调整：
  * <ul>
- *   <li>fatigue.yellow — NORMAL → YELLOW 的分界值（默认 30）</li>
- *   <li>fatigue.red    — YELLOW → RED 的分界值（默认 60）</li>
+ * <li>fatigue.yellow — NORMAL → YELLOW 的分界值（默认 30）</li>
+ * <li>fatigue.red — YELLOW → RED 的分界值（默认 60）</li>
  * </ul>
  *
- * <p>新增状态（如 CRITICAL）时，只需在此添加枚举常量并实现对应方法，
- * 所有消费者（AgentClient、FaceCardManager 等）无需修改。</p>
+ * <p>
+ * 新增状态（如 CRITICAL）时，只需在此添加枚举常量并实现对应方法， 所有消费者（AgentClient、FaceCardManager
+ * 等）无需修改。
+ * </p>
  */
 public enum FatigueState {
 
@@ -61,9 +65,12 @@ public enum FatigueState {
     /**
      * 根据疲劳指数返回对应的 FatigueState。
      *
-     * @param fatigueIndex 0–100 的疲劳指数
-     * @param yellowThreshold 轻度疲劳阈值（config: fatigue.yellow）
-     * @param redThreshold    重度疲劳阈值（config: fatigue.red）
+     * @param fatigueIndex
+     *            0–100 的疲劳指数
+     * @param yellowThreshold
+     *            轻度疲劳阈值（config: fatigue.yellow）
+     * @param redThreshold
+     *            重度疲劳阈值（config: fatigue.red）
      * @return 对应的疲劳状态
      */
     public static FatigueState fromIndex(double fatigueIndex, double yellowThreshold, double redThreshold) {

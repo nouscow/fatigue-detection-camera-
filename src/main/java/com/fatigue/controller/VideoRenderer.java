@@ -15,17 +15,19 @@ import java.util.List;
 /**
  * 视频渲染器 - 负责眼部关键点叠加层绘制
  *
- * <p>从 MainController 提取，职责：
+ * <p>
+ * 从 MainController 提取，职责：
  * <ul>
- *   <li>在 Canvas 上绘制眼部轮廓、EAR 特征点、辅助线</li>
- *   <li>根据 EAR 有效性和轮廓可靠性选择绘制样式</li>
- *   <li>管理空状态提示文案</li>
+ * <li>在 Canvas 上绘制眼部轮廓、EAR 特征点、辅助线</li>
+ * <li>根据 EAR 有效性和轮廓可靠性选择绘制样式</li>
+ * <li>管理空状态提示文案</li>
  * </ul>
  *
- * <p>OCP 扩展点：
+ * <p>
+ * OCP 扩展点：
  * <ul>
- *   <li>可通过替换 {@link DrawStyle} 实现不同的绘制风格</li>
- *   <li>可扩展为支持全脸网格、面部朝向等可视化</li>
+ * <li>可通过替换 {@link DrawStyle} 实现不同的绘制风格</li>
+ * <li>可扩展为支持全脸网格、面部朝向等可视化</li>
  * </ul>
  */
 public class VideoRenderer {
@@ -34,6 +36,7 @@ public class VideoRenderer {
      * 绘制风格策略接口 - 支持替换绘制逻辑。
      */
     public interface DrawStyle {
+
         String getPrimaryColor();
         String getSecondaryColor();
         double getLineWidth(boolean reliable);
@@ -42,10 +45,23 @@ public class VideoRenderer {
 
     /** 默认绘制风格（薄荷绿主色调） */
     private static final DrawStyle DEFAULT_STYLE = new DrawStyle() {
-        @Override public String getPrimaryColor() { return "#A8E6CF"; }
-        @Override public String getSecondaryColor() { return "#FFD3B6"; }
-        @Override public double getLineWidth(boolean reliable) { return reliable ? 1.5 : 0.8; }
-        @Override public double getOpacity(boolean reliable) { return reliable ? 0.8 : 0.3; }
+
+        @Override
+        public String getPrimaryColor() {
+            return "#A8E6CF";
+        }
+        @Override
+        public String getSecondaryColor() {
+            return "#FFD3B6";
+        }
+        @Override
+        public double getLineWidth(boolean reliable) {
+            return reliable ? 1.5 : 0.8;
+        }
+        @Override
+        public double getOpacity(boolean reliable) {
+            return reliable ? 0.8 : 0.3;
+        }
     };
 
     private final Canvas landmarkCanvas;
@@ -55,8 +71,7 @@ public class VideoRenderer {
     private DrawStyle drawStyle = DEFAULT_STYLE;
 
     public VideoRenderer(Canvas landmarkCanvas, EarCalculator earCalculator,
-                         FrameProcessingService frameProcessingService,
-                         Label occlusionHintLabel) {
+            FrameProcessingService frameProcessingService, Label occlusionHintLabel) {
         this.landmarkCanvas = landmarkCanvas;
         this.earCalculator = earCalculator;
         this.frameProcessingService = frameProcessingService;
@@ -80,16 +95,20 @@ public class VideoRenderer {
     /**
      * 绘制所有人脸的眼部关键点叠加层。
      *
-     * @param faces 检测到的人脸列表
-     * @param currentSmoothedEar 当前平滑 EAR 值
+     * @param faces
+     *            检测到的人脸列表
+     * @param currentSmoothedEar
+     *            当前平滑 EAR 值
      */
     public void drawEyeLandmarks(List<FaceLandmarks> faces, double currentSmoothedEar) {
-        if (landmarkCanvas == null || faces == null) return;
+        if (landmarkCanvas == null || faces == null)
+            return;
 
         GraphicsContext gc = landmarkCanvas.getGraphicsContext2D();
         gc.clearRect(0, 0, landmarkCanvas.getWidth(), landmarkCanvas.getHeight());
 
-        if (faces.isEmpty()) return;
+        if (faces.isEmpty())
+            return;
 
         for (int fi = 0; fi < faces.size(); fi++) {
             FaceLandmarks face = faces.get(fi);
@@ -124,15 +143,15 @@ public class VideoRenderer {
 
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
-            boolean leftContourOk = leftEarValid && LandmarkValidator.isValidEyeContour(
-                    normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
-            boolean rightContourOk = rightEarValid && LandmarkValidator.isValidEyeContour(
-                    normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
+            boolean leftContourOk = leftEarValid && LandmarkValidator
+                    .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
+            boolean rightContourOk = rightEarValid && LandmarkValidator
+                    .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
 
-            double leftContourDist = face.computeEyeContourCentroidDistance(
-                    FaceLandmarks.LEFT_EYE_INDICES, FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
-            double rightContourDist = face.computeEyeContourCentroidDistance(
-                    FaceLandmarks.RIGHT_EYE_INDICES, FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
+            double leftContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.LEFT_EYE_INDICES,
+                    FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
+            double rightContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.RIGHT_EYE_INDICES,
+                    FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
             boolean leftContourReliable = leftContourDist <= 0.05;
             boolean rightContourReliable = rightContourDist <= 0.05;
             boolean leftContourVisible = leftContourDist <= 0.10;
@@ -143,8 +162,8 @@ public class VideoRenderer {
             if (leftEarValid) {
                 if (leftContourOk && leftContourVisible) {
                     drawEyeContour(gc, normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()),
-                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                            contourColor, faceNumber, earValue, leftContourReliable);
+                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(), contourColor, faceNumber, earValue,
+                            leftContourReliable);
                 }
                 drawEARPoints(gc, leftEye, scaleX, scaleY, contourColor);
             }
@@ -152,8 +171,8 @@ public class VideoRenderer {
             if (rightEarValid) {
                 if (rightContourOk && rightContourVisible) {
                     drawEyeContour(gc, normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()),
-                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(),
-                            contourColor, faceNumber, earValue, rightContourReliable);
+                            landmarkCanvas.getWidth(), landmarkCanvas.getHeight(), contourColor, faceNumber, earValue,
+                            rightContourReliable);
                 }
                 drawEARPoints(gc, rightEye, scaleX, scaleY, contourColor);
             }
@@ -164,10 +183,12 @@ public class VideoRenderer {
      * 更新遮挡提示叠加层。
      */
     public void updateOcclusionHintUI() {
-        if (occlusionHintLabel == null) return;
+        if (occlusionHintLabel == null)
+            return;
 
         OcclusionHint hint = frameProcessingService != null
-                ? frameProcessingService.getCurrentOcclusionHint() : OcclusionHint.NONE;
+                ? frameProcessingService.getCurrentOcclusionHint()
+                : OcclusionHint.NONE;
         if (hint == OcclusionHint.EYES_OCCLUDED) {
             occlusionHintLabel.setText(hint.getMessage());
             occlusionHintLabel.setVisible(true);
@@ -183,8 +204,7 @@ public class VideoRenderer {
     private FaceLandmarks.Point[] normalizePoints(FaceLandmarks.Point[] points, int imgW, int imgH) {
         FaceLandmarks.Point[] normalized = new FaceLandmarks.Point[points.length];
         for (int i = 0; i < points.length; i++) {
-            normalized[i] = new FaceLandmarks.Point(
-                    points[i].x() / imgW, points[i].y() / imgH, points[i].z());
+            normalized[i] = new FaceLandmarks.Point(points[i].x() / imgW, points[i].y() / imgH, points[i].z());
         }
         return normalized;
     }
@@ -193,20 +213,24 @@ public class VideoRenderer {
      * 计算关键点数组的 X 方向展开度（与 EarCalculator.computeEyePointSpread 一致）。
      */
     private double computePointSpreadX(FaceLandmarks.Point[] points) {
-        if (points == null || points.length < 2) return 0;
+        if (points == null || points.length < 2)
+            return 0;
         double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
         for (FaceLandmarks.Point p : points) {
-            if (p.x() < minX) minX = p.x();
-            if (p.x() > maxX) maxX = p.x();
+            if (p.x() < minX)
+                minX = p.x();
+            if (p.x() > maxX)
+                maxX = p.x();
         }
         return maxX - minX;
     }
 
-    private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points,
-                                double canvasWidth, double canvasHeight, String color,
-                                int faceNumber, double earValue, boolean reliable) {
-        if (points.length < 3) return;
-        if (earValue < 0) return;
+    private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points, double canvasWidth,
+            double canvasHeight, String color, int faceNumber, double earValue, boolean reliable) {
+        if (points.length < 3)
+            return;
+        if (earValue < 0)
+            return;
 
         double scaleX = canvasWidth;
         double scaleY = canvasHeight;
@@ -217,10 +241,14 @@ public class VideoRenderer {
         for (FaceLandmarks.Point p : points) {
             double x = p.x() * scaleX;
             double y = p.y() * scaleY;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
+            if (y < minY)
+                minY = y;
+            if (y > maxY)
+                maxY = y;
         }
 
         double rectX = minX - padding;
@@ -233,8 +261,7 @@ public class VideoRenderer {
             gc.setLineWidth(drawStyle.getLineWidth(reliable));
             gc.strokeRect(rectX, rectY, rectW, rectH);
 
-            String earText = String.format("#%d EAR: %.3f%s", faceNumber, earValue,
-                    reliable ? "" : " ?");
+            String earText = String.format("#%d EAR: %.3f%s", faceNumber, earValue, reliable ? "" : " ?");
             double textX = rectX;
             double textY = rectY - 2;
             gc.setFill(Color.rgb(0, 0, 0, 0.6));
@@ -245,9 +272,10 @@ public class VideoRenderer {
         }
     }
 
-    private void drawEARPoints(GraphicsContext gc, FaceLandmarks.Point[] points,
-                                double scaleX, double scaleY, String color) {
-        if (points.length < 6) return;
+    private void drawEARPoints(GraphicsContext gc, FaceLandmarks.Point[] points, double scaleX, double scaleY,
+            String color) {
+        if (points.length < 6)
+            return;
 
         double radius = 3.0;
 
@@ -256,17 +284,17 @@ public class VideoRenderer {
         gc.setLineDashes(4, 4);
 
         if (points.length >= 8) {
-            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
-                    points[7].x() * scaleX, points[7].y() * scaleY);
-            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
-                    points[6].x() * scaleX, points[6].y() * scaleY);
-            gc.strokeLine(points[3].x() * scaleX, points[3].y() * scaleY,
-                    points[5].x() * scaleX, points[5].y() * scaleY);
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY, points[7].x() * scaleX,
+                    points[7].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY, points[6].x() * scaleX,
+                    points[6].y() * scaleY);
+            gc.strokeLine(points[3].x() * scaleX, points[3].y() * scaleY, points[5].x() * scaleX,
+                    points[5].y() * scaleY);
         } else {
-            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY,
-                    points[4].x() * scaleX, points[4].y() * scaleY);
-            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY,
-                    points[5].x() * scaleX, points[5].y() * scaleY);
+            gc.strokeLine(points[1].x() * scaleX, points[1].y() * scaleY, points[4].x() * scaleX,
+                    points[4].y() * scaleY);
+            gc.strokeLine(points[2].x() * scaleX, points[2].y() * scaleY, points[5].x() * scaleX,
+                    points[5].y() * scaleY);
         }
         gc.setLineDashes(null);
 

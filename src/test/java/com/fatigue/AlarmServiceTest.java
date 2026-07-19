@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -33,33 +32,55 @@ class AlarmServiceTest {
 
     /** 可追踪调用的 AlarmHandler 存根 */
     private static class TrackingHandler implements AlarmHandler {
+
         final String name;
         final List<String> calls = new ArrayList<>();
         boolean shouldThrow = false;
         boolean returnTriggered = false;
 
-        TrackingHandler(String name) { this.name = name; }
+        TrackingHandler(String name) {
+            this.name = name;
+        }
 
         @Override
         public boolean onStateChange(FatigueState previous, FatigueState current) {
             calls.add(previous + "->" + current);
-            if (shouldThrow) throw new RuntimeException("模拟异常");
+            if (shouldThrow)
+                throw new RuntimeException("模拟异常");
             return returnTriggered;
         }
 
-        @Override public void reload() { calls.add("reload"); }
-        @Override public void shutdown() { calls.add("shutdown"); }
-        @Override public String getName() { return name; }
+        @Override
+        public void reload() {
+            calls.add("reload");
+        }
+        @Override
+        public void shutdown() {
+            calls.add("shutdown");
+        }
+        @Override
+        public String getName() {
+            return name;
+        }
     }
 
     /** 同时实现 Lifecycle 的 Handler */
     private static class LifecycleHandler extends TrackingHandler implements Lifecycle {
+
         boolean started = false, stopped = false;
 
-        LifecycleHandler(String name) { super(name); }
+        LifecycleHandler(String name) {
+            super(name);
+        }
 
-        @Override public void start() { started = true; }
-        @Override public void stop() { stopped = true; }
+        @Override
+        public void start() {
+            started = true;
+        }
+        @Override
+        public void stop() {
+            stopped = true;
+        }
     }
 
     // ========== Handler 管理 ==========
