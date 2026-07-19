@@ -87,6 +87,10 @@ public class MainController implements Initializable {
     @FXML
     private Canvas landmarkCanvas;
 
+    /** 主题切换按钮 */
+    @FXML
+    private Button themeButton;
+
     /** "开始监测" / "停止监测" 按钮 */
     @FXML
     private Button toggleButton;
@@ -589,6 +593,32 @@ public class MainController implements Initializable {
         } catch (Exception e) {
             logger.warn("清理 {} 失败: {}", name, e.getMessage());
         }
+    }
+
+    /**
+     * 配色切换按钮点击事件 — 弹出菜单选择主题。
+     *
+     * <p>在 main.fxml 中通过 onAction="#onSwitchTheme" 绑定。</p>
+     */
+    @FXML
+    private void onSwitchTheme() {
+        javafx.scene.control.ContextMenu menu = new javafx.scene.control.ContextMenu();
+        com.fatigue.config.Theme current = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme();
+
+        for (com.fatigue.config.Theme theme : com.fatigue.config.ThemeManager.getInstance().getAvailableThemes()) {
+            javafx.scene.control.MenuItem item = new javafx.scene.control.MenuItem(theme.getDisplayName());
+            if (theme == current) {
+                item.setStyle("-fx-font-weight: bold;");
+            }
+            item.setOnAction(e -> {
+                com.fatigue.config.ThemeManager.getInstance().switchTheme(theme);
+                logger.info("主题切换为: {}", theme.getDisplayName());
+            });
+            menu.getItems().add(item);
+        }
+
+        // 在按钮下方弹出
+        menu.show(themeButton, javafx.geometry.Side.BOTTOM, 0, 0);
     }
 
     /**
