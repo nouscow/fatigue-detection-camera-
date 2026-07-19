@@ -53,6 +53,9 @@ public class FaceDetectorService {
     /** Frame ↔ Mat 转换器 */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
 
+    /** 最大显示人脸数量（防止误检导致面板膨胀） */
+    private static final int MAX_DISPLAY_FACES = 5;
+
     // ===== 时序平滑状态 =====
 
     /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
@@ -149,7 +152,7 @@ public class FaceDetectorService {
         Mat gray = new Mat();
         RectVector frontalFaces = new RectVector();
         RectVector profileFaces = new RectVector();
-        Size minSize = new Size(80, 80);
+        Size minSize = new Size(100, 100);
         Size maxSize = new Size();
         Mat resized = new Mat();
         Size inputSize = new Size(detectionModel.getInputSize(), detectionModel.getInputSize());
@@ -157,12 +160,12 @@ public class FaceDetectorService {
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
 
-            // 正脸级联检测
-            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
+            // 正脸级联检测（minNeighbors=5 减少误检）
+            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 5, 0, minSize, maxSize);
 
-            // 侧面级联检测
+            // 侧面级联检测（minNeighbors=5 减少误检）
             if (profileCascade != null && !profileCascade.empty()) {
-                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
+                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 5, 0, minSize, maxSize);
             }
 
             // 合并检测结果并 NMS 去重
@@ -234,13 +237,25 @@ public class FaceDetectorService {
             // Step 3: 对每张人脸裁剪+推理+映射坐标
             for (int[] fr : faceRects) {
                 FaceLandmarks face = processSingleFace(bgr, fr, imgW, imgH, resized, inputSize);
-                if (face != null) {
+                if (face != null && face.getQuality() != FaceQuality.INVALID) {
                     results.add(face);
                 }
             }
 
-            // 按质量排序
-            results.sort((a, b) -> Integer.compare(a.getQuality().ordinal(), b.getQuality().ordinal()));
+            // 按质量排序（HIGH优先），同质量按面积降序（大脸优先）
+            results.sort((a, b) -> {
+                int qCompare = Integer.compare(a.getQuality().ordinal(), b.getQuality().ordinal());
+                if (qCompare != 0) return qCompare;
+                // 同质量时面积大的排前面
+                double areaA = computeFaceArea(a);
+                double areaB = computeFaceArea(b);
+                return Double.compare(areaB, areaA);
+            });
+
+            // 限制最大显示人脸数，避免误检 flooding
+            if (results.size() > MAX_DISPLAY_FACES) {
+                results = new ArrayList<>(results.subList(0, MAX_DISPLAY_FACES));
+            }
 
         } finally {
             gray.release();
@@ -590,6 +605,22 @@ public class FaceDetectorService {
 
         if (minDist >= edgeMargin) return 1.0;
         return Math.max(0.0, minDist / edgeMargin);
+    }
+
+    /**
+     * 从人脸关键点估算面积（归一化坐标），用于同质量排序。
+     */
+    private double computeFaceArea(FaceLandmarks face) {
+        List<FaceLandmarks.Point> pts = face.getAllPoints();
+        if (pts == null || pts.isEmpty()) return 0;
+        double minX = 1, maxX = 0, minY = 1, maxY = 0;
+        for (FaceLandmarks.Point p : pts) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+            if (p.y() < minY) minY = p.y();
+            if (p.y() > maxY) maxY = p.y();
+        }
+        return (maxX - minX) * (maxY - minY);
     }
 
     /**

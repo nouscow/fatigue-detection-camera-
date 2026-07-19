@@ -3,6 +3,7 @@ package com.fatigue.controller;
 import com.fatigue.config.AppConfig;
 import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FrameProcessingService;
@@ -93,8 +94,8 @@ public class FaceCardManager {
      * @param faces 检测到的人脸列表
      * @param faceIdentities 人脸识别结果映射
      */
-    public void updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
-        if (faceListPane == null) return;
+    public int updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
+        if (faceListPane == null) return 0;
 
         if (faces == null || faces.isEmpty()) {
             faceListPane.getChildren().clear();
@@ -122,7 +123,7 @@ public class FaceCardManager {
             }
             faceEarHistories.clear();
             faceFatigueIndices.clear();
-            return;
+            return 0;
         }
 
         if (emptyStateLabel != null) {
@@ -131,6 +132,7 @@ public class FaceCardManager {
 
         int windowSize = AppConfig.getInstance().getWindowSize();
         int faceCount = faces.size();
+        int displayedCount = 0;
 
         faceCardHolders.keySet().removeIf(k -> k > faceCount);
         faceEarHistories.keySet().removeIf(k -> k > faceCount);
@@ -145,6 +147,13 @@ public class FaceCardManager {
 
         for (int fi = 0; fi < faceCount; fi++) {
             FaceLandmarks face = faces.get(fi);
+
+            // 过滤低质量人脸：只展示 MEDIUM 及以上质量的人脸
+            if (face.getQuality() == FaceQuality.LOW
+                    || face.getQuality() == FaceQuality.INVALID) {
+                continue;
+            }
+
             int faceNum = fi + 1;
 
             double faceFatigueIndex;
@@ -204,7 +213,9 @@ public class FaceCardManager {
                 holder.card.getStyleClass().removeAll("face-card-normal", "face-card-mild", "face-card-severe");
                 holder.card.getStyleClass().add(targetClass);
             }
+            displayedCount++;
         }
+        return displayedCount;
     }
 
     /**

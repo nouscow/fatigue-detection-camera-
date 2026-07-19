@@ -722,10 +722,10 @@ public class MainController implements Initializable {
                     videoView.setImage(demoCanvas.snapshot(null, null));
 
                     videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
-                    faceCardManager.updateFaceList(faces, null);
+                    int demoFaceCount = faceCardManager.updateFaceList(faces, null);
 
                     if (faceCountBadge != null) {
-                        faceCountBadge.setText(String.valueOf(faces.size()));
+                        faceCountBadge.setText(String.valueOf(demoFaceCount));
                     }
                     if (finalDisplayFps > 0) {
                         fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
@@ -799,12 +799,12 @@ public class MainController implements Initializable {
                 // 绘制所有人脸的眼部关键点叠加层
                 videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
 
-                // 更新多脸监测卡片列表（右侧面板）
-                faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
+                // 更新多脸监测卡片列表（右侧面板），返回实际展示的卡片数
+                int displayedFaceCount = faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
 
                 // 更新人脸计数徽标
                 if (faceCountBadge != null) {
-                    faceCountBadge.setText(String.valueOf(faces.size()));
+                    faceCountBadge.setText(String.valueOf(displayedFaceCount));
                 }
 
                 // 更新帧率
