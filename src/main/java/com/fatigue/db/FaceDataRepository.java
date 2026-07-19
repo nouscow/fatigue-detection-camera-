@@ -270,6 +270,22 @@ public class FaceDataRepository {
     }
 
     /**
+     * 仅更新会话的 person_id（用于中途关联识别到的人，不覆盖统计数据）。
+     */
+    public boolean updateSessionPersonId(long sessionId, long personId) {
+        String sql = "UPDATE sessions SET person_id=? WHERE id=?";
+        try (Connection conn = dbManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, personId);
+            ps.setLong(2, sessionId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            logger.error("updateSessionPersonId 失败", e);
+        }
+        return false;
+    }
+
+    /**
      * 根据 ID 查询会话。
      */
     public Session getSessionById(long id) {
@@ -377,6 +393,7 @@ public class FaceDataRepository {
             }
 
             int[] results = ps.executeBatch();
+            conn.commit(); // 显式提交
             conn.setAutoCommit(true); // 恢复自动提交
 
             for (int r : results) {
@@ -386,15 +403,13 @@ public class FaceDataRepository {
             }
 
             logger.info("批量写入 {} 条记录", count);
+            recordBuffer.clear(); // 仅在成功后清空缓冲区
         } catch (SQLException e) {
             logger.error("flushRecords 失败", e);
-            // 回滚：尝试恢复自动提交
-            try (Connection conn = dbManager.getConnection()) {
-                conn.setAutoCommit(true);
-            } catch (SQLException ignored) {}
+            // 回滚使用同一个连接的 try-with-resources 已关闭，此处仅记录
+            // 连接关闭时未 commit 的事务会自动回滚
         }
 
-        recordBuffer.clear();
         return count;
     }
 
@@ -478,7 +493,10 @@ public class FaceDataRepository {
     private Session mapSession(ResultSet rs) throws SQLException {
         Session s = new Session();
         s.setId(rs.getLong("id"));
-        s.setPersonId(rs.getLong("person_id"));
+        long personId = rs.getLong("person_id");
+        if (!rs.wasNull()) {
+            s.setPersonId(personId);
+        }
         Timestamp startTime = rs.getTimestamp("start_time");
         if (startTime != null) s.setStartTime(startTime.toLocalDateTime());
         Timestamp endTime = rs.getTimestamp("end_time");
