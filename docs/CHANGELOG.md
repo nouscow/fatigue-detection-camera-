@@ -5,6 +5,34 @@
 
 ---
 
+## 2026-07-19 · D16 Bug 修复 + UI 优化（newbug 分支）
+
+**参与人**：designer 樊（PM/开发），coder 李（核心开发）
+
+### 修复范围
+
+5 项修复 + 1 项 UI 优化，覆盖眼部关键点、进度条颜色、主题菜单、人脸卡片重复。
+
+### 修复详情
+
+| # | 问题 | 修复方案 | 文件 |
+|---|------|---------|------|
+| 1 | 仰视时 EAR 关键点跳出轮廓框被误拒 | `isEyeContourConsistent()` 改为双重验证（bbox 包含 + 质心距离 ≤0.10），OR 逻辑 | `FaceLandmarks.java` |
+| 2 | 俯视关键点跳额头阈值过松 | eyeNoseDist 阈值 -0.25→-0.22 收紧 | `FaceLandmarks.java` |
+| 3 | 基线乘数导致单眼闭合检测不灵敏 | 基线乘数 0.75→0.80 | `EarCalculator.java` |
+| 4 | 进度条颜色不随疲劳状态变化 | FaceCardManager 动态切换 `metric-bar` / `metric-bar-mild` / `metric-bar-severe` CSS 类 | `FaceCardManager.java` |
+| 5 | 人脸数量减少时卡片重复显示 | `removeIf` 时同步从 `faceListPane.getChildren()` 移除 card 节点 | `FaceCardManager.java` |
+
+### UI 优化
+
+| 项目 | 说明 | 文件 |
+|------|------|------|
+| 主题切换菜单 | 每个主题前添加圆形色块提示（6px），字体改为隶书 13px | `MainController.java`、`Theme.java` |
+
+### 验证
+
+- 254 个测试全部通过，BUILD SUCCESS
+
 ## 2026-07-18 · 全局异常处理：ErrorCode + BusinessException + try-finally 帧释放
 
 **参与人**：designer 樊（QoderWork 辅助）
