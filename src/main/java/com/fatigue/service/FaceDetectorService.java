@@ -344,16 +344,12 @@ public class FaceDetectorService {
      * <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
      * <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
      * <li>双眼对称性：左右眼 spread 比值是否合理</li>
-     * <li>逐眼眼-鼻空间关系：每只眼独立检查与鼻尖的距离，仅双眼都异常才判 INVALID</li>
-     * <li>逐眼比例校验：眼-鼻距离/眼-嘴距离，防止仰角关键点跳至额头</li>
-     * <li>逐眼时序一致性：帧间眼-鼻距离突变检测（跳点 &gt; 0.06）</li>
+     * <li>双眼眼-鼻空间关系：双眼与鼻尖距离都必须在合理范围，任一异常 → INVALID</li>
+     * <li>双眼比例校验：眼-鼻距离/眼-嘴距离，任一异常 → INVALID</li>
+     * <li>时序一致性：帧间眼-鼻距离突变检测，双眼同向跳变→头部运动保留，单眼跳变→INVALID</li>
      * <li>人脸完整度：部分出画时降级为 LOW</li>
      * <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
      * </ol>
-     *
-     * <p>
-     * 【李】per-eye 策略：单眼异常不连累整张脸，仅当双眼都失败时才判 INVALID， 保证单眼可见时仍能输出有效的 EAR 值。
-     * </p>
      */
     private FaceQuality assessQuality(List<Point> points, int imgW, int imgH, boolean isEdgeClipped, double clipRatio) {
         double[] spread = LandmarkValidator.computeFaceSpread(points);
@@ -381,7 +377,7 @@ public class FaceDetectorService {
         if (symmetry < 0.2)
             return FaceQuality.LOW;
 
-        // P1: 逐眼检查眼-鼻空间关系 — 每只眼独立验证，一只眼bad landmark不连累整张脸
+        // 双眼眼-鼻空间关系验证：每只眼的眼-鼻距离都必须在合理范围，任一异常 → INVALID
         // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
         // 边缘裁剪时放宽阈值：半脸出画时关键点可能偏移
         if (points.size() > 1) {
@@ -391,109 +387,79 @@ public class FaceDetectorService {
             double leftEyeNoseDist = leftEyeCenterY - noseY;
             double rightEyeNoseDist = rightEyeCenterY - noseY;
 
-            // 逐眼验证：每只眼独立检查眼-鼻距离
             // 正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.09~-0.11
-            // 上限从 -0.09 收紧到 -0.11，彻底拦截眉毛区域跳点
-            // 边缘裁剪时放宽下限到 -0.40，减少半脸出画时的误判
+            // 上限 -0.11 拦截眉毛，下限边缘裁剪时放宽
             double lowerBound = isEdgeClipped ? -0.40 : -0.35;
             boolean leftEyeValid = (leftEyeNoseDist <= -0.11 && leftEyeNoseDist >= lowerBound);
             boolean rightEyeValid = (rightEyeNoseDist <= -0.11 && rightEyeNoseDist >= lowerBound);
 
-            // 双眼都超出合理范围 → INVALID（关键点整体跳点）
-            if (!leftEyeValid && !rightEyeValid) {
+            // 双眼识别：任一异常 → INVALID
+            if (!leftEyeValid || !rightEyeValid) {
                 prevEyeNoseDistLeft = Double.NaN;
                 prevEyeNoseDistRight = Double.NaN;
                 return FaceQuality.INVALID;
             }
 
-            // P0: 逐眼左右位置校验 — 逐眼判定，单眼异常不连累另一只眼
-            boolean[] lrPos = checkEyeLeftRightPositionPerEye(points);
-            if (!lrPos[0])
-                leftEyeValid = false;
-            if (!lrPos[1])
-                rightEyeValid = false;
-            if (!leftEyeValid && !rightEyeValid) {
+            // P0: 双眼左右位置校验 — 左眼在鼻左、右眼在鼻右，任一异常 → INVALID
+            if (!checkEyeLeftRightPosition(points)) {
                 prevEyeNoseDistLeft = Double.NaN;
                 prevEyeNoseDistRight = Double.NaN;
                 return FaceQuality.INVALID;
             }
 
-            // 比例校验：对有效眼检查 眼-鼻距离 / 眼-嘴距离
+            // 比例校验：眼-鼻距离 / 眼-嘴距离，防止仰角关键点跳至额头
             // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
             if (points.size() > 14) {
                 double mouthY = (points.get(13).y() + points.get(14).y()) / 2.0;
-                if (leftEyeValid && mouthY > leftEyeCenterY) {
-                    double ratio = -leftEyeNoseDist / (mouthY - leftEyeCenterY);
-                    if (ratio > 0.7) {
-                        leftEyeValid = false;
-                    }
-                }
-                if (rightEyeValid && mouthY > rightEyeCenterY) {
-                    double ratio = -rightEyeNoseDist / (mouthY - rightEyeCenterY);
-                    if (ratio > 0.7) {
-                        rightEyeValid = false;
-                    }
-                }
-                // 双眼比例都异常 → INVALID
-                if (!leftEyeValid && !rightEyeValid) {
+                boolean leftRatioBad = mouthY > leftEyeCenterY
+                        && -leftEyeNoseDist / (mouthY - leftEyeCenterY) > 0.7;
+                boolean rightRatioBad = mouthY > rightEyeCenterY
+                        && -rightEyeNoseDist / (mouthY - rightEyeCenterY) > 0.7;
+                if (leftRatioBad || rightRatioBad) {
                     prevEyeNoseDistLeft = Double.NaN;
                     prevEyeNoseDistRight = Double.NaN;
                     return FaceQuality.INVALID;
                 }
             }
 
-            // P1: 逐眼时序一致性检查 — 每只眼独立追踪帧间变化
+            // 时序一致性检查：帧间眼-鼻距离突变检测
             // 正常头部运动帧间变化 < 0.02，仰头可能到 0.05，跳点 > 0.06
-            // 阈值 0.06：放宽容纳仰头自然运动，配合双眼相关性区分头部运动 vs 跳点
-            double leftJump = leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)
+            // 双眼同向跳变 → 头部运动保留；单眼跳变或双眼异向 → INVALID
+            double leftJump = !Double.isNaN(prevEyeNoseDistLeft)
                     ? Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft) : 0;
-            double rightJump = rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)
+            double rightJump = !Double.isNaN(prevEyeNoseDistRight)
                     ? Math.abs(rightEyeNoseDist - prevEyeNoseDistRight) : 0;
-
             boolean leftJumped = leftJump > 0.06;
             boolean rightJumped = rightJump > 0.06;
 
             if (leftJumped || rightJumped) {
-                // 双眼同时跳变且方向一致（同正同负）→ 头部运动，不是跳点，保留
                 boolean bothJumped = leftJumped && rightJumped;
-                boolean sameDirection = leftEyeValid && rightEyeValid
-                        && !Double.isNaN(prevEyeNoseDistLeft) && !Double.isNaN(prevEyeNoseDistRight)
+                boolean sameDirection = !Double.isNaN(prevEyeNoseDistLeft)
+                        && !Double.isNaN(prevEyeNoseDistRight)
                         && Math.signum(leftEyeNoseDist - prevEyeNoseDistLeft)
                                 == Math.signum(rightEyeNoseDist - prevEyeNoseDistRight);
 
                 if (bothJumped && sameDirection) {
-                    // 头部自然运动：双眼同向变化，直接通过，更新 prev
+                    // 头部自然运动：双眼同向变化，直接通过
                 } else {
-                    // 单眼跳变或双眼不同向 → 跳点，标记无效
-                    if (leftJumped) {
+                    // 单眼跳变或双眼异向 → 跳点，整帧 INVALID
+                    if (leftJumped)
                         logger.warn("左眼-鼻距离帧间突变(跳点): prev={} curr={} jump={}",
                                 String.format("%.4f", prevEyeNoseDistLeft),
                                 String.format("%.4f", leftEyeNoseDist), String.format("%.4f", leftJump));
-                        leftEyeValid = false;
-                        prevEyeNoseDistLeft = Double.NaN;
-                    }
-                    if (rightJumped) {
+                    if (rightJumped)
                         logger.warn("右眼-鼻距离帧间突变(跳点): prev={} curr={} jump={}",
                                 String.format("%.4f", prevEyeNoseDistRight),
                                 String.format("%.4f", rightEyeNoseDist), String.format("%.4f", rightJump));
-                        rightEyeValid = false;
-                        prevEyeNoseDistRight = Double.NaN;
-                    }
+                    prevEyeNoseDistLeft = Double.NaN;
+                    prevEyeNoseDistRight = Double.NaN;
+                    return FaceQuality.INVALID;
                 }
             }
 
-            // 双眼时序都异常 → INVALID
-            if (!leftEyeValid && !rightEyeValid) {
-                prevEyeNoseDistLeft = Double.NaN;
-                prevEyeNoseDistRight = Double.NaN;
-                return FaceQuality.INVALID;
-            }
-
-            // 更新时序状态（仅对有效眼）
-            if (leftEyeValid)
-                prevEyeNoseDistLeft = leftEyeNoseDist;
-            if (rightEyeValid)
-                prevEyeNoseDistRight = rightEyeNoseDist;
+            // 更新时序状态
+            prevEyeNoseDistLeft = leftEyeNoseDist;
+            prevEyeNoseDistRight = rightEyeNoseDist;
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
@@ -558,31 +524,23 @@ public class FaceDetectorService {
     }
 
     /**
-     * P0: 逐眼检查水平位置是否正确（左眼在鼻左，右眼在鼻右）。 防止鼻孔暗区被误认为第二只眼睛。
-     * 返回每只眼的 valid 状态，不因单眼异常连累另一只眼。
-     *
-     * @return [leftValid, rightValid]
+     * P0: 检查双眼左右水平位置（左眼在鼻左，右眼在鼻右）。 防止鼻孔暗区被误认为眼睛。任一异常 → 整帧 INVALID。
      */
-    private boolean[] checkEyeLeftRightPositionPerEye(List<Point> points) {
-        boolean leftValid = true, rightValid = true;
+    private boolean checkEyeLeftRightPosition(List<Point> points) {
         if (points.size() <= 1)
-            return new boolean[]{leftValid, rightValid};
+            return true;
         Point noseTip = points.get(1);
 
-        // 侧脸时容差放宽到 0.04：鼻尖偏移大，眼-鼻相对位置变化显著
         double tolerance = 0.04;
-
-        // 左眼中心 X 应 < 鼻尖 X + 容差
         double leftEyeX = computeEyeCenterX(points, FaceLandmarks.LEFT_EYE_INDICES);
         if (leftEyeX > noseTip.x() + tolerance)
-            leftValid = false;
+            return false;
 
-        // 右眼中心 X 应 > 鼻尖 X - 容差
         double rightEyeX = computeEyeCenterX(points, FaceLandmarks.RIGHT_EYE_INDICES);
         if (rightEyeX < noseTip.x() - tolerance)
-            rightValid = false;
+            return false;
 
-        return new boolean[]{leftValid, rightValid};
+        return true;
     }
 
     private double computeEyeCenterX(List<Point> points, int[] eyeIndices) {
