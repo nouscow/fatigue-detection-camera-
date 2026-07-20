@@ -115,11 +115,6 @@ public class VideoRenderer {
         if (faces.isEmpty())
             return;
 
-        // 辅助信号：头部姿态 + 眉-眼间距（用于轮廓可靠性校验）
-        double headYaw = result != null ? result.getHeadYaw() : 0;
-        double leftBrowDist = result != null ? result.getLeftBrowEyeDist() : -1;
-        double rightBrowDist = result != null ? result.getRightBrowEyeDist() : -1;
-
         for (int fi = 0; fi < faces.size(); fi++) {
             FaceLandmarks face = faces.get(fi);
             int faceNumber = fi + 1;
@@ -150,11 +145,8 @@ public class VideoRenderer {
                 }
             }
 
-            // 辅助校验 3 — 俯仰感知回退：低头/抬头时 eyeNoseDist 自然偏移，
-            // isValidEyePoints() 的 -0.11~-0.30 严格约束会误拦，
-            // 利用头部俯仰角做宽松验证（仅检查范围+展开度），确保眼眶持续绘制
-            double headPitch = result != null ? result.getHeadPitch() : 0;
-            if (Math.abs(headPitch) > 15) {
+            // 辅助校验 3 — 俯仰感知回退（仅主脸有效，非主脸用经典校验）
+            if (fi == 0 && result != null && Math.abs(result.getHeadPitch()) > 15) {
                 if (!leftEarValid && validateEyeBasic(leftEye)) {
                     leftEarValid = true;
                 }
@@ -168,22 +160,29 @@ public class VideoRenderer {
 
             boolean isFaceAtEdge = isFaceAtFrameEdge(face);
 
-            // 垂直对齐检查
+            // 垂直对齐检查（每张脸独立计算）
             double noseTipY = face.getPoint(1).y();
             double leftNormDist = (computeContourCenterY(leftContour) - noseTipY) / face.getImageHeight();
             double rightNormDist = (computeContourCenterY(rightContour) - noseTipY) / face.getImageHeight();
             boolean leftVerticallyAligned = leftNormDist <= -0.11 && leftNormDist >= -0.35;
             boolean rightVerticallyAligned = rightNormDist <= -0.11 && rightNormDist >= -0.35;
 
-            // 辅助校验 1 — 头部偏转：|yaw| > 45° 时远侧眼眶透视收缩严重，跳过轮廓绘制
-            // 正值 yaw = 看向右侧，远侧为左眼；负值 yaw = 看向左侧，远侧为右眼
-            boolean leftYawOk = headYaw <= 45;
-            boolean rightYawOk = headYaw >= -45;
+            // 辅助校验 1 — 头部偏转（仅主脸有效，非主脸跳过）
+            boolean leftYawOk = true, rightYawOk = true;
+            if (fi == 0 && result != null) {
+                double headYaw = result.getHeadYaw();
+                leftYawOk = headYaw <= 45;
+                rightYawOk = headYaw >= -45;
+            }
 
-            // 辅助校验 2 — 眉-眼间距：间距 < 0.015（归一化坐标）时轮廓可能跳到眉毛
-            // 正常值约 0.03~0.08，眉毛跳点时 < 0.01
-            boolean leftBrowOk = leftBrowDist < 0 || leftBrowDist >= 0.015;
-            boolean rightBrowOk = rightBrowDist < 0 || rightBrowDist >= 0.015;
+            // 辅助校验 2 — 眉-眼间距（仅主脸有效，非主脸跳过）
+            boolean leftBrowOk = true, rightBrowOk = true;
+            if (fi == 0 && result != null) {
+                double leftBrowDist = result.getLeftBrowEyeDist();
+                double rightBrowDist = result.getRightBrowEyeDist();
+                leftBrowOk = leftBrowDist < 0 || leftBrowDist >= 0.015;
+                rightBrowOk = rightBrowDist < 0 || rightBrowDist >= 0.015;
+            }
 
             // 轮廓可见性：满足传统校验 + 辅助信号
             boolean leftContourOk = leftEarValid && leftVerticallyAligned && leftYawOk && leftBrowOk

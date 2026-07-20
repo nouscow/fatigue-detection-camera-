@@ -418,7 +418,9 @@ public class FaceDetectorService {
             // 帧间抖动（0.38↔0.48 交替）方向交替，不是真正的跟踪异常
             double pitchJump = !Double.isNaN(prevPitchRatio)
                     ? Math.abs(pitchRatio - prevPitchRatio) : 0;
-            if (pitchJump > 0.09) {
+            // 边缘裁剪的脸跳过帧间时序检查：其关键点不可靠，
+            // 且 prevPitchRatio 被前一张脸的值污染（类级字段跨脸共享）。
+            if (pitchJump > 0.09 && !isEdgeClipped) {
                 // 检查变化方向是否与上一帧相同（持续同一方向变化才是真实跳点）
                 int direction = pitchRatio > prevPitchRatio ? 1 : -1;
                 boolean sustainedJump = prevPitchDirection != 0 && direction == prevPitchDirection;
@@ -436,10 +438,12 @@ public class FaceDetectorService {
                         String.format("%.4f", pitchRatio), String.format("%.4f", pitchJump));
             }
 
-            // 更新时序状态
-            prevPitchDirection = Double.isNaN(prevPitchRatio) ? 0
-                    : (pitchRatio > prevPitchRatio ? 1 : -1);
-            prevPitchRatio = pitchRatio;
+            // 更新时序状态（仅非边缘脸参与，防止边缘脸污染主脸历史）
+            if (!isEdgeClipped) {
+                prevPitchDirection = Double.isNaN(prevPitchRatio) ? 0
+                        : (pitchRatio > prevPitchRatio ? 1 : -1);
+                prevPitchRatio = pitchRatio;
+            }
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
