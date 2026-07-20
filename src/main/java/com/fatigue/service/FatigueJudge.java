@@ -59,6 +59,15 @@ public class FatigueJudge {
     /** 当前疲劳状态 */
     private FatigueState currentState = FatigueState.NORMAL;
 
+    /** 哈欠最后一次触发的时间戳（毫秒），0 = 未触发 */
+    private long lastYawnTimestamp = 0;
+
+    /** 哈欠衰减周期（毫秒）：一次哈欠对疲劳指数的提升在此时间内线性衰减 */
+    private static final long YAWN_DECAY_MS = 5000;
+
+    /** 哈欠对疲劳指数的最大提升（百分点，0–100） */
+    private static final double YAWN_BOOST = 15.0;
+
     /**
      * 输入一帧的 EAR 值，更新疲劳指数和状态。
      *
@@ -137,6 +146,32 @@ public class FatigueJudge {
     }
 
     /**
+     * 通知疲劳判定器当前帧是否检测到哈欠。
+     *
+     * <p>
+     * 哈欠信号会对疲劳指数施加一个随时间线性衰减的临时提升（{@link #YAWN_BOOST}），
+     * 在 {@link #YAWN_DECAY_MS} 毫秒后完全消失。此提升叠加在 EAR 基线的加权闭眼比例之上，
+     * 不会污染滑动窗口中的闭眼统计数据。
+     * </p>
+     *
+     * @param isYawning
+     *            当前帧是否检测到哈欠
+     */
+    public void notifyYawn(boolean isYawning) {
+        if (isYawning) {
+            lastYawnTimestamp = System.currentTimeMillis();
+        }
+        long elapsed = System.currentTimeMillis() - lastYawnTimestamp;
+        if (elapsed > 0 && elapsed < YAWN_DECAY_MS) {
+            double boost = YAWN_BOOST * (1.0 - (double) elapsed / YAWN_DECAY_MS);
+            fatigueIndex = Math.min(100.0, fatigueIndex + boost);
+            currentState = FatigueState.fromIndex(fatigueIndex,
+                    AppConfig.getInstance().getFatigueYellow(),
+                    AppConfig.getInstance().getFatigueRed());
+        }
+    }
+
+    /**
      * 获取当前疲劳指数（0–100）。
      */
     public double getFatigueIndex() {
@@ -165,6 +200,7 @@ public class FatigueJudge {
         consecutiveClosedFrames = 0;
         fatigueIndex = 0.0;
         currentState = FatigueState.NORMAL;
+        lastYawnTimestamp = 0;
         logger.info("状态已重置");
     }
 
@@ -179,6 +215,7 @@ public class FatigueJudge {
         consecutiveClosedFrames = 0;
         fatigueIndex = 0.0;
         currentState = FatigueState.NORMAL;
+        lastYawnTimestamp = 0;
         logger.info("状态已重置: {}", reason);
     }
 

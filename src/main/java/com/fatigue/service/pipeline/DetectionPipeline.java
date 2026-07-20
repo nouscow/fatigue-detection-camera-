@@ -199,6 +199,7 @@ public class DetectionPipeline {
             mouthFeatureCalculator.updateYawnDetection(mar);
             int yawnCount = mouthFeatureCalculator.getYawnCount();
             boolean isYawning = mouthFeatureCalculator.isMouthOpen(mar);
+            fatigueJudge.notifyYawn(isYawning);
 
             // Step 9c: 头部姿态估计
             double[] headPose = headPoseEstimator.estimate(bestFace);
