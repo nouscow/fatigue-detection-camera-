@@ -135,6 +135,12 @@ public class App extends Application {
                 javafx.scene.control.ButtonBar.ButtonData.CANCEL_CLOSE);
 
         dialog.getDialogPane().getButtonTypes().addAll(minimizeBtn, exitBtn, cancelBtn);
+        dialog.getDialogPane().getStylesheets()
+                .add(getClass().getResource("/css/style.css").toExternalForm());
+        String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
+        if (themeUrl != null) {
+            dialog.getDialogPane().getStylesheets().add(themeUrl);
+        }
 
         dialog.setResultConverter(btn -> {
             if (btn == minimizeBtn) {

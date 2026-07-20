@@ -52,6 +52,10 @@ public class AudioTrimDialog {
         trimDialog.getDialogPane().getButtonTypes().addAll(confirmBtn, cancelBtn);
         trimDialog.getDialogPane().getStylesheets()
                 .add(AudioTrimDialog.class.getResource("/css/style.css").toExternalForm());
+        String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
+        if (themeUrl != null) {
+            trimDialog.getDialogPane().getStylesheets().add(themeUrl);
+        }
 
         VBox content = new VBox(12);
         content.setPadding(new Insets(16));

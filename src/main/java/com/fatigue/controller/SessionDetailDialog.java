@@ -33,6 +33,10 @@ public class SessionDetailDialog {
             dialog.initOwner(owner);
         dialog.getDialogPane().getStylesheets()
                 .add(SessionDetailDialog.class.getResource("/css/style.css").toExternalForm());
+        String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
+        if (themeUrl != null) {
+            dialog.getDialogPane().getStylesheets().add(themeUrl);
+        }
 
         ButtonType closeBtn = new ButtonType("关闭", ButtonBar.ButtonData.CANCEL_CLOSE);
         dialog.getDialogPane().getButtonTypes().addAll(closeBtn);

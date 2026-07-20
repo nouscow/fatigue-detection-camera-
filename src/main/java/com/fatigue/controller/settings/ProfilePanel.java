@@ -325,6 +325,10 @@ public class ProfilePanel implements SettingsPanel {
             personDialog.initOwner(ctx.owner());
         personDialog.getDialogPane().getStylesheets()
                 .add(ProfilePanel.class.getResource("/css/style.css").toExternalForm());
+        String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
+        if (themeUrl != null) {
+            personDialog.getDialogPane().getStylesheets().add(themeUrl);
+        }
         ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn2 = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
         personDialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn2);

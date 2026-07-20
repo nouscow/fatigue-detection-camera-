@@ -110,6 +110,10 @@ public class SettingsDialog {
         dialog.getDialogPane().getStyleClass().add("settings-dialog");
         dialog.getDialogPane().getStylesheets()
                 .add(SettingsDialog.class.getResource("/css/style.css").toExternalForm());
+        String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
+        if (themeUrl != null) {
+            dialog.getDialogPane().getStylesheets().add(themeUrl);
+        }
 
         ButtonType saveBtn = new ButtonType("保存", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
