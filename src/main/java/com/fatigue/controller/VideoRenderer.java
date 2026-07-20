@@ -147,13 +147,14 @@ public class VideoRenderer {
             // 检测人脸是否在画面边缘（半脸出画场景）
             boolean isFaceAtEdge = isFaceAtFrameEdge(face);
 
-            // 垂直对齐检查：轮廓中心Y应与EAR中心Y接近，防止轮廓跳到眉毛区域
-            double leftContourCenterY = computeContourCenterY(leftContour);
-            double rightContourCenterY = computeContourCenterY(rightContour);
-            double leftEarCenterY = computeEarCenterY(leftEye);
-            double rightEarCenterY = computeEarCenterY(rightEye);
-            boolean leftVerticallyAligned = Math.abs(leftContourCenterY - leftEarCenterY) < 0.03 * face.getImageHeight();
-            boolean rightVerticallyAligned = Math.abs(rightContourCenterY - rightEarCenterY) < 0.03 * face.getImageHeight();
+            // 垂直对齐检查：轮廓中心Y与鼻尖Y的差值（归一化）应在正常眼-鼻距离范围内
+            // EAR 8 点是轮廓 16 点的子集（8/16 重合），不能用作独立锚点
+            // 改用鼻尖 Y 作锚点：正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.05~-0.11
+            double noseTipY = face.getPoint(1).y();
+            double leftNormDist = (computeContourCenterY(leftContour) - noseTipY) / face.getImageHeight();
+            double rightNormDist = (computeContourCenterY(rightContour) - noseTipY) / face.getImageHeight();
+            boolean leftVerticallyAligned = leftNormDist <= -0.11 && leftNormDist >= -0.35;
+            boolean rightVerticallyAligned = rightNormDist <= -0.11 && rightNormDist >= -0.35;
 
             // 边缘裁剪时放宽轮廓验证：只要 EAR 点有效就尝试绘制轮廓
             boolean leftContourOk = leftEarValid && leftVerticallyAligned && (isFaceAtEdge || LandmarkValidator
@@ -242,19 +243,6 @@ public class VideoRenderer {
      * 计算轮廓关键点的中心Y坐标（像素）。
      */
     private double computeContourCenterY(FaceLandmarks.Point[] points) {
-        if (points == null || points.length == 0)
-            return 0;
-        double sumY = 0;
-        for (FaceLandmarks.Point p : points) {
-            sumY += p.y();
-        }
-        return sumY / points.length;
-    }
-
-    /**
-     * 计算EAR关键点的中心Y坐标（像素）。
-     */
-    private double computeEarCenterY(FaceLandmarks.Point[] points) {
         if (points == null || points.length == 0)
             return 0;
         double sumY = 0;
