@@ -270,18 +270,20 @@ public class FaceLandmarks {
         // P0: 左右眼水平位置约束 — 以鼻尖X为参考（而非画面中心0.5）
         // 左眼中心 X 应 < 鼻尖 X + 容差，右眼中心 X 应 > 鼻尖 X - 容差
         // 使用鼻尖而非画面中心，适应人脸侧转时的自然偏移
-        // 边缘裁剪时放宽容差（鼻子可能不在画面中心）
+        // 侧脸时鼻尖偏移大，容差放宽到 0.04
+        // 边缘裁剪时跳过（鼻子可能不在画面中）
         if (allPoints.size() > 1 && !isNearEdge) {
             double noseTipX = allPoints.get(1).x();
             double eyeCenterX = (minX + maxX) / 2.0;
-            if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
-                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+0.02={}", String.format("%.4f", eyeCenterX),
-                        String.format("%.4f", noseTipX + 0.02));
+            double lrTolerance = 0.04;
+            if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + lrTolerance) {
+                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+tolerance={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX + lrTolerance));
                 return false;
             }
-            if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
-                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-0.02={}", String.format("%.4f", eyeCenterX),
-                        String.format("%.4f", noseTipX - 0.02));
+            if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - lrTolerance) {
+                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-tolerance={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX - lrTolerance));
                 return false;
             }
         }
