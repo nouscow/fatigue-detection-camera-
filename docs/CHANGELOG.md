@@ -1505,6 +1505,27 @@ mvn javafx:run  → 应用启动成功，关闭正常
 
 ---
 
+## 2026-07-20 · 个人档案 UI 修复
+
+**参与人**：designer 樊
+
+### 修复内容
+
+| # | 问题 | 修复 | 文件 |
+|---|------|------|------|
+| 1 | `sessionHintLabel` 创建后未添加到 UI，导致会话列表提示不可见 | 添加到 `sessionsTabContent` 容器 | `ProfilePanel.java:209` |
+| 2 | 导出 CSV 时未选中人员静默返回，无用户提示 | 添加 WARNING Alert 提示用户先选中人员 | `ProfilePanel.java:514-519` |
+| 3 | 创建人员弹窗未应用 `settings-dialog` CSS 类，与设置面板风格不一致 | 添加 `settings-dialog` CSS 类 | `ProfilePanel.java:326` |
+| 4 | 会话详情弹窗未应用 `settings-dialog` CSS 类 | 添加 `settings-dialog` CSS 类 | `SessionDetailDialog.java:34` |
+
+### 验证
+
+```
+254 tests PASSED, BUILD SUCCESS
+```
+
+---
+
 ## 2026-07-08 · 项目初始化
 
 **参与人**：designer 樊、coder 李（QoderWork 辅助搭建）
