@@ -67,11 +67,8 @@ public class FaceDetectorService {
     /** 上一帧平滑后的人脸区域 [x, y, w, h]（像素坐标），用于 EMA 时序平滑防止检测框跳变 */
     private int[] smoothedFaceRect = null;
 
-    /** 上一帧左眼的眼-鼻归一化距离（leftEyeCenterY - noseY），用于逐眼时序一致性检查 */
-    private double prevEyeNoseDistLeft = Double.NaN;
-
-    /** 上一帧右眼的眼-鼻归一化距离（rightEyeCenterY - noseY），用于逐眼时序一致性检查 */
-    private double prevEyeNoseDistRight = Double.NaN;
+    /** 上一帧头部俯仰比（pitchRatio = (noseY - eyeMidY) / (chinY - eyeMidY)），用于时序一致性检查 */
+    private double prevPitchRatio = Double.NaN;
 
     /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
     private int smoothedFrameCount = 0;
@@ -208,8 +205,7 @@ public class FaceDetectorService {
             if (allRects.isEmpty()) {
                 // 无人脸时重置时序平滑状态
                 smoothedFaceRect = null;
-                prevEyeNoseDistLeft = Double.NaN;
-                prevEyeNoseDistRight = Double.NaN;
+                prevPitchRatio = Double.NaN;
                 smoothedFrameCount = 0;
                 return results;
             }
@@ -397,90 +393,37 @@ public class FaceDetectorService {
         if (symmetry < 0.2)
             return FaceQuality.LOW;
 
-        // 双眼眼-鼻空间关系验证：每只眼的眼-鼻距离都必须在合理范围，任一异常 → INVALID
-        // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
-        // 边缘裁剪时放宽阈值：半脸出画时关键点可能偏移
+        // 头部俯仰检测：低头/抬头时降级为 MEDIUM 而非 INVALID
+        // 头部姿态是正常行为，不是跟踪失败，不应丢弃
         if (points.size() > 1) {
-            double noseY = points.get(1).y();
-            double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
-            double rightEyeCenterY = computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES);
-            double leftEyeNoseDist = leftEyeCenterY - noseY;
-            double rightEyeNoseDist = rightEyeCenterY - noseY;
+            double pitchRatio = computePitchRatio(points);
 
-            // 正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.09~-0.11
-            // 上限 -0.11 拦截眉毛；边缘裁剪时放宽到 -0.09（模型输入偏中心，关键点偏移）
-            double upperBound = isEdgeClipped ? -0.09 : -0.11;
-            double lowerBound = isEdgeClipped ? -0.40 : -0.35;
-            boolean leftEyeValid = (leftEyeNoseDist <= upperBound && leftEyeNoseDist >= lowerBound);
-            boolean rightEyeValid = (rightEyeNoseDist <= upperBound && rightEyeNoseDist >= lowerBound);
-
-            // 双眼识别：任一异常 → INVALID
-            if (!leftEyeValid || !rightEyeValid) {
-                prevEyeNoseDistLeft = Double.NaN;
-                prevEyeNoseDistRight = Double.NaN;
-                return FaceQuality.INVALID;
+            // 正常平视 0.22~0.45，低头 > 0.50，抬头 < 0.20
+            if (pitchRatio > 0.50 || pitchRatio < 0.20) {
+                prevPitchRatio = Double.NaN;
+                return FaceQuality.MEDIUM;
             }
 
             // P0: 双眼左右位置校验 — 左眼在鼻左、右眼在鼻右，任一异常 → INVALID
             if (!checkEyeLeftRightPosition(points)) {
-                prevEyeNoseDistLeft = Double.NaN;
-                prevEyeNoseDistRight = Double.NaN;
+                prevPitchRatio = Double.NaN;
                 return FaceQuality.INVALID;
             }
 
-            // 比例校验：眼-鼻距离 / 眼-嘴距离，防止仰角关键点跳至额头
-            // 正常 ≈ 0.3~0.4，仰角 15° 正常 ≈ 0.5~0.6，跳点到额头 > 0.8
-            if (points.size() > 14) {
-                double mouthY = (points.get(13).y() + points.get(14).y()) / 2.0;
-                boolean leftRatioBad = mouthY > leftEyeCenterY
-                        && -leftEyeNoseDist / (mouthY - leftEyeCenterY) > 0.7;
-                boolean rightRatioBad = mouthY > rightEyeCenterY
-                        && -rightEyeNoseDist / (mouthY - rightEyeCenterY) > 0.7;
-                if (leftRatioBad || rightRatioBad) {
-                    prevEyeNoseDistLeft = Double.NaN;
-                    prevEyeNoseDistRight = Double.NaN;
-                    return FaceQuality.INVALID;
-                }
-            }
-
-            // 时序一致性检查：帧间眼-鼻距离突变检测
-            // 正常头部运动帧间变化 < 0.02，仰头可能到 0.05，跳点 > 0.06
-            // 双眼同向跳变 → 头部运动保留；单眼跳变或双眼异向 → INVALID
-            double leftJump = !Double.isNaN(prevEyeNoseDistLeft)
-                    ? Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft) : 0;
-            double rightJump = !Double.isNaN(prevEyeNoseDistRight)
-                    ? Math.abs(rightEyeNoseDist - prevEyeNoseDistRight) : 0;
-            boolean leftJumped = leftJump > 0.06;
-            boolean rightJumped = rightJump > 0.06;
-
-            if (leftJumped || rightJumped) {
-                boolean bothJumped = leftJumped && rightJumped;
-                boolean sameDirection = !Double.isNaN(prevEyeNoseDistLeft)
-                        && !Double.isNaN(prevEyeNoseDistRight)
-                        && Math.signum(leftEyeNoseDist - prevEyeNoseDistLeft)
-                                == Math.signum(rightEyeNoseDist - prevEyeNoseDistRight);
-
-                if (bothJumped && sameDirection) {
-                    // 头部自然运动：双眼同向变化，直接通过
-                } else {
-                    // 单眼跳变或双眼异向 → 跳点，整帧 INVALID
-                    if (leftJumped)
-                        logger.warn("左眼-鼻距离帧间突变(跳点): prev={} curr={} jump={}",
-                                String.format("%.4f", prevEyeNoseDistLeft),
-                                String.format("%.4f", leftEyeNoseDist), String.format("%.4f", leftJump));
-                    if (rightJumped)
-                        logger.warn("右眼-鼻距离帧间突变(跳点): prev={} curr={} jump={}",
-                                String.format("%.4f", prevEyeNoseDistRight),
-                                String.format("%.4f", rightEyeNoseDist), String.format("%.4f", rightJump));
-                    prevEyeNoseDistLeft = Double.NaN;
-                    prevEyeNoseDistRight = Double.NaN;
-                    return FaceQuality.INVALID;
-                }
+            // 时序一致性检查：帧间 pitchRatio 突变检测
+            // 正常头部运动帧间变化 < 0.05，跟踪异常 > 0.15
+            double pitchJump = !Double.isNaN(prevPitchRatio)
+                    ? Math.abs(pitchRatio - prevPitchRatio) : 0;
+            if (pitchJump > 0.15) {
+                logger.warn("俯仰帧间突变(跟踪异常): prev={} curr={} jump={}",
+                        String.format("%.4f", prevPitchRatio),
+                        String.format("%.4f", pitchRatio), String.format("%.4f", pitchJump));
+                prevPitchRatio = Double.NaN;
+                return FaceQuality.INVALID;
             }
 
             // 更新时序状态
-            prevEyeNoseDistLeft = leftEyeNoseDist;
-            prevEyeNoseDistRight = rightEyeNoseDist;
+            prevPitchRatio = pitchRatio;
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
@@ -562,6 +505,35 @@ public class FaceDetectorService {
             return false;
 
         return true;
+    }
+
+    /**
+     * 计算头部俯仰比（pitchRatio），基于归一化关键点的 Y 坐标比值。
+     * <p>
+     * pitchRatio = (noseTipY - eyeMidY) / (chinY - eyeMidY)
+     * </p>
+     * 正常平视 0.22~0.45，低头 > 0.50，抬头 < 0.20。
+     */
+    private double computePitchRatio(List<Point> points) {
+        if (points.size() <= 1)
+            return 0.33;
+        double noseTipY = points.get(1).y();
+        double eyeMidY = (computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES)
+                + computeEyeCenterY(points, FaceLandmarks.RIGHT_EYE_INDICES)) / 2.0;
+        // MediaPipe Face Mesh chin index 152
+        double chinY;
+        if (points.size() > 152) {
+            chinY = points.get(152).y();
+        } else if (points.size() > 14) {
+            // fallback: use mouth center as lower reference
+            chinY = (points.get(13).y() + points.get(14).y()) / 2.0;
+        } else {
+            return 0.33;
+        }
+        double denom = chinY - eyeMidY;
+        if (Math.abs(denom) < 1e-6)
+            return 0.33;
+        return (noseTipY - eyeMidY) / denom;
     }
 
     private double computeEyeCenterX(List<Point> points, int[] eyeIndices) {
