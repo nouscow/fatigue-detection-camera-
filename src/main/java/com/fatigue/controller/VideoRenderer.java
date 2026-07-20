@@ -150,6 +150,19 @@ public class VideoRenderer {
                 }
             }
 
+            // 辅助校验 3 — 俯仰感知回退：低头/抬头时 eyeNoseDist 自然偏移，
+            // isValidEyePoints() 的 -0.11~-0.30 严格约束会误拦，
+            // 利用头部俯仰角做宽松验证（仅检查范围+展开度），确保眼眶持续绘制
+            double headPitch = result != null ? result.getHeadPitch() : 0;
+            if (Math.abs(headPitch) > 15) {
+                if (!leftEarValid && validateEyeBasic(leftEye)) {
+                    leftEarValid = true;
+                }
+                if (!rightEarValid && validateEyeBasic(rightEye)) {
+                    rightEarValid = true;
+                }
+            }
+
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
 
@@ -377,5 +390,36 @@ public class VideoRenderer {
             gc.setFill(Color.web(color));
             gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
         }
+    }
+
+    /**
+     * 宽松眼部验证：仅检查坐标范围和展开度，跳过眼-鼻关系等俯仰敏感约束。
+     * <p>
+     * 用于低头/抬头时的回退绘制，此时 isValidEyePoints() 的
+     * eyeNoseDist 严格约束（-0.11~-0.30）会误拦正常眼眶。
+     * </p>
+     *
+     * @param points
+     *            EAR 8 关键点数组（像素坐标）
+     * @return true 当坐标在画面范围内且展开度达到最低要求
+     */
+    private boolean validateEyeBasic(FaceLandmarks.Point[] points) {
+        if (points == null || points.length < 3)
+            return false;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (FaceLandmarks.Point p : points) {
+            double x = p.x();
+            double y = p.y();
+            if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05)
+                return false;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+        return spreadX >= 0.003 && spreadY >= 0.003;
     }
 }
