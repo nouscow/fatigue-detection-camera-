@@ -435,8 +435,10 @@ public class FaceLandmarks {
             return false;
         }
 
-        // Z 深度一致性检查：眼部关键点的深度方差过大 → 关键点不可靠
-        // 遮挡/退化时 z 值散布大，正常眼睛 z 值集中
+        // Z 深度一致性辅助标记（仅用于日志，不拦截）：
+        // MediaPipe Face Mesh 眼部关键点围绕眼球曲面分布，
+        // 正常上眼睑→下眼睑 z 变化可达 0.02-0.04，方差 > 0.01 常见，
+        // 因此不作为拒绝条件，避免误杀正常眼眶绘制。
         if (eyeIndices.length >= 3) {
             double sumZ = 0;
             int validZ = 0;
@@ -456,9 +458,8 @@ public class FaceLandmarks {
                     }
                 }
                 variance /= validZ;
-                if (variance > 0.01) {
-                    logger.debug("眼部验证失败(Z深度不一致): variance={}", String.format("%.6f", variance));
-                    return false;
+                if (variance > 0.05) {
+                    logger.debug("眼部Z深度偏大(仅供参考): variance={}", String.format("%.6f", variance));
                 }
             }
         }
