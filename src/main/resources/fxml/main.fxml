@@ -60,8 +60,7 @@
     <center>
         <StackPane fx:id="videoPane" styleClass="video-pane"
                    prefWidth="640" prefHeight="480"
-                   minWidth="640" minHeight="480"
-                   maxWidth="640" maxHeight="480">
+                   minWidth="320" minHeight="240">
             <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
                        preserveRatio="false" smooth="true"/>
             <Canvas fx:id="landmarkCanvas" width="640" height="480"/>

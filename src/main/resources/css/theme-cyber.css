@@ -37,7 +37,7 @@
 
 /* ===== 顶部工具栏 ===== */
 .toolbar {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
     -fx-border-color: transparent transparent rgba(0, 240, 255, 0.20) transparent;
     -fx-border-width: 0 0 1 0;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.04), 8, 0, 0, 2);
@@ -153,11 +153,12 @@
 /* ===== 视频区域 ===== */
 .video-pane {
     -fx-background-color: #0D0D1A;
+    -fx-padding: 5;
 }
 
 /* ===== 右侧面板 ===== */
 .face-list-panel {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
     -fx-border-color: transparent transparent transparent rgba(0, 240, 255, 0.15);
     -fx-border-width: 0 0 0 1;
     -fx-min-width: 340;
@@ -267,6 +268,14 @@
     -fx-alignment: center;
     -fx-background-radius: 4;
     -fx-padding: 0 6 0 6;
+}
+
+.face-number {
+    -fx-text-fill: #39FF14;
+}
+
+.face-state {
+    -fx-text-fill: #39FF14;
 }
 
 .card-state {
@@ -572,7 +581,7 @@
 }
 
 .settings-content {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
     -fx-padding: 0;
 }
 
@@ -600,7 +609,7 @@
 
 /* ===== 个人档案标签页 ===== */
 .profile-tab-pane .tab-header-background {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
 }
 
 .profile-tab-pane .tab {
@@ -627,7 +636,7 @@
 }
 
 .profile-list-view {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
     -fx-border-color: rgba(0, 240, 255, 0.15);
     -fx-border-width: 1;
     -fx-border-radius: 6;
@@ -635,7 +644,7 @@
 }
 
 .profile-list-view .list-cell {
-    -fx-background-color: #FFFFFF;
+    -fx-background-color: #161628;
     -fx-padding: 8 12 8 12;
 }
 

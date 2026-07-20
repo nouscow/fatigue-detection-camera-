@@ -130,6 +130,7 @@
 /* ===== 视频区域 ===== */
 .video-pane {
     -fx-background-color: #2A2540;
+    -fx-padding: 5;
 }
 
 /* ===== 右侧面板 ===== */
@@ -244,6 +245,14 @@
     -fx-alignment: center;
     -fx-background-radius: 4;
     -fx-padding: 0 6 0 6;
+}
+
+.face-number {
+    -fx-text-fill: -seed-fg;
+}
+
+.face-state {
+    -fx-text-fill: -text-muted;
 }
 
 .card-state {
