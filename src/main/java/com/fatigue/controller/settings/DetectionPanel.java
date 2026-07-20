@@ -210,8 +210,8 @@ public class DetectionPanel implements SettingsPanel {
         modelPathField.setText(initialModelPath);
         modelFileName.setText(new File(initialModelPath).getName());
         cameraIndex.getValueFactory().setValue(cfg.getCameraIndex());
-        brightnessSlider.setValue(cfg.getCameraBrightness());
-        brightnessVal.setText(String.format("%d", cfg.getCameraBrightness()));
+        brightnessSlider.setValue(cfg.getManualBrightness());
+        brightnessVal.setText(String.format("%d", cfg.getManualBrightness()));
         autoExposure.setSelected(cfg.isAutoExposureEnabled());
         brightnessSlider.setDisable(cfg.isAutoExposureEnabled());
         brightnessBox.setOpacity(cfg.isAutoExposureEnabled() ? 0.5 : 1.0);

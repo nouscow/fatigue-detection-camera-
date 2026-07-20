@@ -117,9 +117,14 @@ public class AppConfig {
 
     /** 摄像头亮度补偿（-100 ~ 100，0 为不调整）。自动曝光开启时叠加自动调整值 */
     public int getCameraBrightness() {
-        int manual = getInt("camera", "brightness", 0);
+        int manual = getManualBrightness();
         int total = manual + autoExposureAdjustment;
         return Math.max(-100, Math.min(100, total));
+    }
+
+    /** 原始手动亮度值（不含自动曝光调整），用于设置面板显示 */
+    public int getManualBrightness() {
+        return getInt("camera", "brightness", 0);
     }
 
     /** 人脸关键点模型文件路径 */
