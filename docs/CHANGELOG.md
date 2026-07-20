@@ -64,6 +64,16 @@ code review 发现项目仅使用了 MediaPipe 478 点中约 5% 的特征点（�
 - `notifyYawn(boolean isYawning)`：检测到哈欠时对疲劳指数施加临时提升（+15 点，5 秒线性衰减）
 - 叠加在 EAR 基线上但不污染闭眼滑动窗口
 
+### Fix: 多脸 pitch 污染 + 亮度滑块配置污染（补丁）
+
+#### 1. 多脸 pitchJump 互相污染
+- **问题**：`prevPitchRatio`/`prevPitchDirection` 是类级字段，多脸场景下非主脸的边缘脸 pitchRatio 持续突变，污染主脸的时序状态 → 主脸被误判为 INVALID
+- **修复**：`FaceDetectorService.assessQuality()` — 边缘裁剪脸（`isEdgeClipped`）跳过 pitchJump 检查及状态更新；`VideoRenderer.drawEyeLandmarks()` — yaw/眉距/俯仰辅助校验仅应用于 `fi==0`（主脸）
+
+#### 2. 亮度滑块 config 污染
+- **问题**：`AppConfig.getCameraBrightness()` 返回 `manual + autoExposureAdjustment`（合并值），设置面板滑块读取后展示合并值，用户一保存就用合并值覆盖手动亮度
+- **修复**：新增 `getManualBrightness()` 返回 JSON 原始手动值；`DetectionPanel.loadFromConfig()` 使用该方法读取
+
 ### 提交记录
 
 | Hash | 说明 |
@@ -77,18 +87,21 @@ code review 发现项目仅使用了 MediaPipe 478 点中约 5% 的特征点（�
 | `f1d5f96` | Z 深度方差阈值过严导致眼眶绘制全部被阻断 |
 | `08975cd` | 俯仰感知回退绘制 — 低头/抬头时眼眶不绘制 |
 | `5f93d8b` | 帧间 pitchRatio 抖动误判为跟踪异常导致质量 INVALID |
+| `e6efc19` | 边缘脸跳过 pitchJump 时序检查防止多脸互相污染 + 辅助信号仅用于主脸 |
+| `bddd544` | 设置面板亮度滑块使用原始手动值，避免自动曝光调整值污染保存 |
 
 ### 文件变更统计
 
 | 类型 | 数量 | 文件 |
 |------|------|------|
 | 新增 | 3 个 | HeadPoseEstimator, MouthFeatureCalculator, IrisTracker |
-| 修改 | 7 个 | FaceLandmarks, DetectionPipeline, PipelineResult, VideoRenderer, MainController, FatigueJudge, FaceDetectorService |
+| 修改 | 9 个 | FaceLandmarks, DetectionPipeline, PipelineResult, VideoRenderer, MainController, FatigueJudge, FaceDetectorService, AppConfig, DetectionPanel |
 
 ### 编译验证
 
 ```
 mvnw compile → BUILD SUCCESS (0 errors)
+mvnw test      → 254 tests PASSED (All tests passed)
 ```
 
 ---

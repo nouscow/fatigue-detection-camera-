@@ -3,7 +3,7 @@
 
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | 🎯 里程碑
 >
-> 最后更新：2026-07-20（D13 正在进行：MAR/头部姿态/虹膜追踪/辅助信号增强眼眶绘制）
+> 最后更新：2026-07-20（D13 已完成：MAR/头部姿态/虹膜追踪/辅助信号增强眼眶绘制 + 多脸污染修复 + 亮度配置污染修复）
 
 ---
 
@@ -134,7 +134,7 @@
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | **D12**（07-19） | ✅ **日志系统改造 + 全局异常处理**；✅ 端到端回归测试 | ✅ **测试覆盖率提升**；✅ 三拓展 Bug 修复；✅ **代码质量工具**；✅ **赛博霓虹 Bug 修复** | ✅ 整理用户手册反馈+补充截图+更新全部文档 |
-| **D13**（07-20） | ✅ **拓展功能实现**：MAR/头部姿态/虹膜追踪/眉距 Z深度 5 大新特征；✅ 辅助信号增强眼眶绘制稳定性（yaw/眉距/俯仰感知回退/方向一致性）；✅ 哈欠信号接入 FatigueJudge | — | — |
+| **D13**（07-20） | ✅ **拓展功能实现**：MAR/头部姿态/虹膜追踪/眉距 Z深度 5 大新特征；✅ 辅助信号增强眼眶绘制稳定性（yaw/眉距/俯仰感知回退/方向一致性）；✅ 哈欠信号接入 FatigueJudge；✅ 多脸 pitch 污染修复；✅ 亮度滑块配置污染修复 | — | — |
 | **D14**（07-21） | 🎯 **v2 发布准备** | — | — |
 | **D15**（07-22） | — | — | — |
 | **D16**（07-23） | — | — | — |
@@ -167,7 +167,18 @@
 
 **修复：** 帧间 pitchRatio 抖动（0.38↔0.48）误判为跟踪异常 → quality INVALID → 置信度 0.3
 
-**9 commits, 3 new files, 7 modified files, BUILD SUCCESS**
+### D13 补丁（07-20 后续）
+
+#### Fix 1: 多脸 pitch 互相污染
+- `prevPitchRatio`/`prevPitchDirection` 类级字段导致边缘脸突变污染主脸时序状态
+- `FaceDetectorService.assessQuality()` — 边缘裁剪脸跳过 pitchJump 检查及状态更新
+- `VideoRenderer.drawEyeLandmarks()` — 辅助校验仅应用于主脸
+
+#### Fix 2: 亮度滑块配置污染
+- `AppConfig.getCameraBrightness()` 返回合并值（manual + autoExposureAdjustment）
+- 新增 `getManualBrightness()`；`DetectionPanel.loadFromConfig()` 使用它读取
+
+**11 commits, 3 new files, 9 modified files, 254 tests PASSED, BUILD SUCCESS**
 
 ---
 
