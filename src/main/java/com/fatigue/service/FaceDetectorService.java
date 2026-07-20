@@ -292,7 +292,7 @@ public class FaceDetectorService {
     private FaceLandmarks processSingleFace(Mat bgr, int[] fr, int imgW, int imgH, Mat resized, Size inputSize) {
         int fx = fr[0], fy = fr[1], fw = fr[2], fh = fr[3];
 
-        // 扩大裁剪区域 30%
+        // 扩大裁剪区域 30%（15% 每侧），人脸在模型输入中居中
         int expandX = (int) (fw * 0.15);
         int expandY = (int) (fh * 0.15);
         int x = Math.max(0, fx - expandX);
@@ -303,8 +303,8 @@ public class FaceDetectorService {
         if (w < 40 || h < 40)
             return null;
 
-        // 检测边缘裁剪
-        boolean isEdgeClipped = (fx <= 0 || fy <= 0 || fx + fw >= imgW || fy + fh >= imgH);
+        // 检测边缘裁剪：扩展后的裁剪区域是否触碰画面边界
+        boolean isEdgeClipped = (x == 0 || y == 0 || x + w == imgW || y + h == imgH);
         double clipRatio = 0;
         if (isEdgeClipped) {
             int clipLeft = Math.max(0, -expandX);
@@ -388,10 +388,11 @@ public class FaceDetectorService {
             double rightEyeNoseDist = rightEyeCenterY - noseY;
 
             // 正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.09~-0.11
-            // 上限 -0.11 拦截眉毛，下限边缘裁剪时放宽
+            // 上限 -0.11 拦截眉毛；边缘裁剪时放宽到 -0.09（模型输入偏中心，关键点偏移）
+            double upperBound = isEdgeClipped ? -0.09 : -0.11;
             double lowerBound = isEdgeClipped ? -0.40 : -0.35;
-            boolean leftEyeValid = (leftEyeNoseDist <= -0.11 && leftEyeNoseDist >= lowerBound);
-            boolean rightEyeValid = (rightEyeNoseDist <= -0.11 && rightEyeNoseDist >= lowerBound);
+            boolean leftEyeValid = (leftEyeNoseDist <= upperBound && leftEyeNoseDist >= lowerBound);
+            boolean rightEyeValid = (rightEyeNoseDist <= upperBound && rightEyeNoseDist >= lowerBound);
 
             // 双眼识别：任一异常 → INVALID
             if (!leftEyeValid || !rightEyeValid) {
