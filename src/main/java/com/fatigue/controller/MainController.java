@@ -287,10 +287,12 @@ public class MainController implements Initializable {
         videoPane.widthProperty().addListener((obs, oldVal, newVal) -> {
             landmarkCanvas.setWidth(newVal.doubleValue());
             videoView.setFitWidth(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setWidth(newVal.doubleValue());
         });
         videoPane.heightProperty().addListener((obs, oldVal, newVal) -> {
             landmarkCanvas.setHeight(newVal.doubleValue());
             videoView.setFitHeight(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setHeight(newVal.doubleValue());
         });
 
         // 5.1 设置视频文件按钮 tooltip
@@ -986,7 +988,7 @@ public class MainController implements Initializable {
 
     private void initWaveAnimation() {
         // 创建波纹画布并添加到 videoPane
-        waveCanvas = new Canvas(640, 480);
+        waveCanvas = new Canvas(1, 1);
         videoPane.getChildren().add(waveCanvas);
         StackPane.setMargin(waveCanvas, new Insets(0)); // 全屏贴合
 
