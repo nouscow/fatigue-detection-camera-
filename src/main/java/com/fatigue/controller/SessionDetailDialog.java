@@ -31,6 +31,7 @@ public class SessionDetailDialog {
         dialog.setHeaderText(null);
         if (owner != null)
             dialog.initOwner(owner);
+        dialog.getDialogPane().getStyleClass().add("settings-dialog");
         dialog.getDialogPane().getStylesheets()
                 .add(SessionDetailDialog.class.getResource("/css/style.css").toExternalForm());
         String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();

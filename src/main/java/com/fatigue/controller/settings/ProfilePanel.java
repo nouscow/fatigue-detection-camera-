@@ -206,7 +206,7 @@ public class ProfilePanel implements SettingsPanel {
         deleteSessionBtn.getStyleClass().add("btn-settings");
         sessionBtnBox.getChildren().addAll(viewDetailBtn, deleteSessionBtn);
 
-        sessionsTabContent.getChildren().addAll(sessionListView, sessionBtnBox);
+        sessionsTabContent.getChildren().addAll(sessionHintLabel, sessionListView, sessionBtnBox);
         sessionsTab = new Tab("历史会话", sessionsTabContent);
 
         tabPane.getTabs().addAll(personsTab, sessionsTab);
@@ -323,6 +323,7 @@ public class ProfilePanel implements SettingsPanel {
         personDialog.setHeaderText(null);
         if (ctx.owner() != null)
             personDialog.initOwner(ctx.owner());
+        personDialog.getDialogPane().getStyleClass().add("settings-dialog");
         personDialog.getDialogPane().getStylesheets()
                 .add(ProfilePanel.class.getResource("/css/style.css").toExternalForm());
         String themeUrl = com.fatigue.config.ThemeManager.getInstance().getCurrentTheme().getStylesheetUrl();
@@ -513,8 +514,10 @@ public class ProfilePanel implements SettingsPanel {
 
     private void exportCsv() {
         Person p = selectedPerson.get();
-        if (p == null)
+        if (p == null) {
+            new Alert(Alert.AlertType.WARNING, "请先选择要导出的人员").showAndWait();
             return;
+        }
         List<Session> sessions = repo.getSessionsByPerson(p.getId());
         if (sessions.isEmpty()) {
             new Alert(Alert.AlertType.INFORMATION, "该人员暂无会话记录可导出。").showAndWait();

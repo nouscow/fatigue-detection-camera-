@@ -178,6 +178,15 @@
 - `AppConfig.getCameraBrightness()` 返回合并值（manual + autoExposureAdjustment）
 - 新增 `getManualBrightness()`；`DetectionPanel.loadFromConfig()` 使用它读取
 
+#### Fix 3: 个人档案 UI 修复（07-20）
+
+| 文件 | 修复内容 | 负责人 |
+|------|----------|--------|
+| `ProfilePanel.java:209` | `sessionHintLabel` 创建后未添加到 UI → 添加到 `sessionsTabContent` | designer 樊 |
+| `ProfilePanel.java:514-519` | 导出 CSV 时未选中人员静默返回 → 添加警告 Alert | designer 樊 |
+| `ProfilePanel.java:326` | 创建人员弹窗缺少 `settings-dialog` CSS 类 → 补齐 | designer 樊 |
+| `SessionDetailDialog.java:34` | 会话详情弹窗缺少 `settings-dialog` CSS 类 → 补齐 | designer 樊 |
+
 **11 commits, 3 new files, 9 modified files, 254 tests PASSED, BUILD SUCCESS**
 
 ---
