@@ -59,11 +59,11 @@
     <!-- ========== 中央视频区域 ========== -->
     <center>
         <StackPane fx:id="videoPane" styleClass="video-pane"
-                   prefWidth="640" prefHeight="480"
+                   prefWidth="610" prefHeight="450"
                    minWidth="320" minHeight="240">
-            <ImageView fx:id="videoView" fitWidth="640" fitHeight="480"
+            <ImageView fx:id="videoView" fitWidth="610" fitHeight="450"
                        preserveRatio="false" smooth="true"/>
-            <Canvas fx:id="landmarkCanvas" width="640" height="480"/>
+            <Canvas fx:id="landmarkCanvas" width="610" height="450"/>
             <Label fx:id="occlusionHintLabel" text="" styleClass="occlusion-hint"
                    visible="false" managed="false"
                    StackPane.alignment="CENTER"/>
