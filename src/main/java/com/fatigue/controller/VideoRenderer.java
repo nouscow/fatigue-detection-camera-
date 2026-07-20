@@ -147,10 +147,18 @@ public class VideoRenderer {
             // 检测人脸是否在画面边缘（半脸出画场景）
             boolean isFaceAtEdge = isFaceAtFrameEdge(face);
 
+            // 垂直对齐检查：轮廓中心Y应与EAR中心Y接近，防止轮廓跳到眉毛区域
+            double leftContourCenterY = computeContourCenterY(leftContour);
+            double rightContourCenterY = computeContourCenterY(rightContour);
+            double leftEarCenterY = computeEarCenterY(leftEye);
+            double rightEarCenterY = computeEarCenterY(rightEye);
+            boolean leftVerticallyAligned = Math.abs(leftContourCenterY - leftEarCenterY) < 0.03 * face.getImageHeight();
+            boolean rightVerticallyAligned = Math.abs(rightContourCenterY - rightEarCenterY) < 0.03 * face.getImageHeight();
+
             // 边缘裁剪时放宽轮廓验证：只要 EAR 点有效就尝试绘制轮廓
-            boolean leftContourOk = leftEarValid && (isFaceAtEdge || LandmarkValidator
+            boolean leftContourOk = leftEarValid && leftVerticallyAligned && (isFaceAtEdge || LandmarkValidator
                     .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
-            boolean rightContourOk = rightEarValid && (isFaceAtEdge || LandmarkValidator
+            boolean rightContourOk = rightEarValid && rightVerticallyAligned && (isFaceAtEdge || LandmarkValidator
                     .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
 
             double leftContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.LEFT_EYE_INDICES,
@@ -228,6 +236,32 @@ public class VideoRenderer {
                 maxX = p.x();
         }
         return maxX - minX;
+    }
+
+    /**
+     * 计算轮廓关键点的中心Y坐标（像素）。
+     */
+    private double computeContourCenterY(FaceLandmarks.Point[] points) {
+        if (points == null || points.length == 0)
+            return 0;
+        double sumY = 0;
+        for (FaceLandmarks.Point p : points) {
+            sumY += p.y();
+        }
+        return sumY / points.length;
+    }
+
+    /**
+     * 计算EAR关键点的中心Y坐标（像素）。
+     */
+    private double computeEarCenterY(FaceLandmarks.Point[] points) {
+        if (points == null || points.length == 0)
+            return 0;
+        double sumY = 0;
+        for (FaceLandmarks.Point p : points) {
+            sumY += p.y();
+        }
+        return sumY / points.length;
     }
 
     /**

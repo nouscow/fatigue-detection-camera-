@@ -240,6 +240,13 @@ public class FaceLandmarks {
                         String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
+            // 眉毛跳点检测：正常眼-鼻距离 -0.12~-0.16，眉毛跳点 -0.05~-0.08
+            // 上限从 -0.30 收紧逻辑：增加 -0.09 上限拦截眉毛区域跳点
+            if (eyeNoseDist > -0.11) {
+                logger.debug("眼部验证失败(眉毛跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
+                        String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
+                return false;
+            }
             if (eyeNoseDist < -0.30) {
                 logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
                         String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));

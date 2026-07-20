@@ -392,11 +392,12 @@ public class FaceDetectorService {
             double rightEyeNoseDist = rightEyeCenterY - noseY;
 
             // 逐眼验证：每只眼独立检查眼-鼻距离
-            // 边缘裁剪时放宽下限从 -0.25 到 -0.35，减少半脸出画时的误判
-            // 非边缘裁剪也放宽到 -0.35，兼容 30° 俯角实测值
+            // 正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.09~-0.11
+            // 上限从 -0.09 收紧到 -0.11，彻底拦截眉毛区域跳点
+            // 边缘裁剪时放宽下限到 -0.40，减少半脸出画时的误判
             double lowerBound = isEdgeClipped ? -0.40 : -0.35;
-            boolean leftEyeValid = (leftEyeNoseDist <= -0.05 && leftEyeNoseDist >= lowerBound);
-            boolean rightEyeValid = (rightEyeNoseDist <= -0.05 && rightEyeNoseDist >= lowerBound);
+            boolean leftEyeValid = (leftEyeNoseDist <= -0.11 && leftEyeNoseDist >= lowerBound);
+            boolean rightEyeValid = (rightEyeNoseDist <= -0.11 && rightEyeNoseDist >= lowerBound);
 
             // 双眼都超出合理范围 → INVALID（关键点整体跳点）
             if (!leftEyeValid && !rightEyeValid) {
@@ -435,21 +436,26 @@ public class FaceDetectorService {
             }
 
             // P1: 逐眼时序一致性检查 — 每只眼独立追踪帧间变化
-            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.05
+            // 正常头部运动帧间变化 < 0.02，跳点时 > 0.04
+            // 阈值从 0.06 收紧到 0.04，更早拦截眉毛跳点
             if (leftEyeValid && !Double.isNaN(prevEyeNoseDistLeft)) {
                 double jump = Math.abs(leftEyeNoseDist - prevEyeNoseDistLeft);
-                if (jump > 0.06) {
+                if (jump > 0.04) {
                     logger.warn("左眼-鼻距离帧间突变: prev={} curr={} jump={}", String.format("%.4f", prevEyeNoseDistLeft),
                             String.format("%.4f", leftEyeNoseDist), String.format("%.4f", jump));
                     leftEyeValid = false;
+                    // 重置 prev 为 NaN，防止跳变后 prev 卡在错误值导致后续正常帧被误判
+                    prevEyeNoseDistLeft = Double.NaN;
                 }
             }
             if (rightEyeValid && !Double.isNaN(prevEyeNoseDistRight)) {
                 double jump = Math.abs(rightEyeNoseDist - prevEyeNoseDistRight);
-                if (jump > 0.06) {
+                if (jump > 0.04) {
                     logger.warn("右眼-鼻距离帧间突变: prev={} curr={} jump={}", String.format("%.4f", prevEyeNoseDistRight),
                             String.format("%.4f", rightEyeNoseDist), String.format("%.4f", jump));
                     rightEyeValid = false;
+                    // 重置 prev 为 NaN，防止跳变后 prev 卡在错误值导致后续正常帧被误判
+                    prevEyeNoseDistRight = Double.NaN;
                 }
             }
             // 双眼时序都异常 → INVALID

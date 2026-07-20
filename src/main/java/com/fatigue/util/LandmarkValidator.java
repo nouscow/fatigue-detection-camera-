@@ -120,11 +120,11 @@ public final class LandmarkValidator {
 
         if (spreadX < 0.005 || spreadY < 0.003)
             return false;
-        if (spreadX > 0.15 || spreadY > 0.10)
+        if (spreadX > 0.15 || spreadY > 0.06)
             return false;
 
         double aspectRatio = spreadY / spreadX;
-        if (aspectRatio > 0.65)
+        if (aspectRatio > 0.50)
             return false;
 
         // 关键点密度检查 — 防止过度聚集
