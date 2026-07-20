@@ -1,93 +1,93 @@
 /*
- * 深海静谧主题（暗色） — 人物疲劳监测系统
+ * 极简明亮主题（GitHub 风格） — 人物疲劳监测系统
  *
- * 设计语言：深海蓝背景 + 靛蓝强调 + 低对比度护眼
- * 色板：#1A1B2E 背景 / #5C6BC0 靛蓝 / #66BB6A 正常 / #FFA726 轻度 / #EF5350 重度
+ * 设计语言：干净白底 + 蓝色强调 + 细灰边框 — GitHub / OpenAI 风格
+ * 色板：#FFFFFF 背景 / #0969DA 蓝强调 / #1A7F37 正常 / #BF8700 轻度 / #CF222E 重度
  */
 
 /* ===== CSS 变量 ===== */
 .root {
-    -seed-bg: #1A1B2E;
-    -seed-fg: #E8EAF6;
-    -seed-primary: #5C6BC0;
-    -seed-accent: #7986CB;
-    -seed-surface: #252640;
+    -seed-bg: #FFFFFF;
+    -seed-fg: #24292F;
+    -seed-primary: #0969DA;
+    -seed-accent: #218BFF;
+    -seed-surface: #F6F8FA;
     -seed-radius: 6px;
-    -surface-elevated: #2D2F4A;
-    -surface-hover: #363956;
-    -surface-video: #12131F;
-    -surface-video-deep: #0A0B14;
-    -surface-gradient-mid: #1E2038;
-    -surface-tint: #2D2F4A;
-    -border-subtle: rgba(92, 107, 192, 0.20);
-    -border-accent: rgba(92, 107, 192, 0.40);
-    -border-line: rgba(92, 107, 192, 0.12);
-    -text-muted: #9FA8DA;
-    -text-dim: #5C6BC0;
-    -state-normal: #66BB6A;
-    -state-mild: #FFA726;
-    -state-severe: #EF5350;
+    -surface-elevated: #FFFFFF;
+    -surface-hover: #F3F4F6;
+    -surface-video: #24292F;
+    -surface-video-deep: #1C2128;
+    -surface-gradient-mid: #F6F8FA;
+    -surface-tint: #F3F4F6;
+    -border-subtle: rgba(31, 35, 40, 0.12);
+    -border-accent: rgba(31, 35, 40, 0.24);
+    -border-line: #D0D7DE;
+    -text-muted: #656D76;
+    -text-dim: #8B949E;
+    -state-normal: #1A7F37;
+    -state-mild: #BF8700;
+    -state-severe: #CF222E;
 }
 
 /* ===== 根容器 ===== */
 .root-pane {
-    -fx-background-color: linear-gradient(to bottom, #252640, #1A1B2E, #1E2038);
+    -fx-background-color: linear-gradient(to bottom, #FFFFFF, #F6F8FA, #F3F4F6);
     -fx-font-family: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 
 /* ===== 顶部工具栏 ===== */
 .toolbar {
-    -fx-background-color: #252640;
-    -fx-border-color: transparent transparent rgba(92, 107, 192, 0.20) transparent;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: transparent transparent #D0D7DE transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.2), 8, 0, 0, 2);
+    -fx-effect: dropshadow(gaussian, rgba(31, 35, 40, 0.04), 8, 0, 0, 2);
     -fx-min-height: 50;
     -fx-pref-height: 50;
 }
 
 .toolbar-title {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 15px;
     -fx-font-weight: 500;
 }
 
 .toolbar-subtitle {
-    -fx-text-fill: #7986CB;
+    -fx-text-fill: #656D76;
     -fx-font-size: 11px;
     -fx-font-weight: 400;
     -fx-padding: 0 0 0 12;
-    -fx-border-color: transparent transparent transparent rgba(92, 107, 192, 0.12);
+    -fx-border-color: transparent transparent transparent rgba(31, 35, 40, 0.12);
     -fx-border-width: 0 0 0 1;
 }
 
 .toolbar-fps {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 12px;
     -fx-font-weight: 400;
 }
 
 .toolbar-status-dot {
-    -fx-fill: #5C6BC0;
+    -fx-fill: #656D76;
 }
 
 .toolbar-status-text {
-    -fx-text-fill: #7986CB;
+    -fx-text-fill: #656D76;
     -fx-font-size: 12px;
     -fx-font-weight: 400;
 }
 
 .toolbar-divider *.line {
-    -fx-border-color: rgba(92, 107, 192, 0.12);
+    -fx-border-color: #D0D7DE;
 }
 
 /* ===== 监测按钮 ===== */
 .btn-monitor {
-    -fx-background-color: #2D2F4A;
-    -fx-border-color: #363956;
+    -fx-background-color: #F6F8FA;
+    -fx-border-color: #D0D7DE;
     -fx-border-width: 1;
     -fx-border-radius: 20;
     -fx-background-radius: 20;
-    -fx-text-fill: #9FA8DA;
+    -fx-text-fill: #24292F;
     -fx-font-size: 12px;
     -fx-font-weight: 500;
     -fx-padding: 6 24 6 24;
@@ -95,23 +95,23 @@
 }
 
 .btn-monitor:hover {
-    -fx-background-color: #363956;
-    -fx-border-color: #5C6BC0;
-    -fx-text-fill: #E8EAF6;
+    -fx-background-color: #F3F4F6;
+    -fx-border-color: #0969DA;
+    -fx-text-fill: #0969DA;
 }
 
 .btn-monitor:pressed {
-    -fx-background-color: #3F4266;
+    -fx-background-color: #EBEDF0;
 }
 
 /* ===== 齿轮设置按钮 ===== */
 .btn-settings {
     -fx-background-color: transparent;
-    -fx-border-color: rgba(92, 107, 192, 0.30);
+    -fx-border-color: #D0D7DE;
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 18px;
     -fx-cursor: hand;
     -fx-padding: 0;
@@ -119,22 +119,23 @@
 }
 
 .btn-settings:hover {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-border-color: #5C6BC0;
+    -fx-background-color: #F3F4F6;
+    -fx-border-color: #0969DA;
+    -fx-text-fill: #0969DA;
 }
 
 .btn-settings:pressed {
-    -fx-background-color: rgba(92, 107, 192, 0.30);
+    -fx-background-color: #EBEDF0;
 }
 
 /* ===== 配色切换按钮 ===== */
 .btn-theme {
     -fx-background-color: transparent;
-    -fx-border-color: rgba(92, 107, 192, 0.30);
+    -fx-border-color: #D0D7DE;
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 18px;
     -fx-cursor: hand;
     -fx-padding: 0;
@@ -142,23 +143,25 @@
 }
 
 .btn-theme:hover {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-border-color: #5C6BC0;
+    -fx-background-color: #F3F4F6;
+    -fx-border-color: #0969DA;
+    -fx-text-fill: #0969DA;
 }
 
 .btn-theme:pressed {
-    -fx-background-color: rgba(92, 107, 192, 0.30);
+    -fx-background-color: #EBEDF0;
 }
 
 /* ===== 视频区域 ===== */
 .video-pane {
-    -fx-background-color: #12131F;
+    -fx-background-color: #24292F;
+    -fx-padding: 0;
 }
 
 /* ===== 右侧面板 ===== */
 .face-list-panel {
-    -fx-background-color: #252640;
-    -fx-border-color: transparent transparent transparent rgba(92, 107, 192, 0.15);
+    -fx-background-color: #F6F8FA;
+    -fx-border-color: transparent transparent transparent #D0D7DE;
     -fx-border-width: 0 0 0 1;
     -fx-min-width: 340;
     -fx-pref-width: 340;
@@ -166,13 +169,13 @@
 }
 
 .face-list-header {
-    -fx-border-color: transparent transparent rgba(92, 107, 192, 0.10) transparent;
+    -fx-border-color: transparent transparent #D0D7DE transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .face-list-num {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-text-fill: #5C6BC0;
+    -fx-background-color: rgba(9, 105, 218, 0.12);
+    -fx-text-fill: #0969DA;
     -fx-font-size: 10px;
     -fx-font-weight: 600;
     -fx-min-width: 20;
@@ -184,13 +187,13 @@
 }
 
 .face-list-title {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 13px;
     -fx-font-weight: 500;
 }
 
 .face-list-sub {
-    -fx-text-fill: #7986CB;
+    -fx-text-fill: #656D76;
     -fx-font-size: 11px;
     -fx-font-weight: 400;
 }
@@ -211,7 +214,7 @@
 }
 
 .face-list-scroll .scroll-bar:vertical .thumb {
-    -fx-background-color: rgba(92, 107, 192, 0.30);
+    -fx-background-color: rgba(31, 35, 40, 0.15);
     -fx-background-radius: 2;
 }
 
@@ -225,9 +228,9 @@
 
 /* ===== 人脸卡片 ===== */
 .face-card {
-    -fx-background-color: #2D2F4A;
-    -fx-border-color: rgba(102, 187, 106, 0.30);
-    -fx-border-width: 1.5;
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D0D7DE;
+    -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
     -fx-padding: 12;
@@ -235,20 +238,20 @@
 }
 
 .face-card:hover {
-    -fx-border-color: rgba(102, 187, 106, 0.60);
-    -fx-effect: dropshadow(gaussian, rgba(102, 187, 106, 0.15), 8, 0, 0, 2);
+    -fx-border-color: #0969DA;
+    -fx-effect: dropshadow(gaussian, rgba(9, 105, 218, 0.10), 8, 0, 0, 2);
 }
 
 .face-card-normal {
-    -fx-border-color: rgba(102, 187, 106, 0.30);
+    -fx-border-color: #D0D7DE;
 }
 
 .face-card-mild {
-    -fx-border-color: rgba(255, 167, 38, 0.40);
+    -fx-border-color: rgba(191, 135, 0, 0.50);
 }
 
 .face-card-severe {
-    -fx-border-color: rgba(239, 83, 80, 0.40);
+    -fx-border-color: rgba(207, 34, 46, 0.50);
 }
 
 /* 卡片头部 */
@@ -258,8 +261,8 @@
 }
 
 .face-id-badge {
-    -fx-background-color: rgba(92, 107, 192, 0.12);
-    -fx-text-fill: #5C6BC0;
+    -fx-background-color: rgba(9, 105, 218, 0.12);
+    -fx-text-fill: #0969DA;
     -fx-font-size: 11px;
     -fx-font-weight: 600;
     -fx-min-width: 28;
@@ -281,7 +284,7 @@
 }
 
 .metric-label {
-    -fx-text-fill: #7986CB;
+    -fx-text-fill: #656D76;
     -fx-font-size: 10px;
     -fx-font-weight: 400;
     -fx-min-width: 26;
@@ -293,29 +296,29 @@
 }
 
 .metric-bar .bar {
-    -fx-background-color: #66BB6A;
+    -fx-background-color: #1A7F37;
     -fx-background-radius: 3;
     -fx-padding: 0;
     -fx-min-height: 12;
 }
 
 .metric-bar .track {
-    -fx-background-color: #363956;
+    -fx-background-color: #D0D7DE;
     -fx-background-radius: 3;
     -fx-padding: 0;
     -fx-min-height: 12;
 }
 
 .metric-bar-mild .bar {
-    -fx-background-color: #FFA726;
+    -fx-background-color: #BF8700;
 }
 
 .metric-bar-severe .bar {
-    -fx-background-color: #EF5350;
+    -fx-background-color: #CF222E;
 }
 
 .metric-value-text {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 11px;
     -fx-font-weight: 500;
     -fx-min-width: 34;
@@ -331,7 +334,7 @@
 }
 
 .gauge-ring {
-    -fx-progress-color: #66BB6A;
+    -fx-progress-color: #1A7F37;
     -fx-min-width: 80;
     -fx-min-height: 80;
     -fx-pref-width: 80;
@@ -343,58 +346,58 @@
 }
 
 .gauge-ring-mild {
-    -fx-progress-color: #FFA726;
+    -fx-progress-color: #BF8700;
 }
 
 .gauge-ring-severe {
-    -fx-progress-color: #EF5350;
+    -fx-progress-color: #CF222E;
 }
 
 .gauge-value {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 17px;
     -fx-font-weight: 600;
 }
 
 .gauge-unit {
-    -fx-text-fill: #7986CB;
+    -fx-text-fill: #656D76;
     -fx-font-size: 9px;
     -fx-font-weight: 400;
 }
 
 /* ===== 底部状态栏 ===== */
 .status-bar {
-    -fx-background-color: #1E2038;
-    -fx-border-color: rgba(92, 107, 192, 0.12) transparent transparent transparent;
+    -fx-background-color: #F6F8FA;
+    -fx-border-color: #D0D7DE transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
     -fx-min-height: 32;
     -fx-pref-height: 32;
 }
 
 .status-item {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 11px;
     -fx-font-weight: 400;
 }
 
 .status-divider *.line {
-    -fx-border-color: rgba(92, 107, 192, 0.10);
+    -fx-border-color: #D0D7DE;
 }
 
 .status-brand {
-    -fx-text-fill: #3F4266;
+    -fx-text-fill: #8B949E;
     -fx-font-size: 10px;
     -fx-font-weight: 400;
 }
 
 /* ===== 分隔符通用 ===== */
 .separator *.line {
-    -fx-border-color: rgba(92, 107, 192, 0.10);
+    -fx-border-color: #D0D7DE;
 }
 
 /* ===== 空状态 ===== */
 .empty-state-label {
-    -fx-text-fill: #3F4266;
+    -fx-text-fill: #8B949E;
     -fx-font-size: 12px;
     -fx-font-style: italic;
     -fx-padding: 24 0 24 0;
@@ -417,24 +420,24 @@
 
 /* ===== 水下波纹画布 ===== */
 .wave-canvas {
-    -fx-opacity: 0.07;
+    -fx-opacity: 0.05;
 }
 
 /* ===== 遮挡提示横幅 ===== */
 .occlusion-hint {
-    -fx-background-color: rgba(18, 19, 31, 0.85);
-    -fx-text-fill: #FFA726;
+    -fx-background-color: rgba(36, 41, 47, 0.90);
+    -fx-text-fill: #BF8700;
     -fx-font-size: 16px;
     -fx-font-weight: 500;
     -fx-padding: 12 32 12 32;
     -fx-background-radius: 8;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.5), 12, 0, 0, 2);
+    -fx-effect: dropshadow(gaussian, rgba(31, 35, 40, 0.3), 12, 0, 0, 2);
 }
 
 /* ===== 视频文件选择按钮 ===== */
 .btn-video-file {
     -fx-background-color: transparent;
-    -fx-border-color: rgba(92, 107, 192, 0.30);
+    -fx-border-color: #D0D7DE;
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
@@ -445,32 +448,32 @@
 }
 
 .btn-video-file:hover {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-border-color: #5C6BC0;
+    -fx-background-color: #F3F4F6;
+    -fx-border-color: #0969DA;
 }
 
 .btn-video-file:pressed {
-    -fx-background-color: rgba(92, 107, 192, 0.30);
+    -fx-background-color: #EBEDF0;
 }
 
 /* ===== 设置对话框 ===== */
 .settings-dialog {
-    -fx-background-color: #252640;
+    -fx-background-color: #FFFFFF;
 }
 
 .settings-dialog .header-panel {
-    -fx-background-color: linear-gradient(to right, #2D2F4A, #363956);
+    -fx-background-color: linear-gradient(to right, #F6F8FA, #FFFFFF);
     -fx-padding: 16 24 16 24;
 }
 
 .settings-dialog .header-panel .label {
     -fx-font-size: 16px;
     -fx-font-weight: 600;
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
 }
 
 .settings-dialog .content {
-    -fx-background-color: #252640;
+    -fx-background-color: #FFFFFF;
     -fx-padding: 8;
 }
 
@@ -479,22 +482,22 @@
 }
 
 .settings-section {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #0969DA;
     -fx-font-size: 12px;
     -fx-font-weight: 600;
     -fx-padding: 8 0 2 0;
-    -fx-border-color: transparent transparent rgba(92, 107, 192, 0.20) transparent;
+    -fx-border-color: transparent transparent #D0D7DE transparent;
     -fx-border-width: 0 0 1 0;
 }
 
 .settings-label {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 12px;
     -fx-font-weight: 500;
 }
 
 .settings-hint {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 10px;
     -fx-font-weight: 400;
 }
@@ -508,16 +511,16 @@
 }
 
 .settings-slider .thumb {
-    -fx-background-color: #5C6BC0;
+    -fx-background-color: #0969DA;
 }
 
 .settings-slider .track {
-    -fx-background-color: rgba(92, 107, 192, 0.20);
+    -fx-background-color: #D0D7DE;
     -fx-pref-height: 3;
 }
 
 .slider-value {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #0969DA;
     -fx-font-size: 12px;
     -fx-font-weight: 600;
     -fx-min-width: 36;
@@ -530,26 +533,26 @@
 }
 
 .trim-slider .track {
-    -fx-background-color: linear-gradient(to right, #42A5F5 0%, #42A5F5 50%, rgba(66, 165, 245, 0.20) 50%, rgba(66, 165, 245, 0.20) 100%);
+    -fx-background-color: linear-gradient(to right, #0969DA 0%, #0969DA 50%, rgba(9, 105, 218, 0.20) 50%, rgba(9, 105, 218, 0.20) 100%);
     -fx-background-radius: 2;
     -fx-pref-height: 4;
 }
 
 .trim-slider .thumb {
-    -fx-background-color: #42A5F5;
+    -fx-background-color: #0969DA;
     -fx-background-radius: 8;
     -fx-pref-width: 16;
     -fx-pref-height: 16;
-    -fx-border-color: #252640;
+    -fx-border-color: #FFFFFF;
     -fx-border-width: 2;
     -fx-border-radius: 8;
-    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.4), 4, 0, 0, 1);
+    -fx-effect: dropshadow(gaussian, rgba(31,35,40,0.2), 4, 0, 0, 1);
 }
 
 /* ===== 智能体建议栏 ===== */
 .agent-advice-bar {
-    -fx-background-color: linear-gradient(to right, #2D2F4A, #363956);
-    -fx-border-color: transparent transparent rgba(92, 107, 192, 0.30) transparent;
+    -fx-background-color: linear-gradient(to right, #F6F8FA, #FFFFFF);
+    -fx-border-color: transparent transparent #D0D7DE transparent;
     -fx-border-width: 0 0 1 0;
 }
 
@@ -558,26 +561,26 @@
 }
 
 .agent-advice-text {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-size: 13px;
     -fx-font-weight: 500;
 }
 
 /* ===== 设置对话框 — 左侧分类栏 ===== */
 .settings-sidebar {
-    -fx-background-color: #1E2038;
-    -fx-border-color: transparent rgba(92, 107, 192, 0.25) transparent transparent;
+    -fx-background-color: #F6F8FA;
+    -fx-border-color: transparent #D0D7DE transparent transparent;
     -fx-border-width: 0 1 0 0;
     -fx-padding: 8 0 8 0;
 }
 
 .settings-content {
-    -fx-background-color: #252640;
+    -fx-background-color: #FFFFFF;
     -fx-padding: 0;
 }
 
 .settings-nav-item {
-    -fx-text-fill: #9FA8DA;
+    -fx-text-fill: #24292F;
     -fx-font-size: 13px;
     -fx-font-weight: 500;
     -fx-cursor: hand;
@@ -586,21 +589,21 @@
 }
 
 .settings-nav-item-hover {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-text-fill: #E8EAF6;
+    -fx-background-color: #F3F4F6;
+    -fx-text-fill: #0969DA;
 }
 
 .settings-nav-item-active {
-    -fx-background-color: rgba(92, 107, 192, 0.22);
-    -fx-text-fill: #E8EAF6;
+    -fx-background-color: rgba(9, 105, 218, 0.08);
+    -fx-text-fill: #0969DA;
     -fx-font-weight: 600;
-    -fx-border-color: transparent transparent transparent #5C6BC0;
+    -fx-border-color: transparent transparent transparent #0969DA;
     -fx-border-width: 0 0 0 3;
 }
 
 /* ===== 个人档案标签页 ===== */
 .profile-tab-pane .tab-header-background {
-    -fx-background-color: #252640;
+    -fx-background-color: #FFFFFF;
 }
 
 .profile-tab-pane .tab {
@@ -610,45 +613,45 @@
 }
 
 .profile-tab-pane .tab:selected {
-    -fx-background-color: rgba(92, 107, 192, 0.15);
-    -fx-border-color: transparent transparent #5C6BC0 transparent;
+    -fx-background-color: rgba(9, 105, 218, 0.08);
+    -fx-border-color: transparent transparent #0969DA transparent;
     -fx-border-width: 0 0 2 0;
 }
 
 .profile-tab-pane .tab .tab-label {
-    -fx-text-fill: #9FA8DA;
+    -fx-text-fill: #656D76;
     -fx-font-size: 13px;
     -fx-font-weight: 500;
 }
 
 .profile-tab-pane .tab:selected .tab-label {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
     -fx-font-weight: 600;
 }
 
 .profile-list-view {
-    -fx-background-color: #2D2F4A;
-    -fx-border-color: rgba(92, 107, 192, 0.15);
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #D0D7DE;
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
 }
 
 .profile-list-view .list-cell {
-    -fx-background-color: #2D2F4A;
+    -fx-background-color: #FFFFFF;
     -fx-padding: 8 12 8 12;
 }
 
 .profile-list-view .list-cell:hover {
-    -fx-background-color: rgba(92, 107, 192, 0.08);
+    -fx-background-color: #F3F4F6;
 }
 
 .profile-list-view .list-cell:selected {
-    -fx-background-color: rgba(92, 107, 192, 0.18);
+    -fx-background-color: rgba(9, 105, 218, 0.12);
 }
 
 .profile-list-view .list-cell:selected .label {
-    -fx-text-fill: #E8EAF6;
+    -fx-text-fill: #24292F;
 }
 
 .profile-list-view .scroll-bar:vertical {
@@ -657,7 +660,7 @@
 }
 
 .profile-list-view .scroll-bar:vertical .thumb {
-    -fx-background-color: rgba(92, 107, 192, 0.30);
+    -fx-background-color: rgba(31, 35, 40, 0.15);
     -fx-background-radius: 2;
 }
 
@@ -666,19 +669,19 @@
 }
 
 .profile-list-view .list-placeholder {
-    -fx-text-fill: #3F4266;
+    -fx-text-fill: #8B949E;
     -fx-font-size: 12px;
     -fx-font-style: italic;
 }
 
 .profile-hint-label {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 12px;
     -fx-font-style: italic;
 }
 
 .profile-stats-label {
-    -fx-text-fill: #5C6BC0;
+    -fx-text-fill: #656D76;
     -fx-font-size: 11px;
     -fx-padding: 8 16 8 16;
 }

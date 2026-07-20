@@ -152,7 +152,8 @@
 
 /* ===== 视频区域 ===== */
 .video-pane {
-    -fx-background-color: #2E1F0F;
+    -fx-background-color: #2A2000;
+    -fx-padding: 0;
 }
 
 /* ===== 右侧面板 ===== */

@@ -205,11 +205,17 @@ public class FaceLandmarks {
         double spreadX = maxX - minX;
         double spreadY = maxY - minY;
 
+        // 边缘裁剪检测：半脸出画时关键点可能部分在画面外
+        boolean isNearEdge = (minX < 0.02 || maxX > 0.98 || minY < 0.02 || maxY > 0.98);
+
         // 实测数据：正常眼睛 spreadX 0.03~0.10，spreadY 0.012~0.045
         // 遮挡时关键点聚集：spreadX < 0.01，spreadY < 0.005
         // 阈值适当放宽，兼顾远距离小脸和轻微侧脸的情况
         // 同时不能太宽松，否则遮挡/侧脸时会产生错误 EAR
-        if (spreadX < 0.003 || spreadY < 0.003) {
+        // 边缘裁剪时进一步放宽：半脸出画时关键点可能部分在画面外
+        double spreadMinX = isNearEdge ? 0.001 : 0.003;
+        double spreadMinY = isNearEdge ? 0.001 : 0.003;
+        if (spreadX < spreadMinX || spreadY < spreadMinY) {
             // 输出诊断信息：帮助判断是阈值太严还是关键点确实异常
             StringBuilder sb = new StringBuilder();
             sb.append(String.format("眼部验证失败: spreadX=%.4f, spreadY=%.4f", spreadX, spreadY));
@@ -223,7 +229,8 @@ public class FaceLandmarks {
         }
 
         // 眼-鼻绝对位置约束：防止仰视/俯视时关键点跳至鼻孔或额头
-        if (allPoints.size() > 1) {
+        // 边缘裁剪时放宽阈值：半脸出画时鼻子可能不在画面中，约束不可靠
+        if (allPoints.size() > 1 && !isNearEdge) {
             double noseTipY = allPoints.get(1).y();
             double eyeCenterY = (minY + maxY) / 2.0;
             double eyeNoseDist = eyeCenterY - noseTipY; // 正常为负值（眼睛在鼻子上方）
@@ -233,7 +240,14 @@ public class FaceLandmarks {
                         String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
             }
-            if (eyeNoseDist < -0.22) {
+            // 眉毛跳点检测：正常眼-鼻距离 -0.12~-0.16，眉毛跳点 -0.05~-0.08
+            // 上限从 -0.30 收紧逻辑：增加 -0.09 上限拦截眉毛区域跳点
+            if (eyeNoseDist > -0.11) {
+                logger.debug("眼部验证失败(眉毛跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
+                        String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
+                return false;
+            }
+            if (eyeNoseDist < -0.30) {
                 logger.debug("眼部验证失败(俯视跳点): eyeNoseDist={} (eyeY={}, noseY={})", String.format("%.4f", eyeNoseDist),
                         String.format("%.4f", eyeCenterY), String.format("%.4f", noseTipY));
                 return false;
@@ -256,17 +270,20 @@ public class FaceLandmarks {
         // P0: 左右眼水平位置约束 — 以鼻尖X为参考（而非画面中心0.5）
         // 左眼中心 X 应 < 鼻尖 X + 容差，右眼中心 X 应 > 鼻尖 X - 容差
         // 使用鼻尖而非画面中心，适应人脸侧转时的自然偏移
-        if (allPoints.size() > 1) {
+        // 侧脸时鼻尖偏移大，容差放宽到 0.04
+        // 边缘裁剪时跳过（鼻子可能不在画面中）
+        if (allPoints.size() > 1 && !isNearEdge) {
             double noseTipX = allPoints.get(1).x();
             double eyeCenterX = (minX + maxX) / 2.0;
-            if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + 0.02) {
-                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+0.02={}", String.format("%.4f", eyeCenterX),
-                        String.format("%.4f", noseTipX + 0.02));
+            double lrTolerance = 0.04;
+            if (eyeIndices == LEFT_EYE_INDICES && eyeCenterX > noseTipX + lrTolerance) {
+                logger.debug("眼部验证失败(左右异常): 左眼中心X={} > 鼻尖X+tolerance={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX + lrTolerance));
                 return false;
             }
-            if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - 0.02) {
-                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-0.02={}", String.format("%.4f", eyeCenterX),
-                        String.format("%.4f", noseTipX - 0.02));
+            if (eyeIndices == RIGHT_EYE_INDICES && eyeCenterX < noseTipX - lrTolerance) {
+                logger.debug("眼部验证失败(左右异常): 右眼中心X={} < 鼻尖X-tolerance={}", String.format("%.4f", eyeCenterX),
+                        String.format("%.4f", noseTipX - lrTolerance));
                 return false;
             }
         }
@@ -274,7 +291,8 @@ public class FaceLandmarks {
         // P0: 鼻孔误检排除 — 眼部关键点落在鼻部区域时视为无效
         // 与 EarCalculator.calculateAverageEar() 的 P0 检查对齐，
         // 防止遮挡时关键点退化到鼻翼附近仍被绘制
-        if (isInNoseRegion(eyeIndices)) {
+        // 边缘裁剪时跳过：鼻子可能不在画面中，位置不可靠
+        if (!isNearEdge && isInNoseRegion(eyeIndices)) {
             return false;
         }
 
@@ -345,9 +363,9 @@ public class FaceLandmarks {
         }
 
         // 俯视跳点到额头：dist 绝对值过大（眼睛中心远高于鼻子）
-        // 阈值 -0.25：与 isValidEyePoints()/assessQuality() 同步（三处一致）
-        // 正常低头可达 -0.20，15° 俯角约 -0.22，-0.25 拦截跳点到额头的情况
-        if (dist < -0.25) {
+        // 阈值 -0.35：从 -0.25 放宽到 -0.35，兼容 30° 俯角实测值
+        // 正常低头可达 -0.20，15° 俯角约 -0.22，30° 俯角约 -0.32
+        if (dist < -0.35) {
             logger.debug("眼-鼻关系异常(俯视跳点): dist={} (eyeY={}, noseY={})", String.format("%.4f", dist),
                     String.format("%.4f", eyeCenterY), String.format("%.4f", noseY));
             return false;

@@ -279,10 +279,21 @@ public class MainController implements Initializable {
             faceCountBadge.setText("0");
         }
 
-        // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
+        // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸跟随父容器动态缩放
         landmarkCanvas.setMouseTransparent(true);
         // 显式确保 Canvas 在 ImageView 之上（防止高频 setImage 时硬件渲染穿透）
         landmarkCanvas.toFront();
+        // 画布尺寸绑定到 videoPane，跟随窗口缩放
+        videoPane.widthProperty().addListener((obs, oldVal, newVal) -> {
+            landmarkCanvas.setWidth(newVal.doubleValue());
+            videoView.setFitWidth(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setWidth(newVal.doubleValue());
+        });
+        videoPane.heightProperty().addListener((obs, oldVal, newVal) -> {
+            landmarkCanvas.setHeight(newVal.doubleValue());
+            videoView.setFitHeight(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setHeight(newVal.doubleValue());
+        });
 
         // 5.1 设置视频文件按钮 tooltip
         if (videoFileButton != null) {
@@ -977,7 +988,7 @@ public class MainController implements Initializable {
 
     private void initWaveAnimation() {
         // 创建波纹画布并添加到 videoPane
-        waveCanvas = new Canvas(640, 480);
+        waveCanvas = new Canvas(1, 1);
         videoPane.getChildren().add(waveCanvas);
         StackPane.setMargin(waveCanvas, new Insets(0)); // 全屏贴合
 

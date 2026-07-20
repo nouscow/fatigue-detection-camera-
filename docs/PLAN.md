@@ -143,9 +143,9 @@
 
 | 任务 | 负责人 | 说明 |
 |------|--------|------|
-| UI 切换功能实现 | **coder 李** | SettingsDialog 新增主题切换；MainController 动态切换 CSS；config.json 新增 `ui.theme` 字段 |
-| 赛博霓虹风格 Bug 修复 | **coder 李** | ✅ 修复 theme-cyber.css 暗色主题下的 UI 渲染问题（发光效果 box-shadow 不生效、霓虹青文字对比度不足、状态色在暗底上辨识度低等） |
-| UI 切换配色设计 | **ppter 沈** | 设计新主题配色方案；输出配色文档（色值表 + 效果预览）；确保与薄荷/浅琥珀/珊瑚粉三态兼容 |
+| UI 切换功能实现 | **coder 李** | ✅SettingsDialog 新增主题切换；MainController 动态切换 CSS；config.json 新增 `ui.theme` 字段 |
+| 赛博霓虹风格 Bug 修复 | **coder 李** |  修复 theme-cyber.css 暗色主题下的 UI 渲染问题（发光效果 box-shadow 不生效、霓虹青文字对比度不足、状态色在暗底上辨识度低等） |
+| UI 切换配色设计 | **ppter 沈** | ✅设计新主题配色方案；输出配色文档（色值表 + 效果预览）；确保与薄荷/浅琥珀/珊瑚粉三态兼容 |
 
 ### D12-D16：工业级改造（并行推进）
 
