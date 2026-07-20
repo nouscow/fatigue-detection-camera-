@@ -5,7 +5,95 @@
 
 ---
 
-## 2026-07-19 · 操作审计日志：AuditLogger 实现（opencode 辅助）
+## 2026-07-20 · 拓展功能实现：MAR/头部姿态/虹膜追踪 + 辅助信号增强眼眶绘制（designer-fan-bug-fix 分支）
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+code review 发现项目仅使用了 MediaPipe 478 点中约 5% 的特征点（仅 EAR 相关）。本次实现全部未使用的疲劳相关特征，并以 OCP 开闭原则新增 3 个可插拔计算器，同时利用新增信号增强眼眶绘制稳定性。
+
+### 新增功能
+
+#### 1. MouthFeatureCalculator（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/MouthFeatureCalculator.java` | MAR（Mouth Aspect Ratio）= 唇高/唇宽，阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复 |
+
+#### 2. HeadPoseEstimator（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/HeadPoseEstimator.java` | 基于 6 个标准面部参考点（鼻尖/下巴/眼角/嘴角）的比值估计 yaw/pitch/roll，避免 solvePnP 相机标定依赖：yaw = 鼻尖水平偏移映射 ±90°，pitch = pitchRatio 映射 ±60°，roll = 眼角连线角度 |
+
+#### 3. IrisTracker（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/IrisTracker.java` | 利用 MediaPipe 虹膜关键点（468-477）计算虹膜中心相对眼角的偏移 → gazeX/gazeY ∈ [-1,1]，闭眼时返回 null |
+
+#### 4. FaceLandmarks 扩展
+| 常量/方法 | 说明 |
+|-----------|------|
+| `MOUTH_MAR_INDICES` (13,14,61,291) | 嘴部关键点索引 |
+| `LEFT_BROW_INDICES` / `RIGHT_BROW_INDICES` | 眉部关键点索引（左 70,105,66 / 右 300,334,296） |
+| `LEFT_IRIS_INDICES` / `RIGHT_IRIS_INDICES` | 虹膜关键点索引（468-472 / 473-477） |
+| `NOSE_TIP_INDEX` / `CHIN_INDEX` / 眼角/嘴角 | 头部姿态参考点索引 |
+| `computeLeftBrowEyeDistance()` / `computeRightBrowEyeDistance()` | 眉心-眼心 Y 差值（归一化） |
+| `getIrisCenter()` | 虹膜质心计算 |
+
+#### 5. PipelineResult + DetectionPipeline 编排
+- `PipelineResult` 新增 `mar` / `yawnCount` / `isYawning` / `headPose[]` / `gaze[]` / `leftBrowEyeDist` / `rightBrowEyeDist` 字段及 getter
+- `DetectionPipeline.processFrame()` 编排 9b-9e 步骤：MAR→姿态→视线→眉距
+- `isHeadTilted(yawThreshold, pitchThreshold)` 便捷谓词
+
+### 辅助信号增强眼眶绘制
+
+#### 问题
+低头/抬头时 `isValidEyePoints()` 的 `eyeNoseDist` 严格约束（-0.11~-0.30）误拦正常眼眶，导致眼眶不绘制。同时帧间 pitchRatio 抖动（0.38↔0.48 交替）被 `pitchJump > 0.09` 误判为跟踪异常。
+
+#### 修复
+| 修复 | 说明 |
+|------|------|
+| **VideoRenderer 入参改为 PipelineResult** | 获取头部姿态和眉距做辅助校验 |
+| **Yaw 校验** | `|yaw| > 45°` 时远侧眼眶透视收缩 → 跳过轮廓绘制 |
+| **眉距校验** | `browEyeDist < 0.015` 时轮廓可能跳到眉毛 → 跳过轮廓 |
+| **俯仰感知回退** | `|headPitch| > 15°` 时执行宽松验证（仅检查范围+展开度），恢复绘制 |
+| **pitchJump 方向一致性** | 方向交替的抖动（帧间预测微抖）不拦截，仅同方向持续突变判为 INVALID |
+| **Z 深度方差** | MediaPipe 眼部关键点围绕眼球曲面，正常方差 > 0.01，改为仅日志不拦截 |
+
+#### FatigueJudge 哈欠增强
+- `notifyYawn(boolean isYawning)`：检测到哈欠时对疲劳指数施加临时提升（+15 点，5 秒线性衰减）
+- 叠加在 EAR 基线上但不污染闭眼滑动窗口
+
+### 提交记录
+
+| Hash | 说明 |
+|------|------|
+| `6630495` | 镜像+二次 profile 级联检测右侧脸；单眼 spread < 0.005 返回 MEDIUM |
+| `4a158af` | PitchRatio 取代眼-鼻距离启发式（0.50/0.20 阈值 → MEDIUM） |
+| `2136978` | pitchJump 阈值 0.15 → 0.09 |
+| `dca5083` | MAR/头部姿态/虹膜追踪/Z深度/眉毛间距完整新增功能 |
+| `3f8a0b8` | 哈欠信号接入 FatigueJudge（5 秒衰减 + 15 点提升） |
+| `e14ae57` | 辅助信号（yaw/眉距）接入眼眶绘制校验 |
+| `f1d5f96` | Z 深度方差阈值过严导致眼眶绘制全部被阻断 |
+| `08975cd` | 俯仰感知回退绘制 — 低头/抬头时眼眶不绘制 |
+| `5f93d8b` | 帧间 pitchRatio 抖动误判为跟踪异常导致质量 INVALID |
+
+### 文件变更统计
+
+| 类型 | 数量 | 文件 |
+|------|------|------|
+| 新增 | 3 个 | HeadPoseEstimator, MouthFeatureCalculator, IrisTracker |
+| 修改 | 7 个 | FaceLandmarks, DetectionPipeline, PipelineResult, VideoRenderer, MainController, FatigueJudge, FaceDetectorService |
+
+### 编译验证
+
+```
+mvnw compile → BUILD SUCCESS (0 errors)
+```
+
+---
+
+
 
 **参与人**：designer 樊（opencode 辅助）
 
