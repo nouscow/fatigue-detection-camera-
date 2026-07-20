@@ -411,10 +411,10 @@ public class FaceDetectorService {
             }
 
             // 时序一致性检查：帧间 pitchRatio 突变检测
-            // 正常头部运动帧间变化 < 0.05，跟踪异常 > 0.15
+            // 正常头部运动帧间变化 < 0.05，眼轮廓跳到眉毛/额头约 0.10
             double pitchJump = !Double.isNaN(prevPitchRatio)
                     ? Math.abs(pitchRatio - prevPitchRatio) : 0;
-            if (pitchJump > 0.15) {
+            if (pitchJump > 0.09) {
                 logger.warn("俯仰帧间突变(跟踪异常): prev={} curr={} jump={}",
                         String.format("%.4f", prevPitchRatio),
                         String.format("%.4f", pitchRatio), String.format("%.4f", pitchJump));
