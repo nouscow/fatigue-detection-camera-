@@ -170,12 +170,12 @@ public class FaceDetectorService {
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
 
-            // 正脸级联检测（minNeighbors=5 减少误检）
-            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 5, 0, minSize, maxSize);
+            // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
+            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
 
-            // 侧面级联检测（minNeighbors=5 减少误检）
+            // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
             if (profileCascade != null && !profileCascade.empty()) {
-                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 5, 0, minSize, maxSize);
+                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
             }
 
             // 合并检测结果并 NMS 去重
@@ -213,6 +213,10 @@ public class FaceDetectorService {
                         largest = r;
                 }
 
+                // 检查当前最大人脸是否在画面边缘（半脸出画场景）
+                boolean isEdgeClipped = (largest[0] <= 5 || largest[1] <= 5
+                        || largest[0] + largest[2] >= imgW - 5 || largest[1] + largest[3] >= imgH - 5);
+
                 if (smoothedFaceRect == null) {
                     // 首帧或重置：直接使用检测结果
                     smoothedFaceRect = largest.clone();
@@ -223,13 +227,13 @@ public class FaceDetectorService {
                             + Math.abs(largest[0] - smoothedFaceRect[0]);
                     double threshold = Math.max(smoothedFaceRect[2], smoothedFaceRect[3]) * 0.5;
 
-                    if (posChange > threshold || smoothedFrameCount > 90) {
+                    if (posChange > threshold || smoothedFrameCount > 120) {
                         // 大幅跳变（换人/重新入画）或连续使用过久 → 强制重置
                         smoothedFaceRect = largest.clone();
                         smoothedFrameCount = 0;
                     } else {
-                        // EMA 平滑：alpha=0.4（新检测 40%，历史 60%）
-                        double alpha = 0.4;
+                        // EMA 平滑：边缘裁剪时用更低的 alpha 维持位置稳定
+                        double alpha = isEdgeClipped ? 0.2 : 0.4;
                         smoothedFaceRect[0] = (int) (alpha * largest[0] + (1 - alpha) * smoothedFaceRect[0]);
                         smoothedFaceRect[1] = (int) (alpha * largest[1] + (1 - alpha) * smoothedFaceRect[1]);
                         smoothedFaceRect[2] = (int) (alpha * largest[2] + (1 - alpha) * smoothedFaceRect[2]);
@@ -379,6 +383,7 @@ public class FaceDetectorService {
 
         // P1: 逐眼检查眼-鼻空间关系 — 每只眼独立验证，一只眼bad landmark不连累整张脸
         // eyeNoseDist = eyeY - noseY（正常为负值，眼睛在鼻子上方）
+        // 边缘裁剪时放宽阈值：半脸出画时关键点可能偏移
         if (points.size() > 1) {
             double noseY = points.get(1).y();
             double leftEyeCenterY = computeEyeCenterY(points, FaceLandmarks.LEFT_EYE_INDICES);
@@ -387,8 +392,11 @@ public class FaceDetectorService {
             double rightEyeNoseDist = rightEyeCenterY - noseY;
 
             // 逐眼验证：每只眼独立检查眼-鼻距离
-            boolean leftEyeValid = (leftEyeNoseDist <= -0.05 && leftEyeNoseDist >= -0.25);
-            boolean rightEyeValid = (rightEyeNoseDist <= -0.05 && rightEyeNoseDist >= -0.25);
+            // 边缘裁剪时放宽下限从 -0.25 到 -0.35，减少半脸出画时的误判
+            // 非边缘裁剪也放宽到 -0.35，兼容 30° 俯角实测值
+            double lowerBound = isEdgeClipped ? -0.40 : -0.35;
+            boolean leftEyeValid = (leftEyeNoseDist <= -0.05 && leftEyeNoseDist >= lowerBound);
+            boolean rightEyeValid = (rightEyeNoseDist <= -0.05 && rightEyeNoseDist >= lowerBound);
 
             // 双眼都超出合理范围 → INVALID（关键点整体跳点）
             if (!leftEyeValid && !rightEyeValid) {
@@ -466,15 +474,20 @@ public class FaceDetectorService {
         // P2: EAR 8 点与轮廓 16 点空间一致性检查
         // 人脸不完整时（completeness < 0.5）模型预测精度下降，
         // 轮廓不一致时仅降级为 LOW 而非 INVALID
+        // 边缘裁剪时进一步放宽：只要有一侧轮廓OK即可保留
         boolean leftContourOk = isEyeContourConsistent(points, FaceLandmarks.LEFT_EYE_INDICES,
                 FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
         boolean rightContourOk = isEyeContourConsistent(points, FaceLandmarks.RIGHT_EYE_INDICES,
                 FaceLandmarks.RIGHT_EYE_CONTOUR_INDICES);
-        if (!leftContourOk || !rightContourOk) {
-            if (completeness < 0.5) {
-                return FaceQuality.LOW; // 半脸出画时容差：降级而非丢弃
+        if (!leftContourOk && !rightContourOk) {
+            // 双眼轮廓都不一致时才降级
+            if (completeness < 0.5 || isEdgeClipped) {
+                return FaceQuality.LOW; // 半脸出画/边缘裁剪时容差：降级而非丢弃
             }
             return FaceQuality.INVALID;
+        } else if ((!leftContourOk || !rightContourOk) && completeness < 0.3) {
+            // 单侧轮廓不一致且人脸严重不完整 → 降级
+            return FaceQuality.LOW;
         }
 
         if (leftEyeSpread < 0.005 || rightEyeSpread < 0.005 || symmetry < 0.4) {

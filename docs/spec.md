@@ -105,7 +105,7 @@ git# 技术规范 · 人物疲劳监测系统
 帧源采集 (FrameSource: CameraService / VideoFileService)
   → Frame 转换 (FrameConverter, ByteBuffer + PixelWriter 双缓冲)
   → 人脸关键点检测 (FaceDetectorService, ONNX Runtime, 478 点)
-  → 遮挡状态判断 (OcclusionHint: NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY)
+  → 遮挡状态判断 (OcclusionHint: NONE / NO_FACE / EYES_OCCLUDED / LOW_QUALITY / FACE_ANGLE_TOO_LARGE)
   → EAR 计算 (EarCalculator, 左右眼平均 + 5 帧滑动平均)
   → 疲劳判定 (FatigueJudge, 90 帧滑窗 + 阈值)
   → 人脸识别 (FaceRecognitionService, ArcFace ONNX, 512 维 embedding；DetectionPipeline 对每帧所有脸逐一识别，结果经 PipelineResult.faceIdentities 传回 UI)
@@ -143,7 +143,7 @@ com.fatigue
 │   ├── FaceLandmarks.java       # 关键点数据类（支持多人脸）
 │   ├── FaceQuality.java         # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
 │   ├── FatigueState.java        # 疲劳状态枚举
-│   └── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY）
+│   └── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY/FACE_ANGLE_TOO_LARGE）
 ├── db/
 │   ├── DatabaseManager.java     # 数据库连接管理（PostgreSQL/H2 降级）
 │   ├── FaceDataRepository.java  # 数据访问层（persons/sessions/records CRUD）
@@ -445,7 +445,7 @@ opencv_project/
 │   │   ├── FaceLandmarks.java             # 关键点数据类（支持多人脸）
 │   │   ├── FaceQuality.java               # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
 │   │   ├── FatigueState.java              # 疲劳状态枚举（含 triggersAlarm/getAgentStateLabel）
-│   │   ├── OcclusionHint.java             # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY）
+│   │   ├── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY/FACE_ANGLE_TOO_LARGE）
 │   │   ├── FatigueReport.java             # 疲劳报告模型
 │   │   └── DetectionResult.java           # 检测结果模型
 │   ├── db/

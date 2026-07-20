@@ -45,6 +45,16 @@ public class FrameProcessingService {
     private int occlusionFrameCount = 0;
     private static final int OCCLUSION_DEBOUNCE_FRAMES = 5;
 
+    /** 上一帧是否检测到人脸（用于区分"角度过大"和"人脸离开画面"） */
+    private boolean prevFrameFaceDetected = false;
+
+    /** 上一帧人脸质量（用于角度过大提示判定） */
+    private FaceQuality prevFrameFaceQuality = FaceQuality.INVALID;
+
+    /** 人脸消失后维持角度过大提示的最大帧数 */
+    private int faceLostFrameCount = 0;
+    private static final int ANGLE_HINT_MAX_FRAMES = 30;
+
     // ========== 摄像头遮挡检测 ==========
 
     /** 连续暗帧无人脸计数器 */
@@ -121,15 +131,36 @@ public class FrameProcessingService {
     private OcclusionHint detectOcclusion(boolean faceDetected, boolean earValid, FaceLandmarks primaryFace) {
         OcclusionHint frameHint;
         if (!faceDetected) {
-            frameHint = OcclusionHint.NO_FACE;
-        } else if (!earValid) {
-            frameHint = OcclusionHint.EYES_OCCLUDED;
-        } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
-            frameHint = OcclusionHint.NO_FACE;
-        } else if (primaryFace.getQuality() == FaceQuality.LOW) {
-            frameHint = OcclusionHint.LOW_QUALITY;
+            // 人脸消失时，根据上一帧质量判断是"角度过大"还是"离开画面"
+            if (prevFrameFaceDetected && prevFrameFaceQuality != FaceQuality.INVALID) {
+                // 上一帧有人脸且非 INVALID → 可能是角度过大导致检测丢失
+                faceLostFrameCount++;
+                if (faceLostFrameCount <= ANGLE_HINT_MAX_FRAMES) {
+                    frameHint = OcclusionHint.FACE_ANGLE_TOO_LARGE;
+                } else {
+                    frameHint = OcclusionHint.NO_FACE;
+                }
+            } else {
+                frameHint = OcclusionHint.NO_FACE;
+                faceLostFrameCount++;
+            }
         } else {
-            frameHint = OcclusionHint.NONE;
+            faceLostFrameCount = 0;
+            if (!earValid) {
+                frameHint = OcclusionHint.EYES_OCCLUDED;
+            } else if (primaryFace.getQuality() == FaceQuality.INVALID) {
+                frameHint = OcclusionHint.NO_FACE;
+            } else if (primaryFace.getQuality() == FaceQuality.LOW) {
+                frameHint = OcclusionHint.LOW_QUALITY;
+            } else {
+                frameHint = OcclusionHint.NONE;
+            }
+        }
+
+        // 更新上一帧状态
+        prevFrameFaceDetected = faceDetected;
+        if (faceDetected && primaryFace != null) {
+            prevFrameFaceQuality = primaryFace.getQuality();
         }
 
         // 防抖：连续 N 帧才切换
@@ -194,6 +225,9 @@ public class FrameProcessingService {
         consecutiveDarkNoFaceFrames = 0;
         cameraObstructed = false;
         frameCount = 0;
+        prevFrameFaceDetected = false;
+        prevFrameFaceQuality = FaceQuality.INVALID;
+        faceLostFrameCount = 0;
     }
 
     /** 获取当前遮挡提示状态 */

@@ -143,10 +143,15 @@ public class VideoRenderer {
 
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
-            boolean leftContourOk = leftEarValid && LandmarkValidator
-                    .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight()));
-            boolean rightContourOk = rightEarValid && LandmarkValidator
-                    .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight()));
+
+            // 检测人脸是否在画面边缘（半脸出画场景）
+            boolean isFaceAtEdge = isFaceAtFrameEdge(face);
+
+            // 边缘裁剪时放宽轮廓验证：只要 EAR 点有效就尝试绘制轮廓
+            boolean leftContourOk = leftEarValid && (isFaceAtEdge || LandmarkValidator
+                    .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
+            boolean rightContourOk = rightEarValid && (isFaceAtEdge || LandmarkValidator
+                    .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
 
             double leftContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.LEFT_EYE_INDICES,
                     FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
@@ -189,7 +194,7 @@ public class VideoRenderer {
         OcclusionHint hint = frameProcessingService != null
                 ? frameProcessingService.getCurrentOcclusionHint()
                 : OcclusionHint.NONE;
-        if (hint == OcclusionHint.EYES_OCCLUDED) {
+        if (hint != OcclusionHint.NONE) {
             occlusionHintLabel.setText(hint.getMessage());
             occlusionHintLabel.setVisible(true);
             occlusionHintLabel.setManaged(true);
@@ -223,6 +228,32 @@ public class VideoRenderer {
                 maxX = p.x();
         }
         return maxX - minX;
+    }
+
+    /**
+     * 判断人脸是否在画面边缘（半脸出画场景）。
+     * 基于眼部关键点是否接近画面边界来判断。
+     */
+    private boolean isFaceAtFrameEdge(FaceLandmarks face) {
+        FaceLandmarks.Point[] leftEye = face.getLeftEyePoints();
+        FaceLandmarks.Point[] rightEye = face.getRightEyePoints();
+        double edgeThreshold = 0.03;
+
+        for (FaceLandmarks.Point p : leftEye) {
+            double nx = p.x() / face.getImageWidth();
+            double ny = p.y() / face.getImageHeight();
+            if (nx < edgeThreshold || nx > 1.0 - edgeThreshold || ny < edgeThreshold || ny > 1.0 - edgeThreshold) {
+                return true;
+            }
+        }
+        for (FaceLandmarks.Point p : rightEye) {
+            double nx = p.x() / face.getImageWidth();
+            double ny = p.y() / face.getImageHeight();
+            if (nx < edgeThreshold || nx > 1.0 - edgeThreshold || ny < edgeThreshold || ny > 1.0 - edgeThreshold) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void drawEyeContour(GraphicsContext gc, FaceLandmarks.Point[] points, double canvasWidth,
