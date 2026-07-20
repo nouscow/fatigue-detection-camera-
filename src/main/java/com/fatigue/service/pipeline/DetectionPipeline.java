@@ -10,6 +10,9 @@ import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FaceDetectorService;
 import com.fatigue.service.FaceRecognitionService;
 import com.fatigue.service.FatigueJudge;
+import com.fatigue.service.HeadPoseEstimator;
+import com.fatigue.service.IrisTracker;
+import com.fatigue.service.MouthFeatureCalculator;
 import com.fatigue.service.PersonRegistry;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
@@ -61,6 +64,12 @@ public class DetectionPipeline {
     private final AutoExposureService exposureService;
     private final FaceRecognitionService faceRecognition;
     private final PersonRegistry personRegistry;
+
+    // ========== 新增特征计算器 (2026-07) ==========
+
+    private final HeadPoseEstimator headPoseEstimator;
+    private final MouthFeatureCalculator mouthFeatureCalculator;
+    private final IrisTracker irisTracker;
 
     /** Frame ↔ Mat 转换器（用于提取人脸裁剪区域） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
@@ -119,6 +128,9 @@ public class DetectionPipeline {
         this.exposureService = exposure;
         this.faceRecognition = recognition;
         this.personRegistry = registry;
+        this.headPoseEstimator = new HeadPoseEstimator();
+        this.mouthFeatureCalculator = new MouthFeatureCalculator();
+        this.irisTracker = new IrisTracker();
     }
 
     /**
@@ -182,6 +194,22 @@ public class DetectionPipeline {
             fatigueJudge.update(smoothedEar, threshold, confidence);
             FatigueState fatigueState = fatigueJudge.getCurrentState();
 
+            // Step 9b: 嘴部特征（MAR + 哈欠检测）
+            double mar = mouthFeatureCalculator.computeMar(bestFace);
+            mouthFeatureCalculator.updateYawnDetection(mar);
+            int yawnCount = mouthFeatureCalculator.getYawnCount();
+            boolean isYawning = mouthFeatureCalculator.isMouthOpen(mar);
+
+            // Step 9c: 头部姿态估计
+            double[] headPose = headPoseEstimator.estimate(bestFace);
+
+            // Step 9d: 视线估计
+            double[] gaze = irisTracker.estimateGaze(bestFace);
+
+            // Step 9e: 眉毛间距
+            double leftBrowEyeDist = bestFace.computeLeftBrowEyeDistance();
+            double rightBrowEyeDist = bestFace.computeRightBrowEyeDistance();
+
             // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
             Person identifiedPerson = null;
             Map<Integer, Person> faceIdentities;
@@ -213,9 +241,10 @@ public class DetectionPipeline {
             // Step 11: 人脸丢失超时检查
             checkFaceTimeout();
 
-            // Step 12: 构建结果
+            // Step 13: 构建结果（含所有特征）
             return new PipelineResult(faces, avgEar, earValid, bestFace.getQuality(), fatigueJudge.getFatigueIndex(),
-                    fatigueState, threshold, confidence, smoothedEar, identifiedPerson, faceIdentities);
+                    fatigueState, threshold, confidence, smoothedEar, identifiedPerson, faceIdentities,
+                    mar, yawnCount, isYawning, headPose, gaze, leftBrowEyeDist, rightBrowEyeDist);
         } catch (Exception e) {
             logger.error("检测管线处理帧时发生异常", e);
             return PipelineResult.empty();
@@ -436,6 +465,9 @@ public class DetectionPipeline {
         }
         if (exposureService != null) {
             exposureService.reset();
+        }
+        if (mouthFeatureCalculator != null) {
+            mouthFeatureCalculator.reset();
         }
         earHistory.clear();
         noFaceFrameCount = 0;
