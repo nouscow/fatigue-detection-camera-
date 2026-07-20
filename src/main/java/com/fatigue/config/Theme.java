@@ -34,14 +34,11 @@ public enum Theme {
     /** 科技蓝境 — 冷色调科技风，理性专业 */
     TECHBLUE("科技蓝境", "/css/theme-techblue.css", "#2563EB"),
 
-    /** 莫兰迪灰粉 — 低饱和莫兰迪色系，高级灰调 */
-    MORANDI("莫兰迪灰粉", "/css/theme-morandi.css", "#C4A0A0"),
+    /** 莫兰迪灰粉 — 低饱和莫兰迪色系，融合大地暖棕质感 */
+    MORANDI("莫兰迪灰粉", "/css/theme-morandi.css", "#B4928E"),
 
     /** 赛博霓虹（暗色） — 深色底 + 霓虹高饱和点缀 */
     CYBER("赛博霓虹", "/css/theme-cyber.css", "#161628"),
-
-    /** 大地暖棕 — 泥土皮革咖啡色调，沉稳温暖 */
-    EARTH("大地暖棕", "/css/theme-earth.css", "#8D6E63"),
 
     /** 高对比无障碍 — WCAG AAA 标准，色盲友好 */
     ACCESSIBLE("高对比无障碍", "/css/theme-accessible.css", "#0057B7");
