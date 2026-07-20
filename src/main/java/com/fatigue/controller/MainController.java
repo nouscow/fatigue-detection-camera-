@@ -778,7 +778,7 @@ public class MainController implements Initializable {
                     gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
                     videoView.setImage(demoCanvas.snapshot(null, null));
 
-                    videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
+                    videoRenderer.drawEyeLandmarks(faces, null);
                     int demoFaceCount = faceCardManager.updateFaceList(faces, null);
 
                     if (faceCountBadge != null) {
@@ -853,8 +853,8 @@ public class MainController implements Initializable {
                     videoView.setImage(fxImage);
                 }
 
-                // 绘制所有人脸的眼部关键点叠加层
-                videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
+                // 绘制所有人脸的眼部关键点叠加层（利用辅助信号校验轮廓可靠性）
+                videoRenderer.drawEyeLandmarks(faces, pipelineResult);
 
                 // 更新多脸监测卡片列表（右侧面板），返回实际展示的卡片数
                 int displayedFaceCount = faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());

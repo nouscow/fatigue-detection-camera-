@@ -4,6 +4,7 @@ import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FrameProcessingService;
+import com.fatigue.service.pipeline.PipelineResult;
 import com.fatigue.util.LandmarkValidator;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -94,13 +95,17 @@ public class VideoRenderer {
 
     /**
      * 绘制所有人脸的眼部关键点叠加层。
+     * <p>
+     * 利用头部姿态、眉-眼间距等辅助信号过滤不可靠的轮廓绘制，
+     * 确保眼眶绘制的稳定性和正确性。
+     * </p>
      *
      * @param faces
      *            检测到的人脸列表
-     * @param currentSmoothedEar
-     *            当前平滑 EAR 值
+     * @param result
+     *            当前帧管线结果（含辅助验证信号）
      */
-    public void drawEyeLandmarks(List<FaceLandmarks> faces, double currentSmoothedEar) {
+    public void drawEyeLandmarks(List<FaceLandmarks> faces, PipelineResult result) {
         if (landmarkCanvas == null || faces == null)
             return;
 
@@ -109,6 +114,11 @@ public class VideoRenderer {
 
         if (faces.isEmpty())
             return;
+
+        // 辅助信号：头部姿态 + 眉-眼间距（用于轮廓可靠性校验）
+        double headYaw = result != null ? result.getHeadYaw() : 0;
+        double leftBrowDist = result != null ? result.getLeftBrowEyeDist() : -1;
+        double rightBrowDist = result != null ? result.getRightBrowEyeDist() : -1;
 
         for (int fi = 0; fi < faces.size(); fi++) {
             FaceLandmarks face = faces.get(fi);
@@ -125,7 +135,6 @@ public class VideoRenderer {
             boolean rightEarValid = face.isRightEyeValid();
 
             // E4: 左右眼对称性检查 — 与 EarCalculator.calculateAverageEar() 对齐
-            // 单眼遮挡时关键点 spread 骤降，不对称的那只眼更可能是噪声
             if (leftEarValid && rightEarValid) {
                 double leftSpread = computePointSpreadX(leftEye);
                 double rightSpread = computePointSpreadX(rightEye);
@@ -144,23 +153,32 @@ public class VideoRenderer {
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
 
-            // 检测人脸是否在画面边缘（半脸出画场景）
             boolean isFaceAtEdge = isFaceAtFrameEdge(face);
 
-            // 垂直对齐检查：轮廓中心Y与鼻尖Y的差值（归一化）应在正常眼-鼻距离范围内
-            // EAR 8 点是轮廓 16 点的子集（8/16 重合），不能用作独立锚点
-            // 改用鼻尖 Y 作锚点：正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.05~-0.11
+            // 垂直对齐检查
             double noseTipY = face.getPoint(1).y();
             double leftNormDist = (computeContourCenterY(leftContour) - noseTipY) / face.getImageHeight();
             double rightNormDist = (computeContourCenterY(rightContour) - noseTipY) / face.getImageHeight();
             boolean leftVerticallyAligned = leftNormDist <= -0.11 && leftNormDist >= -0.35;
             boolean rightVerticallyAligned = rightNormDist <= -0.11 && rightNormDist >= -0.35;
 
-            // 边缘裁剪时放宽轮廓验证：只要 EAR 点有效就尝试绘制轮廓
-            boolean leftContourOk = leftEarValid && leftVerticallyAligned && (isFaceAtEdge || LandmarkValidator
-                    .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
-            boolean rightContourOk = rightEarValid && rightVerticallyAligned && (isFaceAtEdge || LandmarkValidator
-                    .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
+            // 辅助校验 1 — 头部偏转：|yaw| > 45° 时远侧眼眶透视收缩严重，跳过轮廓绘制
+            // 正值 yaw = 看向右侧，远侧为左眼；负值 yaw = 看向左侧，远侧为右眼
+            boolean leftYawOk = headYaw <= 45;
+            boolean rightYawOk = headYaw >= -45;
+
+            // 辅助校验 2 — 眉-眼间距：间距 < 0.015（归一化坐标）时轮廓可能跳到眉毛
+            // 正常值约 0.03~0.08，眉毛跳点时 < 0.01
+            boolean leftBrowOk = leftBrowDist < 0 || leftBrowDist >= 0.015;
+            boolean rightBrowOk = rightBrowDist < 0 || rightBrowDist >= 0.015;
+
+            // 轮廓可见性：满足传统校验 + 辅助信号
+            boolean leftContourOk = leftEarValid && leftVerticallyAligned && leftYawOk && leftBrowOk
+                    && (isFaceAtEdge || LandmarkValidator.isValidEyeContour(
+                            normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
+            boolean rightContourOk = rightEarValid && rightVerticallyAligned && rightYawOk && rightBrowOk
+                    && (isFaceAtEdge || LandmarkValidator.isValidEyeContour(
+                            normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
 
             double leftContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.LEFT_EYE_INDICES,
                     FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
@@ -171,7 +189,7 @@ public class VideoRenderer {
             boolean leftContourVisible = leftContourDist <= 0.10;
             boolean rightContourVisible = rightContourDist <= 0.10;
 
-            double earValue = earCalculator.smoothEar(new double[]{currentSmoothedEar});
+            double earValue = result != null ? result.getSmoothedEar() : 0;
 
             if (leftEarValid) {
                 if (leftContourOk && leftContourVisible) {
