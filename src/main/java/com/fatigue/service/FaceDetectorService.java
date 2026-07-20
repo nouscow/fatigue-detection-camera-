@@ -10,6 +10,7 @@ import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
 import org.bytedeco.opencv.global.opencv_imgproc;
+import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.RectVector;
@@ -176,6 +177,19 @@ public class FaceDetectorService {
             // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
             if (profileCascade != null && !profileCascade.empty()) {
                 profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
+
+                // 水平镜像后再次检测右侧脸：haarcascade_profileface 仅对左侧脸敏感
+                Mat flipped = new Mat();
+                opencv_core.flip(gray, flipped, 1);
+                RectVector flippedFaces = new RectVector();
+                profileCascade.detectMultiScale(flipped, flippedFaces, 1.1, 3, 0, minSize, maxSize);
+                for (long i = 0; i < flippedFaces.size(); i++) {
+                    Rect r = flippedFaces.get(i);
+                    // 映射回原图：x = imgW - x - w, y 不变
+                    profileFaces.push_back(new Rect(imgW - r.x() - r.width(), r.y(), r.width(), r.height()));
+                }
+                flippedFaces.close();
+                flipped.release();
             }
 
             // 合并检测结果并 NMS 去重
@@ -365,6 +379,12 @@ public class FaceDetectorService {
 
         if (leftEyeSpread < 0.005 && rightEyeSpread < 0.005)
             return FaceQuality.INVALID;
+
+        // 单眼展开度骤降 → 侧脸/遮挡，跳过逐眼校验直接返回 MEDIUM
+        // 侧脸时不可见眼的关键点不可靠，不应用于位置/眼-鼻校验
+        if (leftEyeSpread < 0.005 != rightEyeSpread < 0.005) {
+            return FaceQuality.MEDIUM;
+        }
 
         // 双眼对称性
         double symmetry = 1.0;
