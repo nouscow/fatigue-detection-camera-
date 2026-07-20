@@ -118,6 +118,60 @@ public class FaceLandmarks {
     public static final int[] RIGHT_EYE_CONTOUR_INDICES = {362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387,
             386, 385, 384, 398};
 
+    // ========== 嘴部关键点（MAR - Mouth Aspect Ratio） ==========
+
+    /** 上唇中心（用于 MAR 垂直距离） */
+    public static final int UPPER_LIP_CENTER_INDEX = 13;
+    /** 下唇中心（用于 MAR 垂直距离） */
+    public static final int LOWER_LIP_CENTER_INDEX = 14;
+    /** 左嘴角（用于 MAR 水平距离） */
+    public static final int LEFT_MOUTH_CORNER_INDEX = 61;
+    /** 右嘴角（用于 MAR 水平距离） */
+    public static final int RIGHT_MOUTH_CORNER_INDEX = 291;
+    /** MAR 嘴部关键点索引集合 */
+    public static final int[] MOUTH_MAR_INDICES = {13, 14, 61, 291};
+
+    // ========== 眉毛关键点 ==========
+
+    /** 左眉内端 */
+    public static final int LEFT_BROW_INNER_INDEX = 70;
+    /** 左眉中心 */
+    public static final int LEFT_BROW_CENTER_INDEX = 105;
+    /** 左眉外端 */
+    public static final int LEFT_BROW_OUTER_INDEX = 66;
+    /** 右眉内端 */
+    public static final int RIGHT_BROW_INNER_INDEX = 300;
+    /** 右眉中心 */
+    public static final int RIGHT_BROW_CENTER_INDEX = 334;
+    /** 右眉外端 */
+    public static final int RIGHT_BROW_OUTER_INDEX = 296;
+    /** 左眉毛关键点索引集合 */
+    public static final int[] LEFT_BROW_INDICES = {70, 105, 66};
+    /** 右眉毛关键点索引集合 */
+    public static final int[] RIGHT_BROW_INDICES = {300, 334, 296};
+
+    // ========== 虹膜关键点（MediaPipe Face Mesh 468-477） ==========
+
+    /** 左虹膜关键点索引（5 点，中心在 468） */
+    public static final int[] LEFT_IRIS_INDICES = {468, 469, 470, 471, 472};
+    /** 右虹膜关键点索引（5 点，中心在 473） */
+    public static final int[] RIGHT_IRIS_INDICES = {473, 474, 475, 476, 477};
+
+    // ========== 头部姿态参考关键点 ==========
+
+    /** 鼻尖 */
+    public static final int NOSE_TIP_INDEX = 1;
+    /** 下巴 */
+    public static final int CHIN_INDEX = 152;
+    /** 左眼外眼角 */
+    public static final int LEFT_EYE_OUTER_INDEX = 33;
+    /** 左眼内眼角 */
+    public static final int LEFT_EYE_INNER_INDEX = 133;
+    /** 右眼外眼角 */
+    public static final int RIGHT_EYE_OUTER_INDEX = 362;
+    /** 右眼内眼角 */
+    public static final int RIGHT_EYE_INNER_INDEX = 263;
+
     /**
      * 获取左眼 EAR 计算所需的 8 个关键点（像素坐标）。
      * <p>
@@ -147,6 +201,91 @@ public class FaceLandmarks {
      */
     public Point[] getRightEyeContourPoints() {
         return getPointsByIndices(RIGHT_EYE_CONTOUR_INDICES);
+    }
+
+    // ========== 嘴部关键点（MAR） ==========
+
+    /**
+     * 获取 MAR 计算所需的嘴部关键点（像素坐标）。
+     * <p>
+     * 顺序：[上唇中心(13), 下唇中心(14), 左嘴角(61), 右嘴角(291)]
+     * </p>
+     */
+    public Point[] getMouthMarPoints() {
+        return getPointsByIndices(MOUTH_MAR_INDICES);
+    }
+
+    /** 获取上唇中心 Y 坐标（归一化） */
+    public double getUpperLipY() {
+        return allPoints.size() > UPPER_LIP_CENTER_INDEX
+                ? allPoints.get(UPPER_LIP_CENTER_INDEX).y() : -1;
+    }
+
+    /** 获取下唇中心 Y 坐标（归一化） */
+    public double getLowerLipY() {
+        return allPoints.size() > LOWER_LIP_CENTER_INDEX
+                ? allPoints.get(LOWER_LIP_CENTER_INDEX).y() : -1;
+    }
+
+    // ========== 眉毛关键点 ==========
+
+    /** 获取左眉关键点（像素坐标） */
+    public Point[] getLeftBrowPoints() {
+        return getPointsByIndices(LEFT_BROW_INDICES);
+    }
+
+    /** 获取右眉关键点（像素坐标） */
+    public Point[] getRightBrowPoints() {
+        return getPointsByIndices(RIGHT_BROW_INDICES);
+    }
+
+    /** 计算眉-眼间距左眼（归一化），负值表示眉毛在眼睛上方 */
+    public double computeLeftBrowEyeDistance() {
+        if (allPoints.size() <= Math.max(LEFT_BROW_CENTER_INDEX, LEFT_EYE_INDICES[0]))
+            return 0;
+        double browY = computeCentroid(LEFT_BROW_INDICES).y();
+        double eyeY = computeCentroid(LEFT_EYE_INDICES).y();
+        return eyeY - browY; // 正值为眼睛在眉下方（正常）
+    }
+
+    /** 计算眉-眼间距右眼（归一化） */
+    public double computeRightBrowEyeDistance() {
+        if (allPoints.size() <= Math.max(RIGHT_BROW_CENTER_INDEX, RIGHT_EYE_INDICES[0]))
+            return 0;
+        double browY = computeCentroid(RIGHT_BROW_INDICES).y();
+        double eyeY = computeCentroid(RIGHT_EYE_INDICES).y();
+        return eyeY - browY;
+    }
+
+    // ========== 虹膜关键点 ==========
+
+    /** 获取左虹膜关键点（像素坐标） */
+    public Point[] getLeftIrisPoints() {
+        return getPointsByIndices(LEFT_IRIS_INDICES);
+    }
+
+    /** 获取右虹膜关键点（像素坐标） */
+    public Point[] getRightIrisPoints() {
+        return getPointsByIndices(RIGHT_IRIS_INDICES);
+    }
+
+    /** 计算左虹膜中心（归一化坐标） */
+    public Point computeLeftIrisCenter() {
+        return computeCentroid(LEFT_IRIS_INDICES);
+    }
+
+    /** 计算右虹膜中心（归一化坐标） */
+    public Point computeRightIrisCenter() {
+        return computeCentroid(RIGHT_IRIS_INDICES);
+    }
+
+    // ========== 头部姿态参考点 ==========
+
+    /** 获取头部姿态估计所需的 6 个参考点（像素坐标） */
+    public Point[] getHeadPoseReferencePoints() {
+        return getPointsByIndices(new int[]{NOSE_TIP_INDEX, CHIN_INDEX,
+                LEFT_EYE_OUTER_INDEX, RIGHT_EYE_OUTER_INDEX,
+                LEFT_MOUTH_CORNER_INDEX, RIGHT_MOUTH_CORNER_INDEX});
     }
 
     /**
@@ -294,6 +433,35 @@ public class FaceLandmarks {
         // 边缘裁剪时跳过：鼻子可能不在画面中，位置不可靠
         if (!isNearEdge && isInNoseRegion(eyeIndices)) {
             return false;
+        }
+
+        // Z 深度一致性辅助标记（仅用于日志，不拦截）：
+        // MediaPipe Face Mesh 眼部关键点围绕眼球曲面分布，
+        // 正常上眼睑→下眼睑 z 变化可达 0.02-0.04，方差 > 0.01 常见，
+        // 因此不作为拒绝条件，避免误杀正常眼眶绘制。
+        if (eyeIndices.length >= 3) {
+            double sumZ = 0;
+            int validZ = 0;
+            for (int idx : eyeIndices) {
+                if (idx < allPoints.size()) {
+                    sumZ += allPoints.get(idx).z();
+                    validZ++;
+                }
+            }
+            if (validZ >= 3) {
+                double meanZ = sumZ / validZ;
+                double variance = 0;
+                for (int idx : eyeIndices) {
+                    if (idx < allPoints.size()) {
+                        double dz = allPoints.get(idx).z() - meanZ;
+                        variance += dz * dz;
+                    }
+                }
+                variance /= validZ;
+                if (variance > 0.05) {
+                    logger.debug("眼部Z深度偏大(仅供参考): variance={}", String.format("%.6f", variance));
+                }
+            }
         }
 
         return true;

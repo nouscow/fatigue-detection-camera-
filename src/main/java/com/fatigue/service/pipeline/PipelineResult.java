@@ -62,6 +62,29 @@ public class PipelineResult {
     /** 所有人脸的识别结果：faceIndex → Person（可能为 null 表示未识别） */
     private final Map<Integer, Person> faceIdentities;
 
+    // ========== 新增特征 (2026-07) ==========
+
+    /** MAR（Mouth Aspect Ratio），-1 表示无效 */
+    private final double mar;
+
+    /** 本会话哈欠总数 */
+    private final int yawnCount;
+
+    /** 当前帧是否正在哈欠 */
+    private final boolean isYawning;
+
+    /** 头部姿态 [yaw, pitch, roll]（角度制），null 表示不可估计 */
+    private final double[] headPose;
+
+    /** 视线方向 [gazeX, gazeY]，null 表示不可估计 */
+    private final double[] gaze;
+
+    /** 左眉-眼间距（归一化） */
+    private final double leftBrowEyeDist;
+
+    /** 右眉-眼间距（归一化） */
+    private final double rightBrowEyeDist;
+
     /**
      * 构造流水线结果（兼容旧代码，无人脸识别）。
      */
@@ -110,6 +133,19 @@ public class PipelineResult {
     public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid, FaceQuality quality,
             double fatigueIdx, FatigueState state, double threshold, double conf, double smoothedEar, Person person,
             Map<Integer, Person> faceIdentities) {
+        this(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, smoothedEar, person,
+                faceIdentities, -1, 0, false, null, null, 0, 0);
+    }
+
+    /**
+     * 完整构造方法（含所有特征）。
+     */
+    public PipelineResult(List<FaceLandmarks> faces, double avgEar, boolean valid, FaceQuality quality,
+            double fatigueIdx, FatigueState state, double threshold, double conf, double smoothedEar, Person person,
+            Map<Integer, Person> faceIdentities,
+            double mar, int yawnCount, boolean isYawning,
+            double[] headPose, double[] gaze,
+            double leftBrowEyeDist, double rightBrowEyeDist) {
         this.detectedFaces = faces != null
                 ? Collections.unmodifiableList(new java.util.ArrayList<>(faces))
                 : Collections.emptyList();
@@ -126,6 +162,13 @@ public class PipelineResult {
         this.faceIdentities = faceIdentities != null
                 ? Collections.unmodifiableMap(new HashMap<>(faceIdentities))
                 : Collections.emptyMap();
+        this.mar = mar;
+        this.yawnCount = yawnCount;
+        this.isYawning = isYawning;
+        this.headPose = headPose;
+        this.gaze = gaze;
+        this.leftBrowEyeDist = leftBrowEyeDist;
+        this.rightBrowEyeDist = rightBrowEyeDist;
     }
 
     /**
@@ -133,7 +176,8 @@ public class PipelineResult {
      */
     public static PipelineResult noFace() {
         return new PipelineResult(Collections.emptyList(), -1.0, false, FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                0.0, 0.0, 0.0, null, null);
+                0.0, 0.0, 0.0, null, null,
+                -1, 0, false, null, null, 0, 0);
     }
 
     /**
@@ -145,7 +189,8 @@ public class PipelineResult {
      */
     public static PipelineResult empty() {
         return new PipelineResult(Collections.emptyList(), -1.0, false, FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                0.0, 0.0, 0.0, null, null);
+                0.0, 0.0, 0.0, null, null,
+                -1, 0, false, null, null, 0, 0);
     }
 
     // ========== Getters ==========
@@ -204,6 +249,66 @@ public class PipelineResult {
         return faceIdentities;
     }
 
+    // ========== 新增特征 Getters ==========
+
+    public double getMar() {
+        return mar;
+    }
+
+    public int getYawnCount() {
+        return yawnCount;
+    }
+
+    public boolean isYawning() {
+        return isYawning;
+    }
+
+    /** 头部姿态 [yaw, pitch, roll]（角度制），可能为 null */
+    public double[] getHeadPose() {
+        return headPose;
+    }
+
+    public double getHeadYaw() {
+        return headPose != null ? headPose[0] : 0;
+    }
+
+    public double getHeadPitch() {
+        return headPose != null ? headPose[1] : 0;
+    }
+
+    public double getHeadRoll() {
+        return headPose != null ? headPose[2] : 0;
+    }
+
+    /** 视线方向 [gazeX, gazeY]，可能为 null */
+    public double[] getGaze() {
+        return gaze;
+    }
+
+    public double getGazeX() {
+        return gaze != null ? gaze[0] : 0;
+    }
+
+    public double getGazeY() {
+        return gaze != null ? gaze[1] : 0;
+    }
+
+    public double getLeftBrowEyeDist() {
+        return leftBrowEyeDist;
+    }
+
+    public double getRightBrowEyeDist() {
+        return rightBrowEyeDist;
+    }
+
+    // ========== 综合状态判断 ==========
+
+    /** 判断是否正在低头/甩头（头部姿态异常） */
+    public boolean isHeadTilted(double yawThreshold, double pitchThreshold) {
+        if (headPose == null) return false;
+        return Math.abs(headPose[0]) > yawThreshold || Math.abs(headPose[1]) > pitchThreshold;
+    }
+
     /**
      * 获取指定索引人脸的识别结果。
      *
@@ -249,8 +354,8 @@ public class PipelineResult {
 
     @Override
     public String toString() {
-        return String.format("PipelineResult{faces=%d, ear=%.3f, quality=%s, fatigue=%.1f, state=%s, threshold=%.3f}",
-                detectedFaces.size(), averageEar, bestFaceQuality, fatigueIndex, fatigueState.getLabel(),
-                usedThreshold);
+        String pose = headPose != null ? String.format("yaw=%.1f,pitch=%.1f,roll=%.1f", headPose[0], headPose[1], headPose[2]) : "none";
+        return String.format("PipelineResult{faces=%d, ear=%.3f, mar=%.3f, quality=%s, fatigue=%.1f, state=%s, pose=[%s]}",
+                detectedFaces.size(), averageEar, mar, bestFaceQuality, fatigueIndex, fatigueState.getLabel(), pose);
     }
 }

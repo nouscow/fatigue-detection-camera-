@@ -4,6 +4,7 @@ import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FrameProcessingService;
+import com.fatigue.service.pipeline.PipelineResult;
 import com.fatigue.util.LandmarkValidator;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -94,13 +95,17 @@ public class VideoRenderer {
 
     /**
      * 绘制所有人脸的眼部关键点叠加层。
+     * <p>
+     * 利用头部姿态、眉-眼间距等辅助信号过滤不可靠的轮廓绘制，
+     * 确保眼眶绘制的稳定性和正确性。
+     * </p>
      *
      * @param faces
      *            检测到的人脸列表
-     * @param currentSmoothedEar
-     *            当前平滑 EAR 值
+     * @param result
+     *            当前帧管线结果（含辅助验证信号）
      */
-    public void drawEyeLandmarks(List<FaceLandmarks> faces, double currentSmoothedEar) {
+    public void drawEyeLandmarks(List<FaceLandmarks> faces, PipelineResult result) {
         if (landmarkCanvas == null || faces == null)
             return;
 
@@ -125,7 +130,6 @@ public class VideoRenderer {
             boolean rightEarValid = face.isRightEyeValid();
 
             // E4: 左右眼对称性检查 — 与 EarCalculator.calculateAverageEar() 对齐
-            // 单眼遮挡时关键点 spread 骤降，不对称的那只眼更可能是噪声
             if (leftEarValid && rightEarValid) {
                 double leftSpread = computePointSpreadX(leftEye);
                 double rightSpread = computePointSpreadX(rightEye);
@@ -141,26 +145,52 @@ public class VideoRenderer {
                 }
             }
 
+            // 辅助校验 3 — 俯仰感知回退（仅主脸有效，非主脸用经典校验）
+            if (fi == 0 && result != null && Math.abs(result.getHeadPitch()) > 15) {
+                if (!leftEarValid && validateEyeBasic(leftEye)) {
+                    leftEarValid = true;
+                }
+                if (!rightEarValid && validateEyeBasic(rightEye)) {
+                    rightEarValid = true;
+                }
+            }
+
             FaceLandmarks.Point[] leftContour = face.getLeftEyeContourPoints();
             FaceLandmarks.Point[] rightContour = face.getRightEyeContourPoints();
 
-            // 检测人脸是否在画面边缘（半脸出画场景）
             boolean isFaceAtEdge = isFaceAtFrameEdge(face);
 
-            // 垂直对齐检查：轮廓中心Y与鼻尖Y的差值（归一化）应在正常眼-鼻距离范围内
-            // EAR 8 点是轮廓 16 点的子集（8/16 重合），不能用作独立锚点
-            // 改用鼻尖 Y 作锚点：正常眼-鼻距离 -0.14~-0.18，眉毛跳点 -0.05~-0.11
+            // 垂直对齐检查（每张脸独立计算）
             double noseTipY = face.getPoint(1).y();
             double leftNormDist = (computeContourCenterY(leftContour) - noseTipY) / face.getImageHeight();
             double rightNormDist = (computeContourCenterY(rightContour) - noseTipY) / face.getImageHeight();
             boolean leftVerticallyAligned = leftNormDist <= -0.11 && leftNormDist >= -0.35;
             boolean rightVerticallyAligned = rightNormDist <= -0.11 && rightNormDist >= -0.35;
 
-            // 边缘裁剪时放宽轮廓验证：只要 EAR 点有效就尝试绘制轮廓
-            boolean leftContourOk = leftEarValid && leftVerticallyAligned && (isFaceAtEdge || LandmarkValidator
-                    .isValidEyeContour(normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
-            boolean rightContourOk = rightEarValid && rightVerticallyAligned && (isFaceAtEdge || LandmarkValidator
-                    .isValidEyeContour(normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
+            // 辅助校验 1 — 头部偏转（仅主脸有效，非主脸跳过）
+            boolean leftYawOk = true, rightYawOk = true;
+            if (fi == 0 && result != null) {
+                double headYaw = result.getHeadYaw();
+                leftYawOk = headYaw <= 45;
+                rightYawOk = headYaw >= -45;
+            }
+
+            // 辅助校验 2 — 眉-眼间距（仅主脸有效，非主脸跳过）
+            boolean leftBrowOk = true, rightBrowOk = true;
+            if (fi == 0 && result != null) {
+                double leftBrowDist = result.getLeftBrowEyeDist();
+                double rightBrowDist = result.getRightBrowEyeDist();
+                leftBrowOk = leftBrowDist < 0 || leftBrowDist >= 0.015;
+                rightBrowOk = rightBrowDist < 0 || rightBrowDist >= 0.015;
+            }
+
+            // 轮廓可见性：满足传统校验 + 辅助信号
+            boolean leftContourOk = leftEarValid && leftVerticallyAligned && leftYawOk && leftBrowOk
+                    && (isFaceAtEdge || LandmarkValidator.isValidEyeContour(
+                            normalizePoints(leftContour, face.getImageWidth(), face.getImageHeight())));
+            boolean rightContourOk = rightEarValid && rightVerticallyAligned && rightYawOk && rightBrowOk
+                    && (isFaceAtEdge || LandmarkValidator.isValidEyeContour(
+                            normalizePoints(rightContour, face.getImageWidth(), face.getImageHeight())));
 
             double leftContourDist = face.computeEyeContourCentroidDistance(FaceLandmarks.LEFT_EYE_INDICES,
                     FaceLandmarks.LEFT_EYE_CONTOUR_INDICES);
@@ -171,7 +201,7 @@ public class VideoRenderer {
             boolean leftContourVisible = leftContourDist <= 0.10;
             boolean rightContourVisible = rightContourDist <= 0.10;
 
-            double earValue = earCalculator.smoothEar(new double[]{currentSmoothedEar});
+            double earValue = result != null ? result.getSmoothedEar() : 0;
 
             if (leftEarValid) {
                 if (leftContourOk && leftContourVisible) {
@@ -359,5 +389,36 @@ public class VideoRenderer {
             gc.setFill(Color.web(color));
             gc.fillOval(px - radius, py - radius, radius * 2, radius * 2);
         }
+    }
+
+    /**
+     * 宽松眼部验证：仅检查坐标范围和展开度，跳过眼-鼻关系等俯仰敏感约束。
+     * <p>
+     * 用于低头/抬头时的回退绘制，此时 isValidEyePoints() 的
+     * eyeNoseDist 严格约束（-0.11~-0.30）会误拦正常眼眶。
+     * </p>
+     *
+     * @param points
+     *            EAR 8 关键点数组（像素坐标）
+     * @return true 当坐标在画面范围内且展开度达到最低要求
+     */
+    private boolean validateEyeBasic(FaceLandmarks.Point[] points) {
+        if (points == null || points.length < 3)
+            return false;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+        for (FaceLandmarks.Point p : points) {
+            double x = p.x();
+            double y = p.y();
+            if (x < -0.05 || x > 1.05 || y < -0.05 || y > 1.05)
+                return false;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        double spreadX = maxX - minX;
+        double spreadY = maxY - minY;
+        return spreadX >= 0.003 && spreadY >= 0.003;
     }
 }

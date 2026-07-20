@@ -70,6 +70,9 @@ public class FaceDetectorService {
     /** 上一帧头部俯仰比（pitchRatio = (noseY - eyeMidY) / (chinY - eyeMidY)），用于时序一致性检查 */
     private double prevPitchRatio = Double.NaN;
 
+    /** 上一帧俯仰变化方向（+1 变大/低头，-1 变小/抬头，0 未知），用于区分真实跳点和帧间抖动 */
+    private int prevPitchDirection = 0;
+
     /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
     private int smoothedFrameCount = 0;
 
@@ -412,18 +415,35 @@ public class FaceDetectorService {
 
             // 时序一致性检查：帧间 pitchRatio 突变检测
             // 正常头部运动帧间变化 < 0.05，眼轮廓跳到眉毛/额头约 0.10
+            // 帧间抖动（0.38↔0.48 交替）方向交替，不是真正的跟踪异常
             double pitchJump = !Double.isNaN(prevPitchRatio)
                     ? Math.abs(pitchRatio - prevPitchRatio) : 0;
-            if (pitchJump > 0.09) {
-                logger.warn("俯仰帧间突变(跟踪异常): prev={} curr={} jump={}",
+            // 边缘裁剪的脸跳过帧间时序检查：其关键点不可靠，
+            // 且 prevPitchRatio 被前一张脸的值污染（类级字段跨脸共享）。
+            if (pitchJump > 0.09 && !isEdgeClipped) {
+                // 检查变化方向是否与上一帧相同（持续同一方向变化才是真实跳点）
+                int direction = pitchRatio > prevPitchRatio ? 1 : -1;
+                boolean sustainedJump = prevPitchDirection != 0 && direction == prevPitchDirection;
+                if (sustainedJump) {
+                    logger.warn("俯仰帧间突变(跟踪异常): prev={} curr={} jump={}",
+                            String.format("%.4f", prevPitchRatio),
+                            String.format("%.4f", pitchRatio), String.format("%.4f", pitchJump));
+                    prevPitchRatio = Double.NaN;
+                    prevPitchDirection = 0;
+                    return FaceQuality.INVALID;
+                }
+                // 方向交替的跳动 → 帧间抖动，仅日志不拦截
+                logger.debug("俯仰帧间抖动(方向交替): prev={} curr={} jump={}",
                         String.format("%.4f", prevPitchRatio),
                         String.format("%.4f", pitchRatio), String.format("%.4f", pitchJump));
-                prevPitchRatio = Double.NaN;
-                return FaceQuality.INVALID;
             }
 
-            // 更新时序状态
-            prevPitchRatio = pitchRatio;
+            // 更新时序状态（仅非边缘脸参与，防止边缘脸污染主脸历史）
+            if (!isEdgeClipped) {
+                prevPitchDirection = Double.isNaN(prevPitchRatio) ? 0
+                        : (pitchRatio > prevPitchRatio ? 1 : -1);
+                prevPitchRatio = pitchRatio;
+            }
         }
 
         // P2: 人脸完整度检查 — 部分出画时降级并加宽验证容差
