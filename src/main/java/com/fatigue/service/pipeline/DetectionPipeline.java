@@ -10,6 +10,9 @@ import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FaceDetectorService;
 import com.fatigue.service.FaceRecognitionService;
 import com.fatigue.service.FatigueJudge;
+import com.fatigue.service.HeadPoseEstimator;
+import com.fatigue.service.IrisTracker;
+import com.fatigue.service.MouthFeatureCalculator;
 import com.fatigue.service.PersonRegistry;
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.OpenCVFrameConverter;
@@ -31,20 +34,24 @@ import java.util.Queue;
 /**
  * 检测流水线编排器 - 串联从原始帧到疲劳判定的完整流程
  *
- * <p>此类是重构后的核心组件，负责编排各个Service的调用顺序，
- * 将原本分散在 MainController 中的业务逻辑集中到这里。</p>
+ * <p>
+ * 此类是重构后的核心组件，负责编排各个Service的调用顺序， 将原本分散在 MainController 中的业务逻辑集中到这里。
+ * </p>
  *
- * <p>处理流程：
+ * <p>
+ * 处理流程：
+ * 
  * <pre>
  * Frame → AutoExposureService → FaceDetector → EarCalculator
  *       → FatigueJudge → PipelineResult
  * </pre>
  *
- * <p>设计原则：
+ * <p>
+ * 设计原则：
  * <ul>
- *   <li>单一职责：只负责流程编排，不包含具体算法实现</li>
- *   <li>依赖注入：所有Service通过构造函数注入，便于测试</li>
- *   <li>无状态：本身不保存状态，状态由各Service管理</li>
+ * <li>单一职责：只负责流程编排，不包含具体算法实现</li>
+ * <li>依赖注入：所有Service通过构造函数注入，便于测试</li>
+ * <li>无状态：本身不保存状态，状态由各Service管理</li>
  * </ul>
  */
 public class DetectionPipeline {
@@ -57,6 +64,12 @@ public class DetectionPipeline {
     private final AutoExposureService exposureService;
     private final FaceRecognitionService faceRecognition;
     private final PersonRegistry personRegistry;
+
+    // ========== 新增特征计算器 (2026-07) ==========
+
+    private final HeadPoseEstimator headPoseEstimator;
+    private final MouthFeatureCalculator mouthFeatureCalculator;
+    private final IrisTracker irisTracker;
 
     /** Frame ↔ Mat 转换器（用于提取人脸裁剪区域） */
     private final OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
@@ -86,44 +99,49 @@ public class DetectionPipeline {
     /**
      * 构造检测流水线（兼容旧代码，无人脸识别）。
      */
-    public DetectionPipeline(FaceDetectorService detector,
-                            EarCalculator earCalc,
-                            FatigueJudge judge,
-                            AutoExposureService exposure) {
+    public DetectionPipeline(FaceDetectorService detector, EarCalculator earCalc, FatigueJudge judge,
+            AutoExposureService exposure) {
         this(detector, earCalc, judge, exposure, null, null);
     }
 
     /**
      * 构造检测流水线（含人脸识别）。
      *
-     * @param detector 人脸检测服务
-     * @param earCalc EAR计算器（含基线管理）
-     * @param judge 疲劳判定器
-     * @param exposure 自动曝光服务
-     * @param recognition 人脸识别服务（可为 null，启用人脸识别）
-     * @param registry 人脸注册管理器（可为 null）
+     * @param detector
+     *            人脸检测服务
+     * @param earCalc
+     *            EAR计算器（含基线管理）
+     * @param judge
+     *            疲劳判定器
+     * @param exposure
+     *            自动曝光服务
+     * @param recognition
+     *            人脸识别服务（可为 null，启用人脸识别）
+     * @param registry
+     *            人脸注册管理器（可为 null）
      */
-    public DetectionPipeline(FaceDetectorService detector,
-                            EarCalculator earCalc,
-                            FatigueJudge judge,
-                            AutoExposureService exposure,
-                            FaceRecognitionService recognition,
-                            PersonRegistry registry) {
+    public DetectionPipeline(FaceDetectorService detector, EarCalculator earCalc, FatigueJudge judge,
+            AutoExposureService exposure, FaceRecognitionService recognition, PersonRegistry registry) {
         this.faceDetector = detector;
         this.earCalculator = earCalc;
         this.fatigueJudge = judge;
         this.exposureService = exposure;
         this.faceRecognition = recognition;
         this.personRegistry = registry;
+        this.headPoseEstimator = new HeadPoseEstimator();
+        this.mouthFeatureCalculator = new MouthFeatureCalculator();
+        this.irisTracker = new IrisTracker();
     }
 
     /**
      * 处理单帧 - 执行完整的检测流程并返回结果。
      *
-     * <p>此方法运行在非UI线程（摄像头回调线程）中，
-     * 所有UI更新应由调用方在 Platform.runLater 中执行。</p>
+     * <p>
+     * 此方法运行在非UI线程（摄像头回调线程）中， 所有UI更新应由调用方在 Platform.runLater 中执行。
+     * </p>
      *
-     * @param frame 摄像头原始帧
+     * @param frame
+     *            摄像头原始帧
      * @return 结构化的检测结果
      */
     public PipelineResult processFrame(Frame frame) {
@@ -142,31 +160,29 @@ public class DetectionPipeline {
                 double smoothedEar = applyEarSmoothing(false, false, -1);
                 fatigueJudge.update(smoothedEar, AppConfig.getInstance().getEarThreshold(), 0.1);
                 checkFaceTimeout();
-                return new PipelineResult(
-                    Collections.emptyList(), -1.0, false, FaceQuality.INVALID,
-                    fatigueJudge.getFatigueIndex(), fatigueJudge.getCurrentState(),
-                    AppConfig.getInstance().getEarThreshold(), 0.1, smoothedEar,
-                    null, null
-                );
+                return new PipelineResult(Collections.emptyList(), -1.0, false, FaceQuality.INVALID,
+                        fatigueJudge.getFatigueIndex(), fatigueJudge.getCurrentState(),
+                        AppConfig.getInstance().getEarThreshold(), 0.1, smoothedEar, null, null);
             }
 
             // Step 4: 选取最佳质量的人脸
             FaceLandmarks bestFace = selectBestFace(faces);
             noFaceFrameCount = 0;
 
-        // Step 5: EAR计算
-        double rawEar = earCalculator.calculateAverageEar(bestFace);
+            // Step 5: EAR计算
+            double rawEar = earCalculator.calculateAverageEar(bestFace);
 
-        // Step 5b: EAR 跳变抑制（E8）— 单帧突变 > 0.18 时回退到上一帧有效值
-        double avgEar = earCalculator.suppressEarSpike(rawEar);
-        boolean earValid = avgEar >= 0;
+            // Step 5b: EAR 跳变抑制（E8）— 单帧突变 > 0.18 时回退到上一帧有效值
+            double avgEar = earCalculator.suppressEarSpike(rawEar);
+            boolean earValid = avgEar >= 0;
 
             // Step 6: EAR 平滑（min-filter）
             double smoothedEar = applyEarSmoothing(true, earValid, avgEar);
 
-            // Step 7: 基线更新（仅当EAR有效时）+ 自适应阈值
+            // Step 7: 基线更新（仅当EAR有效且眼睛睁开时）+ 自适应阈值
+            // 闭眼/眯眼时不更新基线，防止低EAR值污染基线导致阈值下漂
             double threshold = AppConfig.getInstance().getEarThreshold();
-            if (earValid) {
+            if (earValid && smoothedEar >= threshold) {
                 earCalculator.updateBaseline(avgEar);
                 threshold = earCalculator.getCalibratedThreshold(threshold);
             }
@@ -177,6 +193,23 @@ public class DetectionPipeline {
             // Step 9: 疲劳判定（使用平滑后的EAR）
             fatigueJudge.update(smoothedEar, threshold, confidence);
             FatigueState fatigueState = fatigueJudge.getCurrentState();
+
+            // Step 9b: 嘴部特征（MAR + 哈欠检测）
+            double mar = mouthFeatureCalculator.computeMar(bestFace);
+            mouthFeatureCalculator.updateYawnDetection(mar);
+            int yawnCount = mouthFeatureCalculator.getYawnCount();
+            boolean isYawning = mouthFeatureCalculator.isMouthOpen(mar);
+            fatigueJudge.notifyYawn(isYawning);
+
+            // Step 9c: 头部姿态估计
+            double[] headPose = headPoseEstimator.estimate(bestFace);
+
+            // Step 9d: 视线估计
+            double[] gaze = irisTracker.estimateGaze(bestFace);
+
+            // Step 9e: 眉毛间距
+            double leftBrowEyeDist = bestFace.computeLeftBrowEyeDistance();
+            double rightBrowEyeDist = bestFace.computeRightBrowEyeDistance();
 
             // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
             Person identifiedPerson = null;
@@ -209,20 +242,10 @@ public class DetectionPipeline {
             // Step 11: 人脸丢失超时检查
             checkFaceTimeout();
 
-            // Step 12: 构建结果
-            return new PipelineResult(
-                faces,
-                avgEar,
-                earValid,
-                bestFace.getQuality(),
-                fatigueJudge.getFatigueIndex(),
-                fatigueState,
-                threshold,
-                confidence,
-                smoothedEar,
-                identifiedPerson,
-                faceIdentities
-            );
+            // Step 13: 构建结果（含所有特征）
+            return new PipelineResult(faces, avgEar, earValid, bestFace.getQuality(), fatigueJudge.getFatigueIndex(),
+                    fatigueState, threshold, confidence, smoothedEar, identifiedPerson, faceIdentities,
+                    mar, yawnCount, isYawning, headPose, gaze, leftBrowEyeDist, rightBrowEyeDist);
         } catch (Exception e) {
             logger.error("检测管线处理帧时发生异常", e);
             return PipelineResult.empty();
@@ -232,34 +255,44 @@ public class DetectionPipeline {
     /**
      * 从多张人脸中选择最佳质量的一张。
      *
-     * @param faces 检测到的人脸列表
+     * @param faces
+     *            检测到的人脸列表
      * @return 质量最高的人脸
      */
     private FaceLandmarks selectBestFace(List<FaceLandmarks> faces) {
         // FaceQuality.ordinal(): HIGH=0, MEDIUM=1, LOW=2, INVALID=3
         // 使用 min() 选择 ordinal 最小的（即质量最高的）
-        return faces.stream()
-            .min(Comparator.comparingInt(f -> f.getQuality().ordinal()))
-            .orElse(faces.get(0));
+        return faces.stream().min(Comparator.comparingInt(f -> f.getQuality().ordinal())).orElse(faces.get(0));
     }
 
     /**
      * 根据人脸质量和 EAR 有效性计算置信度。
      *
-     * <p>质量映射：HIGH=1.0, MEDIUM=0.8, LOW=0.6, INVALID=0.3。
-     * EAR 无效时（关键点坍塌），置信度上限为 0.4。</p>
+     * <p>
+     * 质量映射：HIGH=1.0, MEDIUM=0.8, LOW=0.6, INVALID=0.3。 EAR 无效时（关键点坍塌），置信度上限为 0.4。
+     * </p>
      *
-     * @param face 最佳人脸
-     * @param earValid EAR 是否有效
+     * @param face
+     *            最佳人脸
+     * @param earValid
+     *            EAR 是否有效
      * @return 0.0-1.0的置信度值
      */
     private double computeConfidence(FaceLandmarks face, boolean earValid) {
         double confidence;
         switch (face.getQuality()) {
-            case HIGH: confidence = 1.0; break;
-            case MEDIUM: confidence = 0.8; break;
-            case LOW: confidence = 0.6; break;
-            default: confidence = 0.3; break;
+            case HIGH :
+                confidence = 1.0;
+                break;
+            case MEDIUM :
+                confidence = 0.8;
+                break;
+            case LOW :
+                confidence = 0.6;
+                break;
+            default :
+                confidence = 0.3;
+                break;
         }
         if (!earValid) {
             confidence = Math.min(confidence, 0.4);
@@ -270,12 +303,16 @@ public class DetectionPipeline {
     /**
      * EAR 平滑 — 最小值滤波（min-filter）。
      *
-     * <p>眨眼时 EAR 急剧下降，最小值保留此信号。
-     * 旧方案用均值，1帧低EAR + 4帧高EAR → 均值仍高于阈值，眨眼被稀释。</p>
+     * <p>
+     * 眨眼时 EAR 急剧下降，最小值保留此信号。 旧方案用均值，1帧低EAR + 4帧高EAR → 均值仍高于阈值，眨眼被稀释。
+     * </p>
      *
-     * @param faceDetected 是否检测到人脸
-     * @param earValid EAR 是否有效
-     * @param rawEar 原始 EAR 值
+     * @param faceDetected
+     *            是否检测到人脸
+     * @param earValid
+     *            EAR 是否有效
+     * @param rawEar
+     *            原始 EAR 值
      * @return 平滑后的 EAR
      */
     private double applyEarSmoothing(boolean faceDetected, boolean earValid, double rawEar) {
@@ -302,7 +339,8 @@ public class DetectionPipeline {
         }
         double min = Double.MAX_VALUE;
         for (double v : earHistory) {
-            if (v < min) min = v;
+            if (v < min)
+                min = v;
         }
         return min;
     }
@@ -322,8 +360,10 @@ public class DetectionPipeline {
     /**
      * 人脸识别：从帧中提取人脸裁剪区域，计算 embedding 并与数据库比对。
      *
-     * @param frame 原始帧
-     * @param faceLandmarks 人脸关键点
+     * @param frame
+     *            原始帧
+     * @param faceLandmarks
+     *            人脸关键点
      * @return 识别到的人员，未识别返回 null
      */
     private Person identifyFace(Frame frame, FaceLandmarks faceLandmarks) {
@@ -367,9 +407,12 @@ public class DetectionPipeline {
     /**
      * 从人脸关键点计算边界框（像素坐标）。
      *
-     * @param faceLandmarks 人脸关键点
-     * @param imgW 图像宽度
-     * @param imgH 图像高度
+     * @param faceLandmarks
+     *            人脸关键点
+     * @param imgW
+     *            图像宽度
+     * @param imgH
+     *            图像高度
      * @return [x, y, width, height]，失败返回 null
      */
     private int[] computeFaceBBox(FaceLandmarks faceLandmarks, int imgW, int imgH) {
@@ -384,10 +427,14 @@ public class DetectionPipeline {
         for (FaceLandmarks.Point p : points) {
             double px = p.x() * imgW;
             double py = p.y() * imgH;
-            if (px < minX) minX = px;
-            if (px > maxX) maxX = px;
-            if (py < minY) minY = py;
-            if (py > maxY) maxY = py;
+            if (px < minX)
+                minX = px;
+            if (px > maxX)
+                maxX = px;
+            if (py < minY)
+                minY = py;
+            if (py > maxY)
+                maxY = py;
         }
 
         // 扩大边界框 20%
@@ -419,6 +466,9 @@ public class DetectionPipeline {
         }
         if (exposureService != null) {
             exposureService.reset();
+        }
+        if (mouthFeatureCalculator != null) {
+            mouthFeatureCalculator.reset();
         }
         earHistory.clear();
         noFaceFrameCount = 0;

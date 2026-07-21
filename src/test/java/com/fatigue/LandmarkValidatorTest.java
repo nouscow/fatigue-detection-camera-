@@ -14,7 +14,9 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * LandmarkValidator 单元测试
  *
- * <p>覆盖所有 7 个静态方法，包括边界值和异常输入。</p>
+ * <p>
+ * 覆盖所有 7 个静态方法，包括边界值和异常输入。
+ * </p>
  */
 class LandmarkValidatorTest {
 
@@ -40,11 +42,10 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("正常眼部展开（spreadX=0.06, spreadY=0.02）→ true")
         void normalEyeSpread_shouldReturnTrue() {
-            Point[] eye = {
-                new Point(0.30, 0.40), // 左角
-                new Point(0.34, 0.38), // 上
-                new Point(0.36, 0.42), // 下
-                new Point(0.36, 0.40), // 右角
+            Point[] eye = {new Point(0.30, 0.40), // 左角
+                    new Point(0.34, 0.38), // 上
+                    new Point(0.36, 0.42), // 下
+                    new Point(0.36, 0.40), // 右角
             };
             assertTrue(LandmarkValidator.isValidEyePoints(eye));
         }
@@ -52,35 +53,24 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("关键点聚集（spreadX < 0.005）→ false")
         void collapsedPoints_shouldReturnFalse() {
-            Point[] eye = {
-                new Point(0.50, 0.50),
-                new Point(0.501, 0.501),
-                new Point(0.502, 0.500),
-                new Point(0.500, 0.502),
-            };
+            Point[] eye = {new Point(0.50, 0.50), new Point(0.501, 0.501), new Point(0.502, 0.500),
+                    new Point(0.500, 0.502),};
             assertFalse(LandmarkValidator.isValidEyePoints(eye));
         }
 
         @Test
         @DisplayName("关键点越界（x > 1.05）→ false")
         void outOfBounds_shouldReturnFalse() {
-            Point[] eye = {
-                new Point(0.30, 0.40),
-                new Point(0.34, 0.38),
-                new Point(1.10, 0.42), // 越界
-                new Point(0.36, 0.40),
-            };
+            Point[] eye = {new Point(0.30, 0.40), new Point(0.34, 0.38), new Point(1.10, 0.42), // 越界
+                    new Point(0.36, 0.40),};
             assertFalse(LandmarkValidator.isValidEyePoints(eye));
         }
 
         @Test
         @DisplayName("边界值：spreadX 恰好 = 0.005 → true")
         void boundarySpreadX005_shouldReturnTrue() {
-            Point[] eye = {
-                new Point(0.300, 0.40),
-                new Point(0.302, 0.39),
-                new Point(0.304, 0.41),
-                new Point(0.305, 0.40), // spreadX = 0.005
+            Point[] eye = {new Point(0.300, 0.40), new Point(0.302, 0.39), new Point(0.304, 0.41),
+                    new Point(0.305, 0.40), // spreadX = 0.005
             };
             assertTrue(LandmarkValidator.isValidEyePoints(eye));
         }
@@ -88,12 +78,8 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("边界值：spreadY 恰好 = 0.003 → true")
         void boundarySpreadY003_shouldReturnTrue() {
-            Point[] eye = {
-                new Point(0.30, 0.400),
-                new Point(0.33, 0.398),
-                new Point(0.35, 0.403), // spreadY = 0.003
-                new Point(0.36, 0.400),
-            };
+            Point[] eye = {new Point(0.30, 0.400), new Point(0.33, 0.398), new Point(0.35, 0.403), // spreadY = 0.003
+                    new Point(0.36, 0.400),};
             assertTrue(LandmarkValidator.isValidEyePoints(eye));
         }
     }
@@ -128,12 +114,8 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("spreadX > 0.15（跳到眉毛区域）→ false")
         void tooWideSpreadX_shouldReturnFalse() {
-            Point[] contour = {
-                new Point(0.10, 0.40),
-                new Point(0.30, 0.38),
-                new Point(0.35, 0.42),
-                new Point(0.30, 0.44),
-            }; // spreadX = 0.25 > 0.15
+            Point[] contour = {new Point(0.10, 0.40), new Point(0.30, 0.38), new Point(0.35, 0.42),
+                    new Point(0.30, 0.44),}; // spreadX = 0.25 > 0.15
             assertFalse(LandmarkValidator.isValidEyeContour(contour));
         }
 
@@ -141,12 +123,8 @@ class LandmarkValidatorTest {
         @DisplayName("宽高比 > 0.65（接近正方形，非眼部形状）→ false")
         void tooHighAspectRatio_shouldReturnFalse() {
             // 构造 spreadX=0.02, spreadY=0.02 → ratio=1.0 > 0.65
-            Point[] contour = {
-                new Point(0.30, 0.30),
-                new Point(0.30, 0.32),
-                new Point(0.32, 0.30),
-                new Point(0.32, 0.32),
-            };
+            Point[] contour = {new Point(0.30, 0.30), new Point(0.30, 0.32), new Point(0.32, 0.30),
+                    new Point(0.32, 0.32),};
             assertFalse(LandmarkValidator.isValidEyeContour(contour));
         }
 
@@ -154,12 +132,8 @@ class LandmarkValidatorTest {
         @DisplayName("关键点密度过低（所有点几乎重合）→ false")
         void tooLowDensity_shouldReturnFalse() {
             // 所有点间距极小 → avg distance < 0.001
-            Point[] contour = {
-                new Point(0.350, 0.420),
-                new Point(0.350, 0.420),
-                new Point(0.350, 0.420),
-                new Point(0.350, 0.420),
-            };
+            Point[] contour = {new Point(0.350, 0.420), new Point(0.350, 0.420), new Point(0.350, 0.420),
+                    new Point(0.350, 0.420),};
             // spreadX=0, spreadY=0 → 先被 spreadX < 0.005 拦截
             assertFalse(LandmarkValidator.isValidEyeContour(contour));
         }
@@ -187,11 +161,7 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("正常展开 → 返回 X 方向跨度")
         void normalSpread_shouldReturnCorrectValue() {
-            Point[] eye = {
-                new Point(0.30, 0.40),
-                new Point(0.34, 0.38),
-                new Point(0.36, 0.42),
-            };
+            Point[] eye = {new Point(0.30, 0.40), new Point(0.34, 0.38), new Point(0.36, 0.42),};
             assertEquals(0.06, LandmarkValidator.computeEyeSpread(eye), 1e-9);
         }
     }
@@ -211,21 +181,14 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("所有 z 相同 → 方差 = 0")
         void uniformZ_shouldReturnZero() {
-            Point[] eye = {
-                new Point(0.3, 0.4, -0.01),
-                new Point(0.35, 0.38, -0.01),
-                new Point(0.36, 0.42, -0.01),
-            };
+            Point[] eye = {new Point(0.3, 0.4, -0.01), new Point(0.35, 0.38, -0.01), new Point(0.36, 0.42, -0.01),};
             assertEquals(0.0, LandmarkValidator.computeEyeZVariance(eye), 1e-12);
         }
 
         @Test
         @DisplayName("z 差异大 → 方差 > 0")
         void variedZ_shouldReturnPositiveVariance() {
-            Point[] eye = {
-                new Point(0.3, 0.4, -0.1),
-                new Point(0.35, 0.38, 0.1),
-            };
+            Point[] eye = {new Point(0.3, 0.4, -0.1), new Point(0.35, 0.38, 0.1),};
             // mean = 0, variance = ((-0.1)^2 + (0.1)^2) / 2 = 0.01
             assertEquals(0.01, LandmarkValidator.computeEyeZVariance(eye), 1e-9);
         }
@@ -240,21 +203,14 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("方差 < 0.01 → true")
         void lowVariance_shouldReturnTrue() {
-            Point[] eye = {
-                new Point(0.3, 0.4, -0.02),
-                new Point(0.35, 0.38, -0.01),
-                new Point(0.36, 0.42, 0.00),
-            };
+            Point[] eye = {new Point(0.3, 0.4, -0.02), new Point(0.35, 0.38, -0.01), new Point(0.36, 0.42, 0.00),};
             assertTrue(LandmarkValidator.isEyeZConsistent(eye));
         }
 
         @Test
         @DisplayName("方差 >= 0.01 → false")
         void highVariance_shouldReturnFalse() {
-            Point[] eye = {
-                new Point(0.3, 0.4, -0.2),
-                new Point(0.35, 0.38, 0.2),
-            };
+            Point[] eye = {new Point(0.3, 0.4, -0.2), new Point(0.35, 0.38, 0.2),};
             // variance = 0.04 > 0.01
             assertFalse(LandmarkValidator.isEyeZConsistent(eye));
         }
@@ -324,11 +280,7 @@ class LandmarkValidatorTest {
         @Test
         @DisplayName("正常分布 → 返回正确的 spreadX, spreadY")
         void normalDistribution_shouldReturnCorrectSpread() {
-            List<Point> points = List.of(
-                new Point(0.2, 0.1),
-                new Point(0.8, 0.9),
-                new Point(0.5, 0.5)
-            );
+            List<Point> points = List.of(new Point(0.2, 0.1), new Point(0.8, 0.9), new Point(0.5, 0.5));
             double[] spread = LandmarkValidator.computeFaceSpread(points);
             assertEquals(0.6, spread[0], 1e-9); // spreadX
             assertEquals(0.8, spread[1], 1e-9); // spreadY
@@ -352,8 +304,8 @@ class LandmarkValidatorTest {
     }
 
     /**
-     * 创建模拟正常人脸 478 点的简化版本（足够 hasFace 验证）。
-     * 构造一个 spreadX≈0.6, spreadY≈0.7 的分布，鼻尖在中心偏下。
+     * 创建模拟正常人脸 478 点的简化版本（足够 hasFace 验证）。 构造一个 spreadX≈0.6, spreadY≈0.7
+     * 的分布，鼻尖在中心偏下。
      */
     private List<Point> createNormalFacePoints() {
         List<Point> points = new ArrayList<>();

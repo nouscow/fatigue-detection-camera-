@@ -15,8 +15,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * 端到端集成测试 — 模拟完整的监测流程：
- * 创建人员 → 开始会话 → 缓冲记录 → flush → 结束会话 → 查询统计 → Agent 配置
+ * 端到端集成测试 — 模拟完整的监测流程： 创建人员 → 开始会话 → 缓冲记录 → flush → 结束会话 → 查询统计 → Agent 配置
  */
 @DisplayName("端到端集成测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -81,11 +80,7 @@ class IntegrationTest {
                 double fatigue = Math.min(100.0, i * 0.5);
                 FatigueState state = FatigueState.fromIndex(fatigue, 30.0, 60.0);
 
-                Record r = new Record(
-                        sessionId, 1, ear, true,
-                        fatigue, state.name(),
-                        "HIGH", 0.95
-                );
+                Record r = new Record(sessionId, 1, ear, true, fatigue, state.name(), "HIGH", 0.95);
                 faceRepo.bufferRecord(r);
             }
 
@@ -146,8 +141,7 @@ class IntegrationTest {
 
             // 验证疲劳指数递增
             for (int i = 1; i < records.size(); i++) {
-                assertTrue(records.get(i).getFatigueIndex() >= records.get(i - 1).getFatigueIndex(),
-                        "疲劳指数应单调递增");
+                assertTrue(records.get(i).getFatigueIndex() >= records.get(i - 1).getFatigueIndex(), "疲劳指数应单调递增");
             }
         }
 

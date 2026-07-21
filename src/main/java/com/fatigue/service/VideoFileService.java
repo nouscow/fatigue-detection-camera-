@@ -10,10 +10,14 @@ import java.io.File;
 /**
  * 视频文件帧源 — 从本地视频文件逐帧读取，模拟摄像头采集
  *
- * <p>使用 JavaCV 的 {@link FFmpegFrameGrabber} 读取视频文件，
- * 按视频原始帧率在独立线程中循环播放，通过 {@link CameraService.FrameCallback} 回调输出帧。</p>
+ * <p>
+ * 使用 JavaCV 的 {@link FFmpegFrameGrabber} 读取视频文件， 按视频原始帧率在独立线程中循环播放，通过
+ * {@link CameraService.FrameCallback} 回调输出帧。
+ * </p>
  *
- * <p>用途：无摄像头环境下的离线演示（答辩展示、功能测试等）。</p>
+ * <p>
+ * 用途：无摄像头环境下的离线演示（答辩展示、功能测试等）。
+ * </p>
  */
 public class VideoFileService implements FrameSource {
 
@@ -45,8 +49,10 @@ public class VideoFileService implements FrameSource {
     /**
      * 加载视频文件（不立即播放，等 start() 调用）。
      *
-     * @param videoFile 视频文件
-     * @throws Exception 文件打开失败时抛出
+     * @param videoFile
+     *            视频文件
+     * @throws Exception
+     *             文件打开失败时抛出
      */
     public void loadFile(File videoFile) throws Exception {
         if (running) {
@@ -63,7 +69,8 @@ public class VideoFileService implements FrameSource {
             try {
                 grabber.stop();
                 grabber.release();
-            } catch (Exception ignored) {}
+            } catch (Exception ignored) {
+            }
             grabber = null;
         }
 
@@ -72,8 +79,8 @@ public class VideoFileService implements FrameSource {
         grabber.setImageHeight(480);
         grabber.start();
 
-        logger.info("视频已加载: {} ({}x{}, {} fps)", videoFile.getName(),
-                grabber.getImageWidth(), grabber.getImageHeight(), grabber.getFrameRate());
+        logger.info("视频已加载: {} ({}x{}, {} fps)", videoFile.getName(), grabber.getImageWidth(), grabber.getImageHeight(),
+                grabber.getFrameRate());
     }
 
     @Override
@@ -103,7 +110,8 @@ public class VideoFileService implements FrameSource {
             playThread.interrupt();
             try {
                 playThread.join(2000);
-            } catch (InterruptedException ignored) {}
+            } catch (InterruptedException ignored) {
+            }
             playThread = null;
         }
 
@@ -149,7 +157,9 @@ public class VideoFileService implements FrameSource {
     /**
      * 播放循环 — 在独立线程中运行。
      *
-     * <p>按视频原始帧率逐帧读取并回调，到达末尾时根据 loop 设置决定是否重头播放。</p>
+     * <p>
+     * 按视频原始帧率逐帧读取并回调，到达末尾时根据 loop 设置决定是否重头播放。
+     * </p>
      */
     private void playLoop() {
         double fps = grabber.getFrameRate();

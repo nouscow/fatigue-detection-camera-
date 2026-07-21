@@ -28,8 +28,10 @@ import static org.mockito.Mockito.*;
 /**
  * DetectionPipeline 单元测试
  *
- * <p>使用 Mockito mock FaceDetectorService 和 AutoExposureService，
- * 使用真实的 EarCalculator 和 FatigueJudge 进行集成测试。</p>
+ * <p>
+ * 使用 Mockito mock FaceDetectorService 和 AutoExposureService， 使用真实的
+ * EarCalculator 和 FatigueJudge 进行集成测试。
+ * </p>
  */
 class DetectionPipelineTest {
 

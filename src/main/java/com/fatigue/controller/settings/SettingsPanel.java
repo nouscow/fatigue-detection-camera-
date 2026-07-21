@@ -5,7 +5,9 @@ import javafx.scene.Node;
 /**
  * 设置面板接口 — 每个分类页实现此接口，由 SettingsDialog 统一编排。
  *
- * <p>生命周期：构造 → loadFromConfig() → 用户编辑 → saveToConfig()。</p>
+ * <p>
+ * 生命周期：构造 → loadFromConfig() → 用户编辑 → saveToConfig()。
+ * </p>
  */
 public interface SettingsPanel {
 

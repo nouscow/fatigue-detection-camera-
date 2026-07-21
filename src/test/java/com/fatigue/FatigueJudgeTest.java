@@ -12,8 +12,12 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * FatigueJudge 单元测试
  *
- * <p>覆盖核心疲劳判定逻辑：滑窗加权计算、状态转换、无人脸衰减、重置。</p>
- * <p>AppConfig 单例在 @BeforeEach 中通过 setter 配置，避免依赖外部 config.json。</p>
+ * <p>
+ * 覆盖核心疲劳判定逻辑：滑窗加权计算、状态转换、无人脸衰减、重置。
+ * </p>
+ * <p>
+ * AppConfig 单例在 @BeforeEach 中通过 setter 配置，避免依赖外部 config.json。
+ * </p>
  */
 class FatigueJudgeTest {
 

@@ -11,14 +11,18 @@ import java.util.List;
 /**
  * 告警服务（重构版）— 遍历所有 AlarmHandler 分发状态变化。
  *
- * <p>OCP 保证：新增告警渠道只需注册新 Handler，AlarmService 无需任何修改。</p>
+ * <p>
+ * OCP 保证：新增告警渠道只需注册新 Handler，AlarmService 无需任何修改。
+ * </p>
  *
- * <p>用法：
+ * <p>
+ * 用法：
+ * 
  * <pre>
- *   AlarmService alarm = new AlarmService();
- *   alarm.addHandler(new SoundAlarmHandler());
- *   alarm.addHandler(new PopupAlarmHandler());
- *   alarm.addHandler(new SmsAlarmHandler());  // 未来扩展
+ * AlarmService alarm = new AlarmService();
+ * alarm.addHandler(new SoundAlarmHandler());
+ * alarm.addHandler(new PopupAlarmHandler());
+ * alarm.addHandler(new SmsAlarmHandler()); // 未来扩展
  * </pre>
  * </p>
  */
@@ -41,7 +45,8 @@ public class AlarmService implements Lifecycle {
     /**
      * 注册告警处理器。可链式调用。
      *
-     * @param handler 告警处理器
+     * @param handler
+     *            告警处理器
      * @return this（支持链式）
      */
     public AlarmService addHandler(AlarmHandler handler) {
@@ -76,7 +81,8 @@ public class AlarmService implements Lifecycle {
     /**
      * 根据疲劳状态分发给所有 Handler。
      *
-     * @param currentState 当前疲劳状态
+     * @param currentState
+     *            当前疲劳状态
      */
     public void update(FatigueState currentState) {
         if (!enabled) {

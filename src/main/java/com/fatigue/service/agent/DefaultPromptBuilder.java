@@ -6,30 +6,18 @@ import java.time.format.DateTimeFormatter;
 /**
  * 默认提示词构建器 — 基于模板的上下文格式化。
  *
- * <p>从 AgentClient 提取，职责单一：构建提示词和上下文。</p>
+ * <p>
+ * 从 AgentClient 提取，职责单一：构建提示词和上下文。
+ * </p>
  */
 public class DefaultPromptBuilder implements PromptBuilder {
 
-    private static final String SYSTEM_PROMPT =
-            "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" +
-            "\n" +
-            "## 职责\n" +
-            "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n" +
-            "\n" +
-            "## 输出要求（严格遵守）\n" +
-            "1. 仅输出以下三行格式，不要额外解释：\n" +
-            "   状态：[正常/注意/警告/危险]\n" +
-            "   风险：[一句话风险描述]\n" +
-            "   建议：[一句话行动建议]\n" +
-            "2. 总字数不超过 60 字\n" +
-            "3. 语气：专业、冷静、关切\n" +
-            "4. 禁止输出：标点符号以外的格式标记、Markdown、emoji\n" +
-            "\n" +
-            "## 状态判定参考\n" +
-            "- EAR > 0.25 且疲劳指数 < 30 → 正常\n" +
-            "- EAR 0.20~0.25 或疲劳指数 30~60 → 注意\n" +
-            "- EAR 0.15~0.20 或疲劳指数 60~80 → 警告\n" +
-            "- EAR < 0.15 或疲劳指数 > 80 → 危险";
+    private static final String SYSTEM_PROMPT = "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" + "\n" + "## 职责\n"
+            + "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n" + "\n" + "## 输出要求（严格遵守）\n" + "1. 仅输出以下三行格式，不要额外解释：\n"
+            + "   状态：[正常/注意/警告/危险]\n" + "   风险：[一句话风险描述]\n" + "   建议：[一句话行动建议]\n" + "2. 总字数不超过 60 字\n"
+            + "3. 语气：专业、冷静、关切\n" + "4. 禁止输出：标点符号以外的格式标记、Markdown、emoji\n" + "\n" + "## 状态判定参考\n"
+            + "- EAR > 0.25 且疲劳指数 < 30 → 正常\n" + "- EAR 0.20~0.25 或疲劳指数 30~60 → 注意\n"
+            + "- EAR 0.15~0.20 或疲劳指数 60~80 → 警告\n" + "- EAR < 0.15 或疲劳指数 > 80 → 危险";
 
     @Override
     public String getSystemPrompt() {
@@ -37,8 +25,8 @@ public class DefaultPromptBuilder implements PromptBuilder {
     }
 
     @Override
-    public String buildContext(double avgEar, double fatigueIndex, String state,
-                               double[] recentEarHistory, double sessionMinutes) {
+    public String buildContext(double avgEar, double fatigueIndex, String state, double[] recentEarHistory,
+            double sessionMinutes) {
         StringBuilder sb = new StringBuilder();
 
         String time = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
@@ -54,9 +42,15 @@ public class DefaultPromptBuilder implements PromptBuilder {
         // 状态映射
         String stateZh;
         switch (state) {
-            case "RED":     stateZh = "危险"; break;
-            case "YELLOW":  stateZh = "注意"; break;
-            default:        stateZh = "正常"; break;
+            case "RED" :
+                stateZh = "危险";
+                break;
+            case "YELLOW" :
+                stateZh = "注意";
+                break;
+            default :
+                stateZh = "正常";
+                break;
         }
         sb.append("当前状态: ").append(stateZh).append("\n");
 

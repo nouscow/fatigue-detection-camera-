@@ -9,15 +9,17 @@ import javafx.util.Duration;
 /**
  * 智能体建议显示器 - 独立的 UI 组件
  *
- * <p>从 MainController 提取，职责：
+ * <p>
+ * 从 MainController 提取，职责：
  * <ul>
- *   <li>在底部状态栏显示/隐藏智能体建议</li>
- *   <li>管理建议显示的自动隐藏定时器</li>
- *   <li>处理智能体错误信息显示</li>
+ * <li>在底部状态栏显示/隐藏智能体建议</li>
+ * <li>管理建议显示的自动隐藏定时器</li>
+ * <li>处理智能体错误信息显示</li>
  * </ul>
  *
- * <p>OCP 扩展点：可扩展为支持多种通知形式
- *（弹窗、横幅、语音播报等）。</p>
+ * <p>
+ * OCP 扩展点：可扩展为支持多种通知形式 （弹窗、横幅、语音播报等）。
+ * </p>
  */
 public class AgentAdvisor {
 
@@ -38,10 +40,12 @@ public class AgentAdvisor {
     /**
      * 显示智能体建议。
      *
-     * @param advice 建议文本
+     * @param advice
+     *            建议文本
      */
     public void showAdvice(String advice) {
-        if (adviceLabel == null || adviceBar == null) return;
+        if (adviceLabel == null || adviceBar == null)
+            return;
 
         // 取消之前的隐藏定时器
         cancelHideTimer();
@@ -60,10 +64,12 @@ public class AgentAdvisor {
     /**
      * 显示智能体错误信息。
      *
-     * @param error 错误描述
+     * @param error
+     *            错误描述
      */
     public void showError(String error) {
-        if (adviceLabel == null) return;
+        if (adviceLabel == null || adviceBar == null)
+            return;
 
         cancelHideTimer();
 

@@ -5,10 +5,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
 import javafx.scene.control.Spinner;
@@ -82,8 +80,8 @@ public class DetectionPanel implements SettingsPanel {
         brightnessSlider = SettingsUtils.createSlider(-100, 100, 0, 1);
         brightnessVal = new Label("0");
         brightnessVal.getStyleClass().add("slider-value");
-        brightnessSlider.valueProperty().addListener((obs, old, val) ->
-                brightnessVal.setText(String.format("%d", val.intValue())));
+        brightnessSlider.valueProperty()
+                .addListener((obs, old, val) -> brightnessVal.setText(String.format("%d", val.intValue())));
         brightnessBox = SettingsUtils.sliderWithLabel(brightnessSlider, brightnessVal);
         SettingsUtils.addRow(root, row++, "画面亮度", brightnessBox, "降低亮度可改善强光下眼睛识别");
 
@@ -100,8 +98,8 @@ public class DetectionPanel implements SettingsPanel {
         earThreshold = SettingsUtils.createSlider(0.05, 0.50, 0.20, 0.01);
         earThresholdVal = new Label(String.format("%.2f", earThreshold.getValue()));
         earThresholdVal.getStyleClass().add("slider-value");
-        earThreshold.valueProperty().addListener((obs, old, val) ->
-                earThresholdVal.setText(String.format("%.2f", val.doubleValue())));
+        earThreshold.valueProperty()
+                .addListener((obs, old, val) -> earThresholdVal.setText(String.format("%.2f", val.doubleValue())));
         HBox earThresholdBox = SettingsUtils.sliderWithLabel(earThreshold, earThresholdVal);
         SettingsUtils.addRow(root, row++, "闭眼阈值", earThresholdBox, "低于此值视为闭眼");
 
@@ -120,16 +118,16 @@ public class DetectionPanel implements SettingsPanel {
         fatigueYellow = SettingsUtils.createSlider(10, 60, 25, 1);
         yellowVal = new Label(String.format("%.0f", fatigueYellow.getValue()));
         yellowVal.getStyleClass().add("slider-value");
-        fatigueYellow.valueProperty().addListener((obs, old, val) ->
-                yellowVal.setText(String.format("%.0f", val.doubleValue())));
+        fatigueYellow.valueProperty()
+                .addListener((obs, old, val) -> yellowVal.setText(String.format("%.0f", val.doubleValue())));
         HBox yellowBox = SettingsUtils.sliderWithLabel(fatigueYellow, yellowVal);
         SettingsUtils.addRow(root, row++, "轻度疲劳阈值", yellowBox, "疲劳指数 >= 此值 → 黄色预警");
 
         fatigueRed = SettingsUtils.createSlider(30, 100, 50, 1);
         redVal = new Label(String.format("%.0f", fatigueRed.getValue()));
         redVal.getStyleClass().add("slider-value");
-        fatigueRed.valueProperty().addListener((obs, old, val) ->
-                redVal.setText(String.format("%.0f", val.doubleValue())));
+        fatigueRed.valueProperty()
+                .addListener((obs, old, val) -> redVal.setText(String.format("%.0f", val.doubleValue())));
         HBox redBox = SettingsUtils.sliderWithLabel(fatigueRed, redVal);
         SettingsUtils.addRow(root, row++, "重度疲劳阈值", redBox, "疲劳指数 >= 此值 → 红色报警");
 
@@ -140,8 +138,7 @@ public class DetectionPanel implements SettingsPanel {
         faceLostTimeout.getStyleClass().add("settings-spinner");
         SettingsUtils.addRow(root, row++, "人脸丢失超时", faceLostTimeout, "超过此帧数未检测到人脸则重置状态");
 
-        root.getColumnConstraints().addAll(
-                SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
+        root.getColumnConstraints().addAll(SettingsUtils.col(100), SettingsUtils.col(280), SettingsUtils.col(160));
 
         // 恢复默认按钮
         Button resetBtn = new Button("恢复默认");
@@ -155,8 +152,7 @@ public class DetectionPanel implements SettingsPanel {
     private void browseModel() {
         FileChooser fc = new FileChooser();
         fc.setTitle("选择人脸关键点模型");
-        fc.getExtensionFilters().addAll(
-                new FileChooser.ExtensionFilter("ONNX 模型", "*.onnx"),
+        fc.getExtensionFilters().addAll(new FileChooser.ExtensionFilter("ONNX 模型", "*.onnx"),
                 new FileChooser.ExtensionFilter("所有文件", "*.*"));
         String currentText = modelPathField.getText().trim();
         if (!currentText.isEmpty()) {
@@ -173,8 +169,7 @@ public class DetectionPanel implements SettingsPanel {
     }
 
     private void resetToDefaults() {
-        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
-                "确定要将检测参数恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, "确定要将检测参数恢复为默认值吗？", ButtonType.YES, ButtonType.NO);
         confirm.initOwner(ctx.owner());
         confirm.showAndWait().ifPresent(result -> {
             if (result == ButtonType.YES) {
@@ -199,10 +194,14 @@ public class DetectionPanel implements SettingsPanel {
     }
 
     @Override
-    public String getCategoryName() { return "检测参数"; }
+    public String getCategoryName() {
+        return "检测参数";
+    }
 
     @Override
-    public Node getNode() { return root; }
+    public Node getNode() {
+        return root;
+    }
 
     @Override
     public void loadFromConfig() {
@@ -211,8 +210,8 @@ public class DetectionPanel implements SettingsPanel {
         modelPathField.setText(initialModelPath);
         modelFileName.setText(new File(initialModelPath).getName());
         cameraIndex.getValueFactory().setValue(cfg.getCameraIndex());
-        brightnessSlider.setValue(cfg.getCameraBrightness());
-        brightnessVal.setText(String.format("%d", cfg.getCameraBrightness()));
+        brightnessSlider.setValue(cfg.getManualBrightness());
+        brightnessVal.setText(String.format("%d", cfg.getManualBrightness()));
         autoExposure.setSelected(cfg.isAutoExposureEnabled());
         brightnessSlider.setDisable(cfg.isAutoExposureEnabled());
         brightnessBox.setOpacity(cfg.isAutoExposureEnabled() ? 0.5 : 1.0);

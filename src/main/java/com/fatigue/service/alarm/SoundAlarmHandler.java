@@ -2,7 +2,6 @@ package com.fatigue.service.alarm;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FatigueState;
-import com.fatigue.service.lifecycle.Lifecycle;
 import javafx.scene.media.Media;
 import javafx.scene.media.MediaPlayer;
 import org.slf4j.Logger;
@@ -11,10 +10,13 @@ import org.slf4j.LoggerFactory;
 /**
  * 声音告警处理器 — 基于 JavaFX MediaPlayer 播放报警音。
  *
- * <p>仅在状态从非 RED 变为 RED 时触发播放，避免重复触发。</p>
+ * <p>
+ * 仅在状态从非 RED 变为 RED 时触发播放，避免重复触发。
+ * </p>
  *
- * <p>OCP 保证：新增告警方式（如 TTS、振动）无需修改此类，
- * 只需新建对应的 AlarmHandler 实现。</p>
+ * <p>
+ * OCP 保证：新增告警方式（如 TTS、振动）无需修改此类， 只需新建对应的 AlarmHandler 实现。
+ * </p>
  */
 public class SoundAlarmHandler implements AlarmHandler {
 
@@ -36,7 +38,8 @@ public class SoundAlarmHandler implements AlarmHandler {
 
     @Override
     public boolean onStateChange(FatigueState previous, FatigueState current) {
-        if (!enabled) return false;
+        if (!enabled)
+            return false;
 
         if (current == FatigueState.RED && previous != FatigueState.RED) {
             playAlarm();
@@ -98,7 +101,8 @@ public class SoundAlarmHandler implements AlarmHandler {
      * 播放告警音效（含截取逻辑）。
      */
     private void playAlarm() {
-        if (alarmMedia == null) return;
+        if (alarmMedia == null)
+            return;
 
         if (alarmPlayer != null) {
             alarmPlayer.stop();
@@ -112,6 +116,7 @@ public class SoundAlarmHandler implements AlarmHandler {
         if (trimStart >= 0 && trimEnd > trimStart) {
             alarmPlayer.seek(javafx.util.Duration.seconds(trimStart));
             final javafx.animation.AnimationTimer trimTimer = new javafx.animation.AnimationTimer() {
+
                 @Override
                 public void handle(long now) {
                     if (alarmPlayer != null && alarmPlayer.getCurrentTime() != null

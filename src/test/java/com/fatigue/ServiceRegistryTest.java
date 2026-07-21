@@ -29,19 +29,22 @@ class ServiceRegistryTest {
     // ========== 辅助类 ==========
 
     private static class MockLifecycle implements Lifecycle {
+
         final List<String> events = new ArrayList<>();
         boolean startThrow = false;
         boolean stopThrow = false;
 
         @Override
         public void start() {
-            if (startThrow) throw new RuntimeException("启动失败");
+            if (startThrow)
+                throw new RuntimeException("启动失败");
             events.add("started");
         }
 
         @Override
         public void stop() {
-            if (stopThrow) throw new RuntimeException("停止失败");
+            if (stopThrow)
+                throw new RuntimeException("停止失败");
             events.add("stopped");
         }
 
@@ -52,30 +55,49 @@ class ServiceRegistryTest {
     }
 
     private static class MockResettable implements Resettable {
+
         boolean resetCalled = false;
         boolean throwOnReset = false;
 
         @Override
         public void reset() {
-            if (throwOnReset) throw new RuntimeException("重置失败");
+            if (throwOnReset)
+                throw new RuntimeException("重置失败");
             resetCalled = true;
         }
     }
 
     private static class MockLifecycleResettable implements Lifecycle, Resettable {
+
         final List<String> events = new ArrayList<>();
         boolean resetCalled = false;
 
-        @Override public void start() { events.add("started"); }
-        @Override public void stop() { events.add("stopped"); }
-        @Override public void shutdown() { events.add("shutdown"); }
-        @Override public void reset() { resetCalled = true; events.add("reset"); }
+        @Override
+        public void start() {
+            events.add("started");
+        }
+        @Override
+        public void stop() {
+            events.add("stopped");
+        }
+        @Override
+        public void shutdown() {
+            events.add("shutdown");
+        }
+        @Override
+        public void reset() {
+            resetCalled = true;
+            events.add("reset");
+        }
     }
 
     private static class PlainService {
+
         // 非 Lifecycle、非 Resettable 的普通对象
         final String name;
-        PlainService(String name) { this.name = name; }
+        PlainService(String name) {
+            this.name = name;
+        }
     }
 
     // ========== 注册与检索 ==========
@@ -201,10 +223,18 @@ class ServiceRegistryTest {
             List<String> stopOrder = new ArrayList<>();
 
             MockLifecycle svc1 = new MockLifecycle() {
-                @Override public void stop() { stopOrder.add("svc1"); }
+
+                @Override
+                public void stop() {
+                    stopOrder.add("svc1");
+                }
             };
             MockLifecycle svc2 = new MockLifecycle() {
-                @Override public void stop() { stopOrder.add("svc2"); }
+
+                @Override
+                public void stop() {
+                    stopOrder.add("svc2");
+                }
             };
             registry.register("first", svc1);
             registry.register("second", svc2);
@@ -219,10 +249,18 @@ class ServiceRegistryTest {
             List<String> shutdownOrder = new ArrayList<>();
 
             MockLifecycle svc1 = new MockLifecycle() {
-                @Override public void shutdown() { shutdownOrder.add("svc1"); }
+
+                @Override
+                public void shutdown() {
+                    shutdownOrder.add("svc1");
+                }
             };
             MockLifecycle svc2 = new MockLifecycle() {
-                @Override public void shutdown() { shutdownOrder.add("svc2"); }
+
+                @Override
+                public void shutdown() {
+                    shutdownOrder.add("svc2");
+                }
             };
             registry.register("first", svc1);
             registry.register("second", svc2);

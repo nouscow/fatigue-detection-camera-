@@ -9,14 +9,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
  * OpenAI 兼容 API 提供者
  *
- * <p>支持 OpenAI / 通义千问 / 文心一言等兼容 OpenAI 接口风格的 API。</p>
- * <p>请求格式遵循 OpenAI Chat Completions API 规范。</p>
+ * <p>
+ * 支持 OpenAI / 通义千问 / 文心一言等兼容 OpenAI 接口风格的 API。
+ * </p>
+ * <p>
+ * 请求格式遵循 OpenAI Chat Completions API 规范。
+ * </p>
  */
 public class OpenAiCompatibleProvider implements AgentProvider {
 
@@ -35,9 +38,7 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         this.endpoint = endpoint != null ? endpoint : "https://api.openai.com/v1/chat/completions";
         this.apiKey = apiKey;
         this.model = model != null ? model : "gpt-3.5-turbo";
-        this.httpClient = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(10))
-                .build();
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         this.gson = new Gson();
     }
 
@@ -48,9 +49,8 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         }
 
         // 使用 AgentClient 定义的系统提示词
-        String systemPrompt = "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" +
-                "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n" +
-                "输出严格三行格式：状态/风险/建议，总字数不超过60字。禁止Markdown和emoji。";
+        String systemPrompt = "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n" + "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n"
+                + "输出严格三行格式：状态/风险/建议，总字数不超过60字。禁止Markdown和emoji。";
 
         // 构建请求体
         JsonObject requestBody = new JsonObject();
@@ -92,23 +92,23 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             }
         }
 
-        throw new AgentException("请求失败（重试 " + MAX_RETRIES + " 次后）: " +
-                (lastException != null ? lastException.getMessage() : "未知错误"));
+        throw new AgentException(
+                "请求失败（重试 " + MAX_RETRIES + " 次后）: " + (lastException != null ? lastException.getMessage() : "未知错误"));
     }
 
     private String sendRequest(String requestJson) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(endpoint))
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(requestJson))
-                .timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
+        HttpRequest request = HttpRequest.newBuilder().uri(URI.create(endpoint))
+                .header("Content-Type", "application/json").header("Authorization", "Bearer " + apiKey)
+                .POST(HttpRequest.BodyPublishers.ofString(requestJson)).timeout(Duration.ofSeconds(TIMEOUT_SECONDS))
                 .build();
 
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
         if (response.statusCode() != 200) {
-            throw new RuntimeException("API 错误: HTTP " + response.statusCode());
+            String body = response.body();
+            String detail = body != null && body.length() > 200 ? body.substring(0, 200) : body;
+            throw new RuntimeException(
+                    "API 错误: HTTP " + response.statusCode() + (detail != null ? " - " + detail : ""));
         }
 
         // 解析响应
@@ -124,7 +124,11 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             throw new RuntimeException("API 返回格式错误");
         }
 
-        return message.get("content").getAsString();
+        com.google.gson.JsonElement contentElement = message.get("content");
+        if (contentElement == null || contentElement.isJsonNull()) {
+            throw new RuntimeException("API 返回 content 为空");
+        }
+        return contentElement.getAsString();
     }
 
     @Override

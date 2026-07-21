@@ -20,11 +20,12 @@ import java.util.function.Consumer;
 /**
  * 云端智能体客户端 — 门面类（重构版）
  *
- * <p>OCP 保证：
+ * <p>
+ * OCP 保证：
  * <ul>
- *   <li>新增 AI 提供者 → 创建 AgentProviderFactory 实现类，addFactory() 注册即可</li>
- *   <li>更换提示词策略 → 创建 PromptBuilder 实现类，setPromptBuilder() 注入即可</li>
- *   <li>AgentClient 本身无需任何修改</li>
+ * <li>新增 AI 提供者 → 创建 AgentProviderFactory 实现类，addFactory() 注册即可</li>
+ * <li>更换提示词策略 → 创建 PromptBuilder 实现类，setPromptBuilder() 注入即可</li>
+ * <li>AgentClient 本身无需任何修改</li>
  * </ul>
  * </p>
  */
@@ -69,8 +70,9 @@ public class AgentClient {
     /**
      * 注册新的 AgentProviderFactory。
      *
-     * <p>OCP 入口：新增 AI 提供者时调用此方法注册，
-     * AgentClient 内部自动根据 endpoint/model 匹配合适的工厂。</p>
+     * <p>
+     * OCP 入口：新增 AI 提供者时调用此方法注册， AgentClient 内部自动根据 endpoint/model 匹配合适的工厂。
+     * </p>
      */
     public void addFactory(AgentProviderFactory factory) {
         if (factory != null && !factories.contains(factory)) {
@@ -82,7 +84,9 @@ public class AgentClient {
     /**
      * 设置提示词构建器（替换默认的 DefaultPromptBuilder）。
      *
-     * <p>OCP 入口：定制提示词策略时调用此方法。</p>
+     * <p>
+     * OCP 入口：定制提示词策略时调用此方法。
+     * </p>
      */
     public void setPromptBuilder(PromptBuilder builder) {
         if (builder != null) {
@@ -140,7 +144,7 @@ public class AgentClient {
             logger.warn("数据库读取失败，降级: {}", e.getMessage());
         }
 
-        // 优先级 2：secrets.properties
+        // 优先级 2：secrets.properties → config.json（getAgentApiKey 已内置回退）
         if (apiKey == null || apiKey.isEmpty()) {
             String secretKey = cfg.getAgentApiKey();
             if (secretKey != null && !secretKey.isEmpty()) {
@@ -148,17 +152,6 @@ public class AgentClient {
                 apiKey = secretKey;
                 model = cfg.getAgentModel();
                 source = "secrets.properties";
-            }
-        }
-
-        // 优先级 3：config.json
-        if (apiKey == null || apiKey.isEmpty()) {
-            String configKey = cfg.getAgentApiKey();
-            if (configKey != null && !configKey.isEmpty()) {
-                endpoint = cfg.getAgentEndpoint();
-                apiKey = configKey;
-                model = cfg.getAgentModel();
-                source = "config.json";
             }
         }
 
@@ -176,8 +169,8 @@ public class AgentClient {
         this.provider = createProvider(endpoint, apiKey, model);
 
         if (this.provider != null) {
-            logger.info("已初始化: {} (来源: {}, Key: {})",
-                    provider.getName(), source, AppConfigRepository.maskApiKey(apiKey));
+            logger.info("已初始化: {} (来源: {}, Key: {})", provider.getName(), source,
+                    AppConfigRepository.maskApiKey(apiKey));
         } else {
             logger.error("未找到匹配的 Provider 工厂: endpoint={}", endpoint);
             this.enabled = false;
@@ -204,6 +197,19 @@ public class AgentClient {
     }
 
     public void reload() {
+        // 先关闭旧的 executor，防止线程泄漏
+        ExecutorService oldExecutor = this.executor;
+        if (oldExecutor != null) {
+            oldExecutor.shutdown();
+            try {
+                if (!oldExecutor.awaitTermination(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                    oldExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                oldExecutor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
         shutdownProvider();
         this.executor = Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, "AgentClient-Thread");
@@ -228,8 +234,8 @@ public class AgentClient {
 
     // ========== 上下文构建（委托给 PromptBuilder） ==========
 
-    public String buildContext(double avgEar, double fatigueIndex, String state,
-                               double[] recentEarHistory, double sessionMinutes) {
+    public String buildContext(double avgEar, double fatigueIndex, String state, double[] recentEarHistory,
+            double sessionMinutes) {
         return promptBuilder.buildContext(avgEar, fatigueIndex, state, recentEarHistory, sessionMinutes);
     }
 
@@ -244,11 +250,14 @@ public class AgentClient {
     // ========== 异步调用 ==========
 
     public void getAdviceAsync(String context) {
-        if (!isEnabled()) return;
+        // 捕获本地引用，防止 executor 线程执行时 provider 被其他线程置 null
+        AgentProvider localProvider = this.provider;
+        if (!enabled || localProvider == null)
+            return;
 
         CompletableFuture.supplyAsync(() -> {
             try {
-                return provider.getAdvice(context);
+                return localProvider.getAdvice(context);
             } catch (AgentException e) {
                 throw new RuntimeException(e);
             }
@@ -278,12 +287,23 @@ public class AgentClient {
     }
 
     public boolean testConnection() {
-        if (!isEnabled()) return false;
+        if (!isEnabled())
+            return false;
         return provider.testConnection();
     }
 
     public void shutdown() {
-        executor.shutdown();
+        if (executor != null) {
+            executor.shutdown();
+            try {
+                if (!executor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                    executor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                executor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }
         provider = null;
         enabled = false;
     }

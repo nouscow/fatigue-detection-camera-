@@ -19,10 +19,13 @@ import java.util.stream.Collectors;
 /**
  * 数据库管理器 - HikariCP 连接池初始化与生命周期管理
  *
- * <p>支持 PostgreSQL 主数据库和 H2 内存数据库降级方案。
- * 当 PostgreSQL 连接失败时，自动降级到 H2 内存数据库。</p>
+ * <p>
+ * 支持 PostgreSQL 主数据库和 H2 内存数据库降级方案。 当 PostgreSQL 连接失败时，自动降级到 H2 内存数据库。
+ * </p>
  *
- * <p>使用方式：
+ * <p>
+ * 使用方式：
+ * 
  * <pre>
  * DatabaseManager.getInstance().init();
  * try (Connection conn = DatabaseManager.getInstance().getConnection()) {
@@ -39,11 +42,11 @@ public class DatabaseManager {
     private boolean initialized = false;
     private boolean usingFallback = false;
 
-    public DatabaseManager() {}
+    public DatabaseManager() {
+    }
 
     /**
-     * 初始化数据库连接池。
-     * 优先使用 PostgreSQL，失败时降级到 H2 内存数据库。
+     * 初始化数据库连接池。 优先使用 PostgreSQL，失败时降级到 H2 内存数据库。
      */
     public synchronized void init() {
         if (initialized) {
@@ -99,7 +102,8 @@ public class DatabaseManager {
      * 获取数据库连接。
      *
      * @return JDBC 连接（使用完毕后必须 close）
-     * @throws SQLException 获取连接失败时抛出
+     * @throws SQLException
+     *             获取连接失败时抛出
      */
     public Connection getConnection() throws SQLException {
         if (!initialized || dataSource == null) {
@@ -143,8 +147,7 @@ public class DatabaseManager {
             return;
         }
 
-        try (Connection conn = getConnection();
-             Statement stmt = conn.createStatement()) {
+        try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
             // 按分号分割，逐条执行（兼容 H2 和 PostgreSQL）
             String[] statements = sql.split(";");
             for (String s : statements) {
@@ -164,7 +167,8 @@ public class DatabaseManager {
      */
     private String loadSchemaSql() {
         try (InputStream is = getClass().getResourceAsStream("/sql/schema.sql")) {
-            if (is == null) return null;
+            if (is == null)
+                return null;
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
                 return reader.lines().collect(Collectors.joining("\n"));
             }
@@ -185,8 +189,8 @@ public class DatabaseManager {
         hikari.setMaximumPoolSize(config.getDatabaseMaxPoolSize());
         hikari.setMinimumIdle(1);
         hikari.setConnectionTimeout(5000); // 5秒连接超时
-        hikari.setIdleTimeout(60000);      // 1分钟空闲超时
-        hikari.setMaxLifetime(600000);     // 10分钟最大生命周期
+        hikari.setIdleTimeout(60000); // 1分钟空闲超时
+        hikari.setMaxLifetime(600000); // 10分钟最大生命周期
         hikari.setPoolName("fatigue-pg-pool");
         return new HikariDataSource(hikari);
     }

@@ -5,11 +5,12 @@ import ai.onnxruntime.OrtEnvironment;
 import ai.onnxruntime.OrtSession;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import com.fatigue.util.FileResolver;
 import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.global.opencv_imgproc;
 import org.bytedeco.opencv.opencv_core.Mat;
-import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.Size;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,25 +20,28 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 人脸识别服务 — 基于 ArcFace ONNX 模型
  *
- * <p>技术方案：
+ * <p>
+ * 技术方案：
  * <ul>
- *   <li>使用 ArcFace ResNet100 (int8) ONNX 模型提取 512 维人脸特征向量</li>
- *   <li>输入：112×112 RGB 人脸图像，归一化到 [-1, 1]</li>
- *   <li>输出：512 维 L2 归一化特征向量</li>
- *   <li>比对：余弦相似度（由于 L2 归一化，等价于点积）</li>
+ * <li>使用 ArcFace ResNet100 (int8) ONNX 模型提取 512 维人脸特征向量</li>
+ * <li>输入：112×112 RGB 人脸图像，归一化到 [-1, 1]</li>
+ * <li>输出：512 维 L2 归一化特征向量</li>
+ * <li>比对：余弦相似度（由于 L2 归一化，等价于点积）</li>
  * </ul>
  * </p>
  *
- * <p>【李】这是拓展二的核心模块。实现步骤：
+ * <p>
+ * 【李】这是拓展二的核心模块。实现步骤：
  * <ol>
- *   <li>加载 ArcFace ONNX 模型</li>
- *   <li>从人脸裁剪区域提取 embedding</li>
- *   <li>与数据库中已注册的 embedding 进行余弦相似度比对</li>
- *   <li>返回最匹配的人员（相似度 > 阈值时）</li>
+ * <li>加载 ArcFace ONNX 模型</li>
+ * <li>从人脸裁剪区域提取 embedding</li>
+ * <li>与数据库中已注册的 embedding 进行余弦相似度比对</li>
+ * <li>返回最匹配的人员（相似度 > 阈值时）</li>
  * </ol>
  * </p>
  */
@@ -57,8 +61,8 @@ public class FaceRecognitionService {
     /** 默认相似度阈值（高于此值认为是同一人） */
     private static final float DEFAULT_THRESHOLD = 0.6f;
 
-    /** 当前使用的相似度阈值 */
-    private float threshold = DEFAULT_THRESHOLD;
+    /** 当前使用的相似度阈值（volatile: UI线程写，摄像头线程读） */
+    private volatile float threshold = DEFAULT_THRESHOLD;
 
     /** ONNX Runtime 环境 */
     private OrtEnvironment ortEnv;
@@ -72,13 +76,14 @@ public class FaceRecognitionService {
     /** 数据访问层 */
     private final FaceDataRepository repository;
 
-    /** 内存缓存：personId → embedding（避免每次查询数据库） */
-    private final Map<Long, float[]> embeddingCache = new HashMap<>();
+    /** 内存缓存：personId → embedding（避免每次查询数据库，ConcurrentHashMap保证线程安全） */
+    private final Map<Long, float[]> embeddingCache = new ConcurrentHashMap<>();
 
     /**
      * 构造函数。
      *
-     * @param repository 数据访问层（用于读取已注册的人脸特征）
+     * @param repository
+     *            数据访问层（用于读取已注册的人脸特征）
      */
     public FaceRecognitionService(FaceDataRepository repository) {
         this.repository = repository;
@@ -127,7 +132,8 @@ public class FaceRecognitionService {
     /**
      * 从人脸裁剪区域提取特征向量。
      *
-     * @param faceCrop BGR 格式的人脸裁剪图像
+     * @param faceCrop
+     *            BGR 格式的人脸裁剪图像
      * @return 512 维特征向量，失败返回 null
      */
     public float[] extractEmbedding(Mat faceCrop) {
@@ -146,15 +152,20 @@ public class FaceRecognitionService {
 
             long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
             OnnxTensor inputTensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(nhwcData), shape);
+            OrtSession.Result result = null;
+            float[] embedding = null;
+            try {
+                // 3. 推理
+                result = session.run(Map.of(inputName, inputTensor));
 
-            // 3. 推理
-            OrtSession.Result result = session.run(Map.of(inputName, inputTensor));
-
-            // 4. 解析输出 → 512 维特征向量
-            float[] embedding = parseOutput(result);
-
-            inputTensor.close();
-            result.close();
+                // 4. 解析输出 → 512 维特征向量
+                embedding = parseOutput(result);
+            } finally {
+                inputTensor.close();
+                if (result != null) {
+                    result.close();
+                }
+            }
 
             // 5. L2 归一化
             if (embedding != null) {
@@ -171,7 +182,8 @@ public class FaceRecognitionService {
     /**
      * 识别人脸：将输入人脸与所有已注册的人脸进行比对。
      *
-     * @param embedding 待识别的特征向量
+     * @param embedding
+     *            待识别的特征向量
      * @return 最匹配的人员（相似度 > 阈值），未匹配返回 null
      */
     public Person identify(float[] embedding) {
@@ -179,7 +191,7 @@ public class FaceRecognitionService {
             return null;
         }
 
-        Person bestMatch = null;
+        Long bestPersonId = null;
         float bestSimilarity = -1f;
 
         for (Map.Entry<Long, float[]> entry : embeddingCache.entrySet()) {
@@ -188,33 +200,36 @@ public class FaceRecognitionService {
 
             if (similarity > bestSimilarity) {
                 bestSimilarity = similarity;
-                Long personId = entry.getKey();
-                bestMatch = repository.getPersonById(personId);
+                bestPersonId = entry.getKey();
             }
         }
 
-        if (bestMatch != null && bestSimilarity >= threshold) {
-            logger.info("识别成功: {} (相似度={})",
-                    bestMatch.getName(), String.format("%.3f", bestSimilarity));
+        Person bestMatch = null;
+        if (bestPersonId != null && bestSimilarity >= threshold) {
+            bestMatch = repository.getPersonById(bestPersonId);
+        }
+
+        if (bestMatch != null) {
+            logger.info("识别成功: {} (相似度={})", bestMatch.getName(), String.format("%.3f", bestSimilarity));
             return bestMatch;
         }
 
-        logger.info("未匹配 (最高相似度={}, 阈值={})",
-                String.format("%.3f", bestSimilarity), String.format("%.3f", threshold));
+        logger.info("未匹配 (最高相似度={}, 阈值={})", String.format("%.3f", bestSimilarity), String.format("%.3f", threshold));
         return null;
     }
 
     /**
      * 注册新人脸：将人脸特征向量与人员关联。
      *
-     * @param personId 人员 ID
-     * @param embedding 特征向量（512 维 float32）
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            特征向量（512 维 float32）
      * @return 是否注册成功
      */
     public boolean registerFace(long personId, float[] embedding) {
         if (embedding == null || embedding.length != EMBEDDING_DIM) {
-            logger.error("特征向量维度错误: {}",
-                    (embedding == null ? "null" : embedding.length));
+            logger.error("特征向量维度错误: {}", (embedding == null ? "null" : embedding.length));
             return false;
         }
 
@@ -228,6 +243,7 @@ public class FaceRecognitionService {
         if (success) {
             embeddingCache.put(personId, embedding);
             logger.info("人脸注册成功: personId={}", personId);
+            AuditLogger.getInstance().log(AuditEvent.FACE_REGISTERED, "personId=" + personId);
         }
 
         return success;
@@ -236,7 +252,8 @@ public class FaceRecognitionService {
     /**
      * 删除人员的人脸特征。
      *
-     * @param personId 人员 ID
+     * @param personId
+     *            人员 ID
      * @return 是否删除成功
      */
     public boolean removeFace(long personId) {
@@ -244,6 +261,7 @@ public class FaceRecognitionService {
         if (success) {
             embeddingCache.remove(personId);
             logger.info("人脸特征已删除: personId={}", personId);
+            AuditLogger.getInstance().log(AuditEvent.FACE_REMOVED, "personId=" + personId);
         }
         return success;
     }
@@ -251,10 +269,14 @@ public class FaceRecognitionService {
     /**
      * 计算两个特征向量的余弦相似度。
      *
-     * <p>由于 ArcFace 输出已经 L2 归一化，余弦相似度等价于点积。</p>
+     * <p>
+     * 由于 ArcFace 输出已经 L2 归一化，余弦相似度等价于点积。
+     * </p>
      *
-     * @param a 特征向量 a
-     * @param b 特征向量 b
+     * @param a
+     *            特征向量 a
+     * @param b
+     *            特征向量 b
      * @return 相似度 [-1, 1]
      */
     public static float cosineSimilarity(float[] a, float[] b) {
@@ -292,7 +314,8 @@ public class FaceRecognitionService {
     /**
      * 设置相似度阈值。
      *
-     * @param threshold 新阈值 [0.0, 1.0]
+     * @param threshold
+     *            新阈值 [0.0, 1.0]
      */
     public void setThreshold(float threshold) {
         this.threshold = Math.max(0f, Math.min(1f, threshold));
@@ -360,7 +383,8 @@ public class FaceRecognitionService {
      * 预热模型：用空白图跑一次推理，避免首帧卡顿。
      */
     private void warmup() {
-        if (session == null) return;
+        if (session == null)
+            return;
         try {
             float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
             long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
@@ -377,34 +401,40 @@ public class FaceRecognitionService {
     /**
      * 将 BGR Mat 转换为 NHWC 格式的 float 数组（RGB, 归一化到 [-1, 1]）。
      *
-     * <p>ArcFace 模型期望 NHWC 输入 [1, 112, 112, 3]，通道均值 [127.5, 127.5, 127.5]，
-     * 标准差 [128.0, 128.0, 128.0]，即 (pixel - 127.5) / 128.0。</p>
+     * <p>
+     * ArcFace 模型期望 NHWC 输入 [1, 112, 112, 3]，通道均值 [127.5, 127.5, 127.5]， 标准差 [128.0,
+     * 128.0, 128.0]，即 (pixel - 127.5) / 128.0。
+     * </p>
      *
-     * @param bgrMat BGR 格式的 Mat（已 resize 到 112×112）
+     * @param bgrMat
+     *            BGR 格式的 Mat（已 resize 到 112×112）
      * @return float 数组，长度 = 112 × 112 × 3，布局为 HWC（逐像素 RGB 交错）
      */
     private float[] matToNHWC(Mat bgrMat) {
         Mat floatMat = new Mat();
         bgrMat.convertTo(floatMat, opencv_core.CV_32F);
 
-        int pixelCount = INPUT_SIZE * INPUT_SIZE;
-        float[] nhwc = new float[3 * pixelCount];
+        try {
+            int pixelCount = INPUT_SIZE * INPUT_SIZE;
+            float[] nhwc = new float[3 * pixelCount];
 
-        FloatBuffer buffer = floatMat.createBuffer();
+            FloatBuffer buffer = floatMat.createBuffer();
 
-        // BGR → RGB + 归一化到 [-1, 1]，逐像素交错存储（HWC）
-        for (int i = 0; i < pixelCount; i++) {
-            float b = buffer.get(i * 3);
-            float g = buffer.get(i * 3 + 1);
-            float r = buffer.get(i * 3 + 2);
+            // BGR → RGB + 归一化到 [-1, 1]，逐像素交错存储（HWC）
+            for (int i = 0; i < pixelCount; i++) {
+                float b = buffer.get(i * 3);
+                float g = buffer.get(i * 3 + 1);
+                float r = buffer.get(i * 3 + 2);
 
-            nhwc[i * 3]     = (r - 127.5f) / 128.0f;     // R
-            nhwc[i * 3 + 1] = (g - 127.5f) / 128.0f;     // G
-            nhwc[i * 3 + 2] = (b - 127.5f) / 128.0f;     // B
+                nhwc[i * 3] = (r - 127.5f) / 128.0f; // R
+                nhwc[i * 3 + 1] = (g - 127.5f) / 128.0f; // G
+                nhwc[i * 3 + 2] = (b - 127.5f) / 128.0f; // B
+            }
+
+            return nhwc;
+        } finally {
+            floatMat.release();
         }
-
-        floatMat.release();
-        return nhwc;
     }
 
     /**

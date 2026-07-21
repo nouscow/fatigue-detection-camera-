@@ -20,7 +20,9 @@ import com.fatigue.model.FatigueState;
 /**
  * 右下角通知弹窗 — 严重疲劳时显示提醒
  *
- * <p>显示在屏幕右下角，自动淡入淡出，可手动关闭。</p>
+ * <p>
+ * 显示在屏幕右下角，自动淡入淡出，可手动关闭。
+ * </p>
  */
 public class NotificationPopup {
 
@@ -29,7 +31,8 @@ public class NotificationPopup {
     /**
      * 显示通知弹窗。
      *
-     * @param message 通知内容
+     * @param message
+     *            通知内容
      */
     public static void show(String message) {
         show(null, message, 5000); // 默认显示5秒
@@ -38,9 +41,12 @@ public class NotificationPopup {
     /**
      * 显示通知弹窗（带自定义标题和疲劳状态）。
      *
-     * @param title   弹窗标题
-     * @param message 通知内容
-     * @param state   疲劳状态（用于决定样式颜色）
+     * @param title
+     *            弹窗标题
+     * @param message
+     *            通知内容
+     * @param state
+     *            疲劳状态（用于决定样式颜色）
      */
     public static void show(String title, String message, FatigueState state) {
         show(title, message, 5000);
@@ -49,9 +55,12 @@ public class NotificationPopup {
     /**
      * 显示通知弹窗（带自定义标题、内容和显示时长）。
      *
-     * @param title      弹窗标题
-     * @param message    通知内容
-     * @param durationMs 显示时长（毫秒）
+     * @param title
+     *            弹窗标题
+     * @param message
+     *            通知内容
+     * @param durationMs
+     *            显示时长（毫秒）
      */
     public static void show(String title, String message, int durationMs) {
         // 关闭之前的弹窗
@@ -77,11 +86,13 @@ public class NotificationPopup {
         VBox content = new VBox(8, titleLabel, messageLabel);
         content.setAlignment(Pos.CENTER_LEFT);
         content.setPadding(new Insets(16));
-        content.setStyle("-fx-background-color: #fff3e0; -fx-border-color: #ff9800; -fx-border-radius: 8; -fx-background-radius: 8;");
+        content.setStyle(
+                "-fx-background-color: #fff3e0; -fx-border-color: #ff9800; -fx-border-radius: 8; -fx-background-radius: 8;");
 
         // 关闭按钮
         Button closeBtn = new Button("×");
-        closeBtn.setStyle("-fx-font-size: 18px; -fx-background-color: transparent; -fx-cursor: hand; -fx-text-fill: #666;");
+        closeBtn.setStyle(
+                "-fx-font-size: 18px; -fx-background-color: transparent; -fx-cursor: hand; -fx-text-fill: #666;");
         closeBtn.setOnAction(e -> stage.hide());
 
         StackPane root = new StackPane(content, closeBtn);
