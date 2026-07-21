@@ -13,6 +13,7 @@ import java.nio.file.StandardCopyOption;
  * <ol>
  * <li>相对工作目录直接查找</li>
  * <li>向上遍历父目录查找 pom.xml 确定项目根目录</li>
+ * <li>模型链接注册表查找（V2: model-links.properties）</li>
  * <li>从 classpath 加载（提取到临时文件）</li>
  * </ol>
  *
@@ -61,7 +62,19 @@ public final class FileResolver {
             }
         }
 
-        // 3. classpath 加载（提取到临时文件）
+        // 3. 模型链接注册表查找（V2: 快捷方式指向的实际路径）
+        if (relativePath.startsWith("models/")) {
+            String filename = relativePath.substring("models/".length());
+            String linkedPath = ModelFileManager.resolveLinkedPath(filename);
+            if (linkedPath != null) {
+                File linkedFile = new File(linkedPath);
+                if (linkedFile.exists()) {
+                    return linkedFile;
+                }
+            }
+        }
+
+        // 4. classpath 加载（提取到临时文件）
         String resourcePath = "/" + relativePath.replace("\\", "/");
         try (InputStream is = FileResolver.class.getResourceAsStream(resourcePath)) {
             if (is != null) {
