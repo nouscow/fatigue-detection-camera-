@@ -1,7 +1,7 @@
 git# 技术规范 · 人物疲劳监测系统
 
-> 版本：v1.1
-> 最后更新：2026-07-16
+> 版本：v2.0
+> 最后更新：2026-07-20
 
 ---
 
@@ -118,44 +118,97 @@ git# 技术规范 · 人物疲劳监测系统
 ```
 com.fatigue
 ├── controller/
-│   ├── MainController.java      # 视频帧处理、事件分发、多脸监测列表、遮挡提示
-│   ├── SettingsDialog.java      # 齿轮设置面板（含演示模式设置、人脸库管理）
-│   └── SystemTrayManager.java   # 系统托盘后台运行
+│   ├── MainController.java          # 视频帧处理、事件分发
+│   ├── SettingsDialog.java          # 齿轮设置面板
+│   ├── SystemTrayManager.java       # 系统托盘后台运行
+│   ├── SessionDetailDialog.java     # 会话详情对话框
+│   ├── NotificationPopup.java       # 通知弹窗
+│   ├── VideoRenderer.java           # 视频渲染（眼部轮廓绘制）
+│   ├── FaceCardManager.java         # 人脸卡片管理
+│   ├── AgentAdvisor.java            # 智能体建议展示
+│   ├── NetworkMonitor.java          # 网络状态监测
+│   └── settings/                    # 设置面板子模块
+│       ├── SettingsPanel.java       # 设置面板接口
+│       ├── DetectionPanel.java      # 检测参数设置
+│       ├── AlarmPanel.java          # 报警设置
+│       ├── DemoPanel.java           # 演示模式设置
+│       ├── AgentPanel.java          # 智能体设置
+│       ├── NotificationPanel.java   # 通知设置
+│       ├── ProfilePanel.java        # 个人档案管理
+│       └── AudioTrimDialog.java     # 音频截取对话框
 ├── service/
-│   ├── FrameSource.java         # 帧源抽象接口
-│   ├── CameraService.java       # 摄像头采集线程（实现 FrameSource）
-│   ├── VideoFileService.java    # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
-│   ├── FaceDetector.java        # ONNX Runtime + Face Mesh ONNX（关键点检测）
-│   ├── FaceDetectorService.java # 人脸检测服务（重构版，含质量评估）
-│   ├── FaceRecognitionService.java # ArcFace ONNX 人脸识别（embedding 提取 + 比对）
-│   ├── PersonRegistry.java      # 人脸注册管理（未知脸跟踪 + 注册流程）
-│   ├── EarCalculator.java       # EAR 计算
-│   ├── EarBaselineManager.java  # EAR 基线管理（自适应阈值）
-│   ├── FatigueJudge.java        # 疲劳指数 + 预警判定
-│   ├── AutoExposureService.java # 自动曝光调节
-│   ├── audit/
-│   │   ├── AuditEvent.java      # 审计事件枚举（20 种事件类型）
-│   │   └── AuditLogger.java     # 审计日志核心类（单例，输出到 audit.log）
-│   └── pipeline/
-│       ├── DetectionPipeline.java  # 检测流水线编排（串联所有 Service）
-│       └── PipelineResult.java     # 流水线结果（含人脸识别结果）
+│   ├── lifecycle/                   # 服务生命周期管理（OCP 扩展点）
+│   │   ├── Lifecycle.java           # start/stop/shutdown 接口
+│   │   ├── Resettable.java          # reset 接口
+│   │   └── ServiceRegistry.java     # 服务注册表（统一生命周期管理）
+│   ├── alarm/                       # 告警子系统（Handler 链模式，OCP 扩展点）
+│   │   ├── AlarmHandler.java        # 告警处理器接口
+│   │   ├── SoundAlarmHandler.java   # 声音告警实现
+│   │   └── AlarmService.java        # 告警调度器（遍历 Handler 分发）
+│   ├── detection/                   # 人脸检测抽象层（OCP 扩展点）
+│   │   ├── FaceDetectionModel.java  # 人脸检测模型接口
+│   │   └── MediaPipeFaceMeshModel.java # MediaPipe ONNX 实现
+│   ├── agent/                       # AI 智能体（工厂模式，OCP 扩展点）
+│   │   ├── AgentProviderFactory.java # 提供者工厂接口
+│   │   ├── OpenAiProviderFactory.java # OpenAI 兼容工厂
+│   │   ├── PromptBuilder.java       # 提示词构建器接口
+│   │   └── DefaultPromptBuilder.java # 默认提示词实现
+│   ├── audit/                       # 审计日志
+│   │   ├── AuditEvent.java          # 审计事件枚举（20 种事件类型）
+│   │   └── AuditLogger.java         # 审计日志核心类（单例，输出到 audit.log）
+│   ├── pipeline/
+│   │   ├── DetectionPipeline.java   # 检测流水线编排（串联所有 Service）
+│   │   └── PipelineResult.java      # 流水线结果（含人脸识别+多信号结果）
+│   ├── FrameSource.java             # 帧源抽象接口
+│   ├── CameraService.java           # 摄像头采集线程（实现 FrameSource）
+│   ├── VideoFileService.java        # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
+│   ├── FaceDetector.java            # ONNX Runtime + Face Mesh ONNX（关键点检测）
+│   ├── FaceDetectorService.java     # 人脸检测服务（含质量评估，注入 FaceDetectionModel）
+│   ├── FaceRecognitionService.java  # ArcFace ONNX 人脸识别（embedding 提取 + 比对）
+│   ├── PersonRegistry.java          # 人脸注册管理（未知脸跟踪 + 注册流程）
+│   ├── EarCalculator.java           # EAR 计算 + D6 位置校验
+│   ├── EarBaselineManager.java      # EAR 基线管理（自适应阈值）
+│   ├── FatigueJudge.java            # 疲劳指数 + 预警判定 + 哈欠信号集成
+│   ├── MouthFeatureCalculator.java  # MAR 哈欠检测（OCP 可插拔）
+│   ├── HeadPoseEstimator.java       # 头部姿态估计（yaw/pitch/roll）
+│   ├── IrisTracker.java             # 虹膜视线追踪（gazeX/gazeY）
+│   ├── AutoExposureService.java     # 自动曝光调节
+│   ├── DataExportService.java       # 数据导出服务
+│   ├── SessionService.java          # 会话管理
+│   ├── FrameProcessingService.java  # 帧处理服务
+│   ├── DemoService.java             # 演示模式服务
+│   ├── AgentClient.java             # 智能体客户端（使用 AgentProviderFactory + PromptBuilder）
+│   └── OpenAiCompatibleProvider.java # OpenAI 兼容提供者
 ├── model/
-│   ├── FaceLandmarks.java       # 关键点数据类（支持多人脸）
-│   ├── FaceQuality.java         # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
-│   ├── FatigueState.java        # 疲劳状态枚举
-│   └── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY/FACE_ANGLE_TOO_LARGE）
+│   ├── FaceLandmarks.java           # 关键点数据类（支持多人脸+MAR/眉毛/虹膜/姿态索引）
+│   ├── FaceQuality.java             # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
+│   ├── FatigueState.java            # 疲劳状态枚举（含 triggersAlarm/getAgentStateLabel）
+│   ├── OcclusionHint.java           # 遮挡提示枚举
+│   ├── FatigueReport.java           # 疲劳报告模型
+│   └── DetectionResult.java         # 检测结果模型
+├── exception/
+│   ├── ErrorCode.java               # 错误码枚举（18 个错误码覆盖 8 个模块）
+│   └── BusinessException.java       # 业务异常基类（4 种构造方式）
 ├── db/
-│   ├── DatabaseManager.java     # 数据库连接管理（PostgreSQL/H2 降级）
-│   ├── FaceDataRepository.java  # 数据访问层（persons/sessions/records CRUD）
+│   ├── DatabaseManager.java         # 数据库连接管理（PostgreSQL/H2 降级）
+│   ├── FaceDataRepository.java      # 数据访问层（persons/sessions/records CRUD）
+│   ├── AppConfigRepository.java     # 配置仓库
 │   └── entity/
-│       ├── Person.java          # 人员实体（含 embedding 字段）
-│       ├── Session.java         # 会话实体
-│       └── Record.java          # 检测记录实体
+│       ├── Person.java              # 人员实体（含 embedding 字段）
+│       ├── Session.java             # 会话实体
+│       └── Record.java              # 检测记录实体
 ├── config/
-│   └── AppConfig.java           # JSON 配置读取与热加载
-└── util/
-    ├── FrameConverter.java      # JavaCV Frame → JavaFX Image
-    └── LandmarkValidator.java   # 关键点验证工具
+│   ├── AppConfig.java               # JSON 配置读取与热加载
+│   ├── Theme.java                   # 主题枚举
+│   └── ThemeManager.java            # 主题管理器
+├── util/
+│   ├── FrameConverter.java          # JavaCV Frame → JavaFX Image（双缓冲）
+│   ├── LandmarkValidator.java       # 关键点验证工具
+│   ├── FileResolver.java            # 文件路径解析
+│   ├── ModelFileManager.java        # 模型文件管理
+│   └── NetworkUtils.java            # 网络工具
+└── tools/
+    └── GenSounds.java               # 声音生成工具
 ```
 
 ---
@@ -267,10 +320,10 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
   },
   "ear": {
     "threshold": 0.2,
-    "closedFrames": 8
+    "closedFrames": 5
   },
   "window": {
-    "size": 90,
+    "size": 45,
     "closeBehavior": "ask"
   },
   "fatigue": {
@@ -300,6 +353,9 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
     "password": "fatigue123",
     "maxPoolSize": 5,
     "fallbackUrl": "jdbc:h2:mem:fatigue;MODE=PostgreSQL"
+  },
+  "ui": {
+    "theme": "CYBER"
   }
 }
 ```
@@ -316,8 +372,8 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | `camera.videoLoop` | 视频播放完毕后是否循环 | `true` |
 | `model.path` | 人脸关键点 ONNX 模型路径 | `models/face_mesh.onnx` |
 | `ear.threshold` | EAR 闭眼阈值 | 0.2 |
-| `ear.closedFrames` | 闭眼持续帧数 | 8 |
-| `window.size` | 滑窗大小（帧数） | 90 |
+| `ear.closedFrames` | 闭眼持续帧数 | 5 |
+| `window.size` | 滑窗大小（帧数） | 45 |
 | `window.closeBehavior` | 关闭行为：`"ask"` 每次询问 / `"tray"` 最小化到托盘 / `"exit"` 直接退出 | `"ask"` |
 | `fatigue.yellow` | 轻度疲劳阈值 | 30.0 |
 | `fatigue.red` | 重度疲劳阈值 | 60.0 |
@@ -335,6 +391,7 @@ fatigueIndex = (闭眼帧数 / 窗口总帧数) × 100
 | `database.password` | 数据库密码 | `fatigue123` |
 | `database.maxPoolSize` | 最大连接池大小 | 5 |
 | `database.fallbackUrl` | H2 降级连接地址 | `jdbc:h2:mem:fatigue;MODE=PostgreSQL` |
+| `ui.theme` | 当前主题 | `CYBER` |
 
 ---
 
@@ -403,85 +460,141 @@ opencv_project/
 │   │   ├── MainController.java
 │   │   ├── SettingsDialog.java
 │   │   ├── SystemTrayManager.java
-│   │   ├── SessionDetailDialog.java      # 会话详情对话框
-│   │   └── NotificationPopup.java        # 通知弹窗
+│   │   ├── SessionDetailDialog.java
+│   │   ├── NotificationPopup.java
+│   │   ├── VideoRenderer.java
+│   │   ├── FaceCardManager.java
+│   │   ├── AgentAdvisor.java
+│   │   ├── NetworkMonitor.java
+│   │   └── settings/
+│   │       ├── SettingsPanel.java
+│   │       ├── DetectionPanel.java
+│   │       ├── AlarmPanel.java
+│   │       ├── DemoPanel.java
+│   │       ├── AgentPanel.java
+│   │       ├── NotificationPanel.java
+│   │       ├── ProfilePanel.java
+│   │       └── AudioTrimDialog.java
 │   ├── service/
-│   │   ├── lifecycle/                     # 服务生命周期管理（OCP 扩展点）
-│   │   │   ├── Lifecycle.java             # start/stop/shutdown 接口
-│   │   │   ├── Resettable.java            # reset 接口
-│   │   │   └── ServiceRegistry.java       # 服务注册表（统一生命周期管理）
-│   │   ├── alarm/                         # 告警子系统（Handler 链模式，OCP 扩展点）
-│   │   │   ├── AlarmHandler.java          # 告警处理器接口
-│   │   │   ├── SoundAlarmHandler.java     # 声音告警实现
-│   │   │   └── AlarmService.java          # 告警调度器（遍历 Handler 分发）
-│   │   ├── detection/                     # 人脸检测抽象层（OCP 扩展点）
-│   │   │   ├── FaceDetectionModel.java    # 人脸检测模型接口
-│   │   │   └── MediaPipeFaceMeshModel.java # MediaPipe ONNX 实现
-│   │   ├── agent/                         # AI 智能体（工厂模式，OCP 扩展点）
-│   │   │   ├── AgentProviderFactory.java  # 提供者工厂接口
-│   │   │   ├── OpenAiProviderFactory.java # OpenAI 兼容工厂
-│   │   │   ├── PromptBuilder.java         # 提示词构建器接口
-│   │   │   └── DefaultPromptBuilder.java  # 默认提示词实现
-│   │   ├── FrameSource.java               # 帧源抽象接口
-│   │   ├── CameraService.java             # 摄像头采集线程（实现 FrameSource）
-│   │   ├── VideoFileService.java          # 视频文件帧源（实现 FrameSource，FFmpegFrameGrabber）
-│   │   ├── FaceDetector.java              # ONNX Runtime + Face Mesh ONNX（关键点检测）
-│   │   ├── FaceDetectorService.java       # 人脸检测服务（含质量评估，注入 FaceDetectionModel）
-│   │   ├── FaceRecognitionService.java    # ArcFace ONNX 人脸识别（embedding 提取 + 比对）
-│   │   ├── PersonRegistry.java            # 人脸注册管理（未知脸跟踪 + 注册流程）
-│   │   ├── EarCalculator.java             # EAR 计算
-│   │   ├── EarBaselineManager.java        # EAR 基线管理（自适应阈值）
-│   │   ├── FatigueJudge.java              # 疲劳指数 + 预警判定
-│   │   ├── AutoExposureService.java       # 自动曝光调节
-│   │   ├── DataExportService.java         # 数据导出服务
-│   │   ├── AgentProvider.java             # 智能体接口
-│   │   ├── AgentClient.java              # 智能体客户端（使用 AgentProviderFactory + PromptBuilder）
-│   │   ├── AgentException.java            # 智能体异常
-│   │   ├── OpenAiCompatibleProvider.java  # OpenAI兼容提供者
-│   │   └── pipeline/
-│   │       ├── DetectionPipeline.java     # 检测流水线编排（串联所有 Service）
-│   │       └── PipelineResult.java        # 流水线结果（含人脸识别结果）
+│   │   ├── lifecycle/
+│   │   │   ├── Lifecycle.java
+│   │   │   ├── Resettable.java
+│   │   │   └── ServiceRegistry.java
+│   │   ├── alarm/
+│   │   │   ├── AlarmHandler.java
+│   │   │   ├── SoundAlarmHandler.java
+│   │   │   └── AlarmService.java
+│   │   ├── detection/
+│   │   │   ├── FaceDetectionModel.java
+│   │   │   └── MediaPipeFaceMeshModel.java
+│   │   ├── agent/
+│   │   │   ├── AgentProviderFactory.java
+│   │   │   ├── OpenAiProviderFactory.java
+│   │   │   ├── PromptBuilder.java
+│   │   │   └── DefaultPromptBuilder.java
+│   │   ├── audit/
+│   │   │   ├── AuditEvent.java
+│   │   │   └── AuditLogger.java
+│   │   ├── pipeline/
+│   │   │   ├── DetectionPipeline.java
+│   │   │   └── PipelineResult.java
+│   │   ├── FrameSource.java
+│   │   ├── CameraService.java
+│   │   ├── VideoFileService.java
+│   │   ├── FaceDetector.java
+│   │   ├── FaceDetectorService.java
+│   │   ├── FaceRecognitionService.java
+│   │   ├── PersonRegistry.java
+│   │   ├── EarCalculator.java
+│   │   ├── EarBaselineManager.java
+│   │   ├── FatigueJudge.java
+│   │   ├── MouthFeatureCalculator.java
+│   │   ├── HeadPoseEstimator.java
+│   │   ├── IrisTracker.java
+│   │   ├── AutoExposureService.java
+│   │   ├── DataExportService.java
+│   │   ├── SessionService.java
+│   │   ├── FrameProcessingService.java
+│   │   ├── DemoService.java
+│   │   ├── AgentClient.java
+│   │   └── OpenAiCompatibleProvider.java
 │   ├── model/
-│   │   ├── FaceLandmarks.java             # 关键点数据类（支持多人脸）
-│   │   ├── FaceQuality.java               # 人脸质量枚举（HIGH/MEDIUM/LOW/INVALID）
-│   │   ├── FatigueState.java              # 疲劳状态枚举（含 triggersAlarm/getAgentStateLabel）
-│   │   ├── OcclusionHint.java       # 遮挡提示枚举（NONE/NO_FACE/EYES_OCCLUDED/LOW_QUALITY/FACE_ANGLE_TOO_LARGE）
-│   │   ├── FatigueReport.java             # 疲劳报告模型
-│   │   └── DetectionResult.java           # 检测结果模型
+│   │   ├── FaceLandmarks.java
+│   │   ├── FaceQuality.java
+│   │   ├── FatigueState.java
+│   │   ├── OcclusionHint.java
+│   │   ├── FatigueReport.java
+│   │   └── DetectionResult.java
+│   ├── exception/
+│   │   ├── ErrorCode.java
+│   │   └── BusinessException.java
 │   ├── db/
-│   │   ├── DatabaseManager.java           # 数据库连接管理（PostgreSQL/H2 降级）
-│   │   ├── FaceDataRepository.java        # 数据访问层（persons/sessions/records CRUD）
+│   │   ├── DatabaseManager.java
+│   │   ├── FaceDataRepository.java
+│   │   ├── AppConfigRepository.java
 │   │   └── entity/
-│   │       ├── Person.java                # 人员实体（含 embedding 字段）
-│   │       ├── Session.java               # 会话实体
-│   │       └── Record.java                # 检测记录实体
+│   │       ├── Person.java
+│   │       ├── Session.java
+│   │       └── Record.java
 │   ├── config/
-│   │   └── AppConfig.java                 # JSON 配置读取与热加载
+│   │   ├── AppConfig.java
+│   │   ├── Theme.java
+│   │   └── ThemeManager.java
 │   ├── util/
-│   │   ├── FrameConverter.java            # JavaCV Frame → JavaFX Image
-│   │   └── LandmarkValidator.java         # 关键点验证工具
+│   │   ├── FrameConverter.java
+│   │   ├── LandmarkValidator.java
+│   │   ├── FileResolver.java
+│   │   ├── ModelFileManager.java
+│   │   └── NetworkUtils.java
 │   └── tools/
-│       └── GenSounds.java                 # 声音生成工具
+│       └── GenSounds.java
 ├── src/main/resources/
 │   ├── fxml/main.fxml
-│   ├── css/style.css
+│   ├── css/
+│   │   ├── style.css
+│   │   ├── theme-cyber.css
+│   │   ├── theme-dark.css
+│   │   ├── theme-forest.css
+│   │   ├── theme-minimal.css
+│   │   ├── theme-sunshine.css
+│   │   ├── theme-lavender.css
+│   │   ├── theme-morandi.css
+│   │   ├── theme-techblue.css
+│   │   ├── theme-accessible.css
+│   │   └── components.css
 │   ├── images/icon.png
 │   ├── audio/*.wav
+│   ├── models/face_mesh.onnx
+│   ├── logback.xml
 │   └── sql/schema.sql
 ├── src/test/java/com/fatigue/
-│   └── EarCalculatorTest.java
+│   ├── EarCalculatorTest.java
+│   ├── FatigueJudgeTest.java
+│   ├── LandmarkValidatorTest.java
+│   ├── DetectionPipelineTest.java
+│   ├── D6EyeLockingTest.java
+│   ├── AlarmServiceTest.java
+│   ├── ServiceRegistryTest.java
+│   ├── PipelineResultTest.java
+│   ├── FaceDataRepositoryTest.java
+│   ├── AppConfigRepositoryTest.java
+│   ├── IntegrationTest.java
+│   └── TestDbHelper.java
 ├── models/
-│   ├── face_mesh.onnx          # 人脸关键点模型（MediaPipe）
-│   ├── arcface.onnx            # 人脸识别模型（ArcFace，需下载）
+│   ├── face_mesh.onnx
+│   ├── arcface.onnx
 │   ├── haarcascade_frontalface_default.xml
 │   └── haarcascade_profileface.xml
+├── config/
+│   ├── pmd/pmd-ruleset.xml
+│   └── spotless/eclipse-java-formatter.xml
 ├── config.json
 ├── pom.xml
-├── spec.md          # 技术规范（本文件）
-├── task.md          # 任务清单
-├── PLAN.md          # 迭代计划
-├── README.md        # 项目说明
-└── CHANGELOG.md     # 变更日志
+├── spec.md
+├── task.md
+├── PLAN.md
+├── README.md
+└── CHANGELOG.md
 ```
 
 ---
@@ -632,6 +745,11 @@ refactor: 重构 XXX（AI 辅助重构）
 | 摄像头黑屏 | ✅ 已解决 | frame.clone() 防 buffer 复用 |
 | 眼部轮廓不可见 | ✅ 已解决 | normalizePoints() 坐标归一化 |
 | 原生内存泄漏 | ✅ 已解决 | RectVector 及时释放 |
-| 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载，设置面板可切换帧源 |
-| JavaFX 模块警告 | ✅ 已解决 | 添加 module-info.java 或忽略（当前采用方案 A） |
-| ArcFace 模型未下载 | ✅ 已解决 | 支持自动下载 arcface.onnx 到 models/ 目录，首次启动自动获取 |
+| 答辩时摄像头不可用 | ✅ 已解决 | VideoFileService 支持从视频文件加载 |
+| JavaFX 模块警告 | ✅ 已解决 | 添加 module-info.java 或忽略 |
+| ArcFace 模型未下载 | ✅ 已解决 | 支持自动下载 arcface.onnx |
+| 多脸 pitchRatio 污染 | ✅ 已解决 | 边缘裁剪脸跳过 pitchJump 时序检查 |
+| 亮度滑块配置污染 | ✅ 已解决 | getManualBrightness() 分离手动值 |
+| 闭眼检测失效 | ✅ 已解决 | EAR 无效时注入伪闭眼 EAR |
+| config.json 默认配置缺失 | ✅ 已解决 | generateDefaultConfig() 补充所有段 |
+| models 文件夹不存在 | ✅ 已解决 | resolveProjectFile() 修复路径查找 |

@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-20（D13 已完成：拓展功能实现+辅助信号增强眼眶绘制+多脸污染修复+亮度配置污染修复）
+> 最后更新：2026-07-20（D13 已完成：MAR/头部姿态/虹膜追踪+辅助信号增强眼眶绘制+多脸污染修复+亮度配置污染修复+审计日志+质量工具）
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -244,14 +244,15 @@
 
 ## 七、项目当前状态总览
 
-> 基于 2026-07-18 更新
+> 基于 2026-07-20 更新
 
 ### 代码统计
 
 | 指标 | 数量 |
 |------|------|
-| Java 源文件（main） | 56 个（含 D13 新增 3 个计算器） |
-| Java 测试文件 | 4 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest） |
+| Java 源文件（main） | 82 个（含 lifecycle/alarm/detection/agent/audit/settings/exception 包） |
+| Java 测试文件 | 12 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest + AlarmServiceTest + ServiceRegistryTest + PipelineResultTest + FaceDataRepositoryTest + AppConfigRepositoryTest + IntegrationTest + TestDbHelper） |
+| CSS 主题文件 | 10 个（style.css + 8 套主题 + components.css） |
 | 当前分支 | `designer-fan-bug-fix` |
 | 测试总数 | 254 tests（全部通过） |
 
@@ -279,10 +280,13 @@
 | 配置完整性 | ✅ 已完成 | generateDefaultConfig() 已补充所有缺失配置段 |
 | 模型路径兼容 | ✅ 已完成 | resolveProjectFile() 已修复 |
 | OCP 重构 | ✅ 已完成 | 12 个新文件 + 5 个修改文件，追加新功能无需修改源代码 |
-| 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
+| 单元测试 | ✅ 已完成 | 254 tests，核心模块全覆盖 |
 | 日志系统 | ✅ 已完成 | SLF4J+Logback，32 文件替换，控制台+文件归档 |
 | 全局异常处理 | ✅ 已完成 | ErrorCode+BusinessException，try-finally帧释放，safeCleanup关闭 |
-| UI 切换功能 | ✅ 已完成 | 5 套主题实时切换，config.json 持久化 |
+| UI 切换功能 | ✅ 已完成 | 8 套主题实时切换，config.json 持久化 |
+| 审计日志 | ✅ 已完成 | AuditLogger，20 种事件类型，输出到 audit.log |
+| 代码质量工具 | ✅ 已完成 | SpotBugs + PMD + Spotless，90 文件格式化 |
+| Profile Panel UI | ✅ 已完成 | sessionHintLabel 修复 + CSV 导出警告 + CSS 一致性 |
 
 ### 当前待办（按优先级）
 
@@ -291,3 +295,5 @@
 | P2 | 录制 v2 演示视频 | ppter 沈 |
 | P2 | **README 优化** | **ppter 沈** |
 | P2 | 整理用户手册反馈 | ppter 沈 |
+| P2 | 端到端回归测试（光照/角度/遮挡） | 全员 |
+| P2 | 关键代码加注释 | coder 李 |
