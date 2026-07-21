@@ -13,13 +13,18 @@ import javax.swing.*;
 /**
  * 系统托盘管理器 — 后台运行支持
  *
- * <p>窗口最小化时隐藏到系统托盘，摄像头继续采集。
- * 托盘右键菜单：恢复窗口 / 暂停监测 / 退出。</p>
+ * <p>
+ * 窗口最小化时隐藏到系统托盘，摄像头继续采集。 托盘右键菜单：恢复窗口 / 暂停监测 / 退出。
+ * </p>
  *
- * <p>【李】此类是你负责的。使用 AWT SystemTray（JavaFX 不原生支持托盘）。</p>
+ * <p>
+ * 【李】此类是你负责的。使用 AWT SystemTray（JavaFX 不原生支持托盘）。
+ * </p>
  *
- * <p>注意：右键菜单使用 Swing JPopupMenu 而非 AWT PopupMenu，
- * 因为 Windows 上 AWT 原生菜单不支持中文字体渲染（显示豆腐块）。</p>
+ * <p>
+ * 注意：右键菜单使用 Swing JPopupMenu 而非 AWT PopupMenu， 因为 Windows 上 AWT
+ * 原生菜单不支持中文字体渲染（显示豆腐块）。
+ * </p>
  */
 public class SystemTrayManager {
 
@@ -43,8 +48,10 @@ public class SystemTrayManager {
     private JFrame hiddenFrame;
 
     /**
-     * @param stage          主窗口 Stage
-     * @param onPauseToggle  点击"暂停/继续"时执行的回调
+     * @param stage
+     *            主窗口 Stage
+     * @param onPauseToggle
+     *            点击"暂停/继续"时执行的回调
      */
     public SystemTrayManager(Stage stage, Runnable onPauseToggle) {
         this.stage = stage;
@@ -115,6 +122,7 @@ public class SystemTrayManager {
 
             // 弹出菜单关闭时隐藏 owner 帧
             popupMenu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+
                 @Override
                 public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent e) {
                     hiddenFrame.setVisible(false);
@@ -124,7 +132,8 @@ public class SystemTrayManager {
                     hiddenFrame.setVisible(false);
                 }
                 @Override
-                public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {}
+                public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent e) {
+                }
             });
 
             // --- 创建托盘图标（不传 AWT PopupMenu，改用 mouseListener 手动弹出 Swing 菜单） ---
@@ -132,6 +141,7 @@ public class SystemTrayManager {
             trayIcon.setImageAutoSize(true);
 
             trayIcon.addMouseListener(new java.awt.event.MouseAdapter() {
+
                 @Override
                 public void mouseReleased(java.awt.event.MouseEvent e) {
                     // 右键 → 弹出 Swing 菜单
@@ -168,7 +178,8 @@ public class SystemTrayManager {
      * 隐藏主窗口，显示托盘提示。
      */
     public void hideToTray() {
-        if (!installed) return;
+        if (!installed)
+            return;
         Platform.runLater(() -> {
             stage.hide();
             if (trayIcon != null) {
@@ -181,7 +192,8 @@ public class SystemTrayManager {
      * 从托盘恢复主窗口。
      */
     public void restore() {
-        if (!installed) return;
+        if (!installed)
+            return;
         stage.show();
         stage.setIconified(false);
         stage.toFront();

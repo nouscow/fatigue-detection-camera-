@@ -5,6 +5,246 @@
 
 ---
 
+## 2026-07-20 · 拓展功能实现：MAR/头部姿态/虹膜追踪 + 辅助信号增强眼眶绘制（designer-fan-bug-fix 分支）
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+code review 发现项目仅使用了 MediaPipe 478 点中约 5% 的特征点（仅 EAR 相关）。本次实现全部未使用的疲劳相关特征，并以 OCP 开闭原则新增 3 个可插拔计算器，同时利用新增信号增强眼眶绘制稳定性。
+
+### 新增功能
+
+#### 1. MouthFeatureCalculator（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/MouthFeatureCalculator.java` | MAR（Mouth Aspect Ratio）= 唇高/唇宽，阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复 |
+
+#### 2. HeadPoseEstimator（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/HeadPoseEstimator.java` | 基于 6 个标准面部参考点（鼻尖/下巴/眼角/嘴角）的比值估计 yaw/pitch/roll，避免 solvePnP 相机标定依赖：yaw = 鼻尖水平偏移映射 ±90°，pitch = pitchRatio 映射 ±60°，roll = 眼角连线角度 |
+
+#### 3. IrisTracker（新增文件）
+| 文件 | 说明 |
+|------|------|
+| `service/IrisTracker.java` | 利用 MediaPipe 虹膜关键点（468-477）计算虹膜中心相对眼角的偏移 → gazeX/gazeY ∈ [-1,1]，闭眼时返回 null |
+
+#### 4. FaceLandmarks 扩展
+| 常量/方法 | 说明 |
+|-----------|------|
+| `MOUTH_MAR_INDICES` (13,14,61,291) | 嘴部关键点索引 |
+| `LEFT_BROW_INDICES` / `RIGHT_BROW_INDICES` | 眉部关键点索引（左 70,105,66 / 右 300,334,296） |
+| `LEFT_IRIS_INDICES` / `RIGHT_IRIS_INDICES` | 虹膜关键点索引（468-472 / 473-477） |
+| `NOSE_TIP_INDEX` / `CHIN_INDEX` / 眼角/嘴角 | 头部姿态参考点索引 |
+| `computeLeftBrowEyeDistance()` / `computeRightBrowEyeDistance()` | 眉心-眼心 Y 差值（归一化） |
+| `getIrisCenter()` | 虹膜质心计算 |
+
+#### 5. PipelineResult + DetectionPipeline 编排
+- `PipelineResult` 新增 `mar` / `yawnCount` / `isYawning` / `headPose[]` / `gaze[]` / `leftBrowEyeDist` / `rightBrowEyeDist` 字段及 getter
+- `DetectionPipeline.processFrame()` 编排 9b-9e 步骤：MAR→姿态→视线→眉距
+- `isHeadTilted(yawThreshold, pitchThreshold)` 便捷谓词
+
+### 辅助信号增强眼眶绘制
+
+#### 问题
+低头/抬头时 `isValidEyePoints()` 的 `eyeNoseDist` 严格约束（-0.11~-0.30）误拦正常眼眶，导致眼眶不绘制。同时帧间 pitchRatio 抖动（0.38↔0.48 交替）被 `pitchJump > 0.09` 误判为跟踪异常。
+
+#### 修复
+| 修复 | 说明 |
+|------|------|
+| **VideoRenderer 入参改为 PipelineResult** | 获取头部姿态和眉距做辅助校验 |
+| **Yaw 校验** | `|yaw| > 45°` 时远侧眼眶透视收缩 → 跳过轮廓绘制 |
+| **眉距校验** | `browEyeDist < 0.015` 时轮廓可能跳到眉毛 → 跳过轮廓 |
+| **俯仰感知回退** | `|headPitch| > 15°` 时执行宽松验证（仅检查范围+展开度），恢复绘制 |
+| **pitchJump 方向一致性** | 方向交替的抖动（帧间预测微抖）不拦截，仅同方向持续突变判为 INVALID |
+| **Z 深度方差** | MediaPipe 眼部关键点围绕眼球曲面，正常方差 > 0.01，改为仅日志不拦截 |
+
+#### FatigueJudge 哈欠增强
+- `notifyYawn(boolean isYawning)`：检测到哈欠时对疲劳指数施加临时提升（+15 点，5 秒线性衰减）
+- 叠加在 EAR 基线上但不污染闭眼滑动窗口
+
+### Fix: 多脸 pitch 污染 + 亮度滑块配置污染（补丁）
+
+#### 1. 多脸 pitchJump 互相污染
+- **问题**：`prevPitchRatio`/`prevPitchDirection` 是类级字段，多脸场景下非主脸的边缘脸 pitchRatio 持续突变，污染主脸的时序状态 → 主脸被误判为 INVALID
+- **修复**：`FaceDetectorService.assessQuality()` — 边缘裁剪脸（`isEdgeClipped`）跳过 pitchJump 检查及状态更新；`VideoRenderer.drawEyeLandmarks()` — yaw/眉距/俯仰辅助校验仅应用于 `fi==0`（主脸）
+
+#### 2. 亮度滑块 config 污染
+- **问题**：`AppConfig.getCameraBrightness()` 返回 `manual + autoExposureAdjustment`（合并值），设置面板滑块读取后展示合并值，用户一保存就用合并值覆盖手动亮度
+- **修复**：新增 `getManualBrightness()` 返回 JSON 原始手动值；`DetectionPanel.loadFromConfig()` 使用该方法读取
+
+### 提交记录
+
+| Hash | 说明 |
+|------|------|
+| `6630495` | 镜像+二次 profile 级联检测右侧脸；单眼 spread < 0.005 返回 MEDIUM |
+| `4a158af` | PitchRatio 取代眼-鼻距离启发式（0.50/0.20 阈值 → MEDIUM） |
+| `2136978` | pitchJump 阈值 0.15 → 0.09 |
+| `dca5083` | MAR/头部姿态/虹膜追踪/Z深度/眉毛间距完整新增功能 |
+| `3f8a0b8` | 哈欠信号接入 FatigueJudge（5 秒衰减 + 15 点提升） |
+| `e14ae57` | 辅助信号（yaw/眉距）接入眼眶绘制校验 |
+| `f1d5f96` | Z 深度方差阈值过严导致眼眶绘制全部被阻断 |
+| `08975cd` | 俯仰感知回退绘制 — 低头/抬头时眼眶不绘制 |
+| `5f93d8b` | 帧间 pitchRatio 抖动误判为跟踪异常导致质量 INVALID |
+| `e6efc19` | 边缘脸跳过 pitchJump 时序检查防止多脸互相污染 + 辅助信号仅用于主脸 |
+| `bddd544` | 设置面板亮度滑块使用原始手动值，避免自动曝光调整值污染保存 |
+
+### 文件变更统计
+
+| 类型 | 数量 | 文件 |
+|------|------|------|
+| 新增 | 3 个 | HeadPoseEstimator, MouthFeatureCalculator, IrisTracker |
+| 修改 | 9 个 | FaceLandmarks, DetectionPipeline, PipelineResult, VideoRenderer, MainController, FatigueJudge, FaceDetectorService, AppConfig, DetectionPanel |
+
+### 编译验证
+
+```
+mvnw compile → BUILD SUCCESS (0 errors)
+mvnw test      → 254 tests PASSED (All tests passed)
+```
+
+---
+
+
+
+**参与人**：designer 樊（opencode 辅助）
+
+### 背景
+
+项目需要记录用户操作、配置变更、会话启动等关键事件，用于安全审计和问题追溯。本次实现专用审计日志系统，输出到独立的 `audit.log` 文件。
+
+### 新增文件（2 个）
+
+| 文件 | 说明 |
+|------|------|
+| `src/main/java/com/fatigue/service/audit/AuditEvent.java` | 审计事件枚举（20 种事件类型：APP/SESSION/CONFIG/CAMERA/FACE/THEME/SERVICE/DATA） |
+| `src/main/java/com/fatigue/service/audit/AuditLogger.java` | 单例审计日志核心类，提供 `log()`/`logChange()`/`logError()` API |
+
+### 修改文件（10 个）
+
+| 文件 | 改动 |
+|------|------|
+| `logback.xml` | 新增 `AUDIT` appender → `logs/audit.log`，独立归档（90 天/500MB） |
+| `module-info.java` | 新增 `opens com.fatigue.service.audit` |
+| `App.java` | 植入 `APP_START` / `APP_SHUTDOWN` 审计 |
+| `SessionService.java` | 植入 `SESSION_START` / `SESSION_END` 审计 |
+| `AppConfig.java` | 植入 `CONFIG_SAVE` / `CONFIG_RELOAD` 审计 |
+| `CameraService.java` | 植入 `CAMERA_START` / `CAMERA_STOP` 审计 |
+| `FaceRecognitionService.java` | 植入 `FACE_REGISTERED` / `FACE_REMOVED` 审计 |
+| `ThemeManager.java` | 植入 `THEME_CHANGE` 审计（含旧值→新值） |
+| `ServiceRegistry.java` | 植入 `SERVICE_START` / `SERVICE_STOP` 审计 |
+| `DataExportService.java` | 植入 `DATA_EXPORT` 审计 |
+
+### 审计事件清单
+
+| 事件代码 | 事件类型 | 触发位置 |
+|----------|----------|----------|
+| APP-001 | 应用启动 | `App.start()` |
+| APP-002 | 应用关闭 | `App.stop()` |
+| SESSION-001 | 监测会话启动 | `SessionService.startNewSession()` |
+| SESSION-002 | 监测会话结束 | `SessionService.endCurrentSession()` |
+| CONFIG-001 | 配置变更 | （预留） |
+| CONFIG-002 | 配置保存 | `AppConfig.save()` |
+| CONFIG-003 | 配置重载 | `AppConfig.load()` |
+| CAMERA-001 | 摄像头启动 | `CameraService.start()` |
+| CAMERA-002 | 摄像头停止 | `CameraService.stop()` |
+| FACE-001 | 人脸注册 | `FaceRecognitionService.registerFace()` |
+| FACE-002 | 人脸特征删除 | `FaceRecognitionService.removeFace()` |
+| THEME-001 | 主题切换 | `ThemeManager.switchTheme()` |
+| SERVICE-001 | 服务启动 | `ServiceRegistry.startAll()` |
+| SERVICE-002 | 服务停止 | `ServiceRegistry.stopAll()` |
+| DATA-001 | 数据导出 | `DataExportService.exportSessionsCsv()` |
+
+### 日志输出格式
+
+```
+2026-07-19 20:00:00.000 [main] INFO  AuditLogger - [SESSION-001] 监测会话启动 | sessionId=123
+2026-07-19 20:00:05.000 [main] INFO  AuditLogger - [CONFIG-001] 配置变更 | theme: 默认 -> 暗黑
+```
+
+### 编译验证
+
+```
+mvnw compile → BUILD SUCCESS (0 errors)
+```
+
+---
+
+## 2026-07-19 · 代码质量工具接入：SpotBugs + PMD + Spotless（2026-07-19-quality 分支）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 新增 Maven 插件
+
+| 工具 | 版本 | 用途 | 命令 |
+|------|------|------|------|
+| SpotBugs | 4.8.5.0 | 字节码静态分析，检测 Bug 模式 | `mvn spotbugs:check` |
+| PMD | 3.23.0 (PMD 7.0.0) | 源码级静态分析，检测代码问题 | `mvn pmd:check` |
+| Spotless | 2.43.0 | 代码格式化检查 | `mvn spotless:check` / `mvn spotless:apply` |
+
+### 配置文件
+
+- `config/pmd/pmd-ruleset.xml` — PMD 自定义规则集（errorprone + bestpractices + performance，排除噪音规则）
+- `config/spotless/eclipse-java-formatter.xml` — Eclipse 格式化配置（4 空格缩进，120 字符行宽，K&R 花括号）
+
+### 代码格式化
+
+- Spotless 对 90 个 Java 文件执行了统一格式化
+- 254 个测试全部通过，编译无错误
+
+### 注意事项
+
+- PMD 设置 `failOnViolation=false`，首次接入不阻塞构建，后续逐步修复违规项
+- 三个工具均绑定到 Maven 插件但不绑定构建生命周期，需手动执行对应 goal
+## 2026-07-19 · 端到端回归测试验证
+
+**参与人**：designer 樊（测试执行）
+
+### 测试背景
+
+对 bug.md 中记录的 4 个 Bug 修复进行端到端回归验证，覆盖光照/角度/遮挡/D6专项共 40+ 测试项。
+
+### 验证结果汇总
+
+| 分类 | 测试项数 | 通过 | 未通过 | 通过率 |
+|------|---------|------|--------|--------|
+| Bug 1（仰视/俯视关键点误跳） | 4 | 4 | 0 | 100% |
+| Bug 2（半脸出画+仰视轮廓脱离） | 5 | 2 | 3 | 40% |
+| Bug 3（鼻孔误检为第二只眼） | 3 | 3 | 0 | 100% |
+| Bug 4（15°俯仰角检测框跳变） | 14 | 9 | 5 | 64% |
+| 光照场景 | 5 | 5 | 0 | 100% |
+| 遮挡场景 | 4 | 2 | 2 | 50% |
+| D6 修复专项 | 3 | 3 | 0 | 100% |
+| **合计** | **38** | **28** | **10** | **74%** |
+
+### 通过的测试项
+
+- **Bug 1**：A4、A5、E1、E2（仰视/俯视15°场景全部通过）
+- **Bug 2**：E3（轮廓一致性）、E11（仰视眼睛框位置）
+- **Bug 3**：O6（半眼遮挡）、E9（单眼遮挡回退）、E10（正面眼睛框）
+- **Bug 4**：A1-A5（正面+15°偏转+俯仰）、E4-E8（对称性/垂直关系/转头/跳变抑制）
+- **光照**：L1-L5 全部通过
+- **遮挡**：O1（刘海）、O2（眼镜）
+- **D6**：D1-D3 全部通过
+
+### 未通过的测试项（需后续修复）
+
+| Bug | 测试项 | 现象 | 建议 |
+|-----|--------|------|------|
+| Bug 2 | O5（半边脸移出窗口） | 直接不显示 | 需增加半脸检测降级逻辑 |
+| Bug 2 | E12（俯视眼睛框位置） | 触发单眼模式 | 俯视时需保持双眼模式 |
+| Bug 2 | E13（半脸出画时框行为） | 全部眼眶消失 | 可见眼框应保持显示 |
+| Bug 4 | A6-A9（30°大角度） | 直接消失 | 需增加大角度提示或降级 |
+| 遮挡 | O3（手掌遮挡） | 手掌遮挡无效 | 需增强遮挡检测 |
+| 遮挡 | O4（口罩遮鼻子） | 仅不遮鼻子时有效 | 口罩场景需专项优化 |
+
+### 文档更新
+
+- `docs/bug.md`：完成全部测试项填写，测试结论标记为"不通过"，眼睛锁定评估为"存在误检"
+
+---
+
 ## 2026-07-19 · D16 Bug 修复 + UI 优化（newbug 分支）
 
 **参与人**：designer 樊（PM/开发），coder 李（核心开发）
@@ -1261,6 +1501,27 @@ mvn javafx:run          → BUILD SUCCESS
 ```
 mvn compile     → 11 source files, 0 errors
 mvn javafx:run  → 应用启动成功，关闭正常
+```
+
+---
+
+## 2026-07-20 · 个人档案 UI 修复
+
+**参与人**：designer 樊
+
+### 修复内容
+
+| # | 问题 | 修复 | 文件 |
+|---|------|------|------|
+| 1 | `sessionHintLabel` 创建后未添加到 UI，导致会话列表提示不可见 | 添加到 `sessionsTabContent` 容器 | `ProfilePanel.java:209` |
+| 2 | 导出 CSV 时未选中人员静默返回，无用户提示 | 添加 WARNING Alert 提示用户先选中人员 | `ProfilePanel.java:514-519` |
+| 3 | 创建人员弹窗未应用 `settings-dialog` CSS 类，与设置面板风格不一致 | 添加 `settings-dialog` CSS 类 | `ProfilePanel.java:326` |
+| 4 | 会话详情弹窗未应用 `settings-dialog` CSS 类 | 添加 `settings-dialog` CSS 类 | `SessionDetailDialog.java:34` |
+
+### 验证
+
+```
+254 tests PASSED, BUILD SUCCESS
 ```
 
 ---

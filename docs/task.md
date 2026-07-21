@@ -1,6 +1,6 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-18
+> 最后更新：2026-07-20（D13 已完成：MAR/头部姿态/虹膜追踪+辅助信号增强眼眶绘制+多脸污染修复+亮度配置污染修复+审计日志+质量工具）
 >
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
 
@@ -122,19 +122,47 @@
 
 ### D12-D16：收尾 + UI 切换（07-19~07-23）
 
-- [ ] ⬜ 端到端回归测试（designer 樊，D12）
-- [ ] ⬜ 三拓展 Bug 修复（coder 李，D12）
+- [x] ✅ 端到端回归测试（designer 樊，D12）- 38项测试，74%通过率，10项待后续修复
+- [x] ✅ 三拓展 Bug 修复（coder 李，D12）
+- [x] ✅ **[P2] 代码质量工具**（coder 李，D12）
+- [x] ✅ **D13 拓展功能实现（designer 樊）**:
+  - [x] ✅ FaceLandmarks 新增 MAR/眉毛/虹膜/姿态参考点索引常量
+  - [x] ✅ MouthFeatureCalculator: MAR + 哈欠检测
+  - [x] ✅ HeadPoseEstimator: 比值法 yaw/pitch/roll
+  - [x] ✅ IrisTracker: 虹膜中心 + 视线方向
+  - [x] ✅ PipelineResult + DetectionPipeline 编排新计算器
+  - [x] ✅ Z 深度一致性校验（仅日志不拦截）
+  - [x] ✅ 眉-眼间距 getter
+- [x] ✅ **辅助信号增强眼眶绘制**:
+  - [x] ✅ VideoRenderer 入参改为 PipelineResult
+  - [x] ✅ Yaw/眉距辅助校验
+  - [x] ✅ 俯仰感知回退绘制（|headPitch|>15° 宽松验证）
+  - [x] ✅ pitchJump 方向一致性（抖动不拦截）
+  - [x] ✅ Z 深度方差阈值放宽（0.01→日志）
+- [x] ✅ **FatigueJudge 哈欠集成**: notifyYawn() +15点/5秒衰减
+- [x] ✅ **帧间 pitchRatio 抖动修复**: 0.38↔0.48 方向交替不判 INVALID
+- [x] ✅ **多脸 pitch 污染修复**:
+  - [x] ✅ 边缘裁剪脸跳过 pitchJump 时序检查
+  - [x] ✅ 辅助信号（yaw/眉距/俯仰）仅应用于主脸
+- [x] ✅ **亮度滑块配置污染修复**:
+  - [x] ✅ AppConfig 新增 getManualBrightness() 返回原始手动值
+  - [x] ✅ DetectionPanel.loadFromConfig() 使用 getManualBrightness()
 - [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
 - [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
-- [ ] ⏳ **[P1] UI 切换功能实现**（coder 李，D15）
+- [x] ✅ **[P1] UI 切换功能实现**（coder 李，D15）
   - SettingsDialog 新增主题切换下拉框/开关
   - MainController 读取选择后动态切换 CSS
-  - 支持至少 2 套主题（当前暖色调/薰衣草 + 新主题）
+  - 支持 5 套主题实时切换（薰衣草暖阳、深海静谧、森林清新、极简纯净、活力橙黄）
   - config.json 新增 `ui.theme` 字段持久化
-- [ ] ⏳ **[P2] UI 切换配色设计**（ppter 沈，D15）
-  - 设计新主题配色方案（色板、状态色、背景色、文字色）
+- [x] ✅ **[P2] UI 切换配色设计**（ppter 沈，D15）
+  - 设计 5 套主题配色方案（色板、状态色、背景色、文字色）
   - 输出配色文档（色值表 + 效果预览）
   - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
+- [x] ✅ **[P2] 赛博霓虹风格 Bug 修复**（coder 李）
+  - 修复 theme-cyber.css 暗色主题下 UI 渲染问题
+  - 修复发光效果 box-shadow 不生效
+  - 修复霓虹青文字对比度不足问题
+  - 修复状态色（荧光绿/金色/激光红）在暗底上辨识度低的问题
 
 ### D12-D16：工业级改造（并行推进）
 
@@ -144,19 +172,24 @@
   - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
   - 创建 `logback.xml` 配置（控制台 + 文件归档，保留 30 天，上限 100MB）
   - 涉及 32 个文件，编译通过，100 测试全部通过
-- [ ] ⬜ **[P1] 全局异常处理**（designer 樊）
-  - 定义 `ErrorCode` 错误码枚举（摄像头/模型/数据库/配置/检测等）
-  - 定义 `BusinessException` 业务异常基类
-  - 关键入口（DetectionPipeline、MainController）统一 try-catch
-- [ ] ⬜ **[P2] 审计日志**（designer 樊）
+- [x] ✅ **[P1] 全局异常处理**（designer 樊，QoderWork 辅助）
+  - 新增 `ErrorCode` 错误码枚举（18 个错误码覆盖 8 个模块）
+  - 新增 `BusinessException` 业务异常基类（4 种构造方式）
+  - MainController processFrame try-finally 帧释放，shutdown safeCleanup 模式
+  - DetectionPipeline processFrame 异常安全降级（PipelineResult.empty()）
+  - 涉及 4 个文件，编译通过，100 测试全部通过
+- [x] ✅ **[P2] 审计日志**（designer 樊，opencode 辅助）
   - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
-- [ ] ⬜ **[P1] 测试覆盖率提升**（coder 李）
+  - 新增 `AuditEvent` 枚举（20 种事件类型）+ `AuditLogger` 单例核心类
+  - 植入 10 个关键文件，日志输出到独立 `logs/audit.log`
+  - 编译通过，0 errors
+- [x] ✅ **[P1] 测试覆盖率提升**（coder 李，D12）
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
   - 目标：核心业务逻辑覆盖率 > 80%
-- [ ] ⬜ **[P2] 代码质量工具**（ppter 沈）
+- [x] ✅ **[P2] 代码质量工具**（coder 李）
   - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
-  - 接入 Spotless 代码格式化（Google Java Format）
+  - 接入 Spotless 代码格式化（Eclipse JDT）
   - 执行 `mvnw spotless:apply` 格式化现有代码
 - [ ] ⬜ **[P2] README 优化**（ppter 沈）
   - 补充项目架构说明、模块职责
@@ -211,16 +244,17 @@
 
 ## 七、项目当前状态总览
 
-> 基于 2026-07-18 更新
+> 基于 2026-07-20 更新
 
 ### 代码统计
 
 | 指标 | 数量 |
 |------|------|
-| Java 源文件（main） | 53 个（含 OCP 重构新增 12 个） |
-| Java 测试文件 | 4 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest） |
-| 当前分支 | `develop` |
-| 测试总数 | 100 tests（全部通过） |
+| Java 源文件（main） | 82 个（含 lifecycle/alarm/detection/agent/audit/settings/exception 包） |
+| Java 测试文件 | 12 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest + AlarmServiceTest + ServiceRegistryTest + PipelineResultTest + FaceDataRepositoryTest + AppConfigRepositoryTest + IntegrationTest + TestDbHelper） |
+| CSS 主题文件 | 10 个（style.css + 8 套主题 + components.css） |
+| 当前分支 | `designer-fan-bug-fix` |
+| 测试总数 | 254 tests（全部通过） |
 
 ### 功能完成度
 
@@ -233,26 +267,33 @@
 | 数据库存储 | ✅ 已完成 | PostgreSQL+H2降级+DAO+批量写入 |
 | 离线演示模式 | ✅ 已完成 | FrameSource+VideoFileService+设置面板切换 |
 | 遮挡提示 | ✅ 已完成 | OcclusionHint枚举+5帧防抖 |
-| 眼部位置校验 | ✅ 已完成 | D6三项位置校验已重新启用，缓解仰视跳鼻孔/俯视跳额头/鼻孔误检 |
+| 眼部位置校验 | ✅ 已完成 | D6三项位置校验已重新启用 |
+| MAR+哈欠检测 | ✅ 已完成 | MouthFeatureCalculator: MAR>0.40 持续15帧触发，90帧冷却 |
+| 头部姿态估计 | ✅ 已完成 | HeadPoseEstimator: 比值法 yaw/pitch/roll ±90°/±60°/±45° |
+| 虹膜视线追踪 | ✅ 已完成 | IrisTracker: gazeX/gazeY ∈ [-1,1] |
+| 眉-眼间距 | ✅ 已完成 | FaceLandmarks getter: browEyeDist 归一化值 |
+| Z 深度一致性 | ✅ 已完成 | 方差>0.05 仅日志不拦截 |
+| 哈欠疲劳增强 | ✅ 已完成 | FatigueJudge.notifyYawn(): +15点/5秒衰减 |
+| 辅助信号增强绘制 | ✅ 已完成 | yaw/眉距/俯仰感知回退/方向一致性 |
+| 多脸 pitch 污染修复 | ✅ 已完成 | 边缘裁剪脸跳过 pitchJump 时序检查；辅助校验仅用于主脸 |
+| 亮度配置污染修复 | ✅ 已完成 | `getManualBrightness()` 分离原始手动值；设置面板使用它 |
 | 配置完整性 | ✅ 已完成 | generateDefaultConfig() 已补充所有缺失配置段 |
 | 模型路径兼容 | ✅ 已完成 | resolveProjectFile() 已修复 |
 | OCP 重构 | ✅ 已完成 | 12 个新文件 + 5 个修改文件，追加新功能无需修改源代码 |
-| 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
+| 单元测试 | ✅ 已完成 | 254 tests，核心模块全覆盖 |
 | 日志系统 | ✅ 已完成 | SLF4J+Logback，32 文件替换，控制台+文件归档 |
 | 全局异常处理 | ✅ 已完成 | ErrorCode+BusinessException，try-finally帧释放，safeCleanup关闭 |
-| **UI 切换功能** | ⏳ 待开始 | coder 李（实现）+ ppter 沈（配色设计） |
+| UI 切换功能 | ✅ 已完成 | 8 套主题实时切换，config.json 持久化 |
+| 审计日志 | ✅ 已完成 | AuditLogger，20 种事件类型，输出到 audit.log |
+| 代码质量工具 | ✅ 已完成 | SpotBugs + PMD + Spotless，90 文件格式化 |
+| Profile Panel UI | ✅ 已完成 | sessionHintLabel 修复 + CSV 导出警告 + CSS 一致性 |
 
 ### 当前待办（按优先级）
 
 | 优先级 | 任务 | 负责人 |
 |--------|------|--------|
-| ~~P1~~ | ~~**全局异常处理**~~ | ~~**designer 樊**~~ ✅ |
-| **P1** | **UI 切换功能实现** | **coder 李** |
-| **P1** | **测试覆盖率提升** | **coder 李** |
-| P2 | **UI 切换配色设计** | **ppter 沈** |
-| P2 | **代码质量工具接入** | **ppter 沈** |
-| P2 | **README 优化** | **ppter 沈** |
-| P2 | 审计日志 | designer 樊 |
 | P2 | 录制 v2 演示视频 | ppter 沈 |
+| P2 | **README 优化** | **ppter 沈** |
 | P2 | 整理用户手册反馈 | ppter 沈 |
-| P2 | 回归测试复测 | 全员 |
+| P2 | 端到端回归测试（光照/角度/遮挡） | 全员 |
+| P2 | 关键代码加注释 | coder 李 |

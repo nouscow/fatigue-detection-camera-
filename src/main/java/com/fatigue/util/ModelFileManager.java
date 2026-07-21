@@ -20,21 +20,25 @@ import java.util.concurrent.Executors;
 /**
  * 模型文件管理器 — 负责 models 目录初始化与模型文件自动下载。
  *
- * <p>设计模式：
+ * <p>
+ * 设计模式：
  * <ul>
- *   <li><b>策略模式</b>：下载策略由 {@link DownloadStrategy} 接口定义，支持不同下载源切换</li>
+ * <li><b>策略模式</b>：下载策略由 {@link DownloadStrategy} 接口定义，支持不同下载源切换</li>
  * </ul>
  * </p>
  *
- * <p>启动流程：
+ * <p>
+ * 启动流程：
  * <ol>
- *   <li>检查 models/ 目录是否存在，不存在则创建</li>
- *   <li>检测网络连通性</li>
- *   <li>网络可用时异步下载缺失的模型文件；网络不可用时跳过，应用降级运行</li>
+ * <li>检查 models/ 目录是否存在，不存在则创建</li>
+ * <li>检测网络连通性</li>
+ * <li>网络可用时异步下载缺失的模型文件；网络不可用时跳过，应用降级运行</li>
  * </ol>
  * </p>
  *
- * <p>【樊】此类在 App 启动时调用 {@link #initialize()}，不阻塞 UI 线程。</p>
+ * <p>
+ * 【樊】此类在 App 启动时调用 {@link #initialize()}，不阻塞 UI 线程。
+ * </p>
  */
 public class ModelFileManager {
 
@@ -60,12 +64,9 @@ public class ModelFileManager {
     private ProgressListener progressListener;
 
     // ========== 下载源 URL（仅使用 HTTPS，拒绝 HTTP） ==========
-    private static final String FACE_MESH_URL_GITHUB =
-            "https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases/download/v1.0/face_mesh.onnx";
-    private static final String ARCFACE_URL_HF =
-            "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
-    private static final String ARCFACE_URL_MIRROR =
-            "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
+    private static final String FACE_MESH_URL_GITHUB = "https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases/download/v1.0/face_mesh.onnx";
+    private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
+    private static final String ARCFACE_URL_MIRROR = "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
 
     public ModelFileManager() {
         downloadStrategy = new DefaultDownloadStrategy();
@@ -76,36 +77,27 @@ public class ModelFileManager {
      * 初始化模型条目注册表。
      */
     private void initModelEntries() {
-        models.put("face_mesh.onnx", new ModelEntry(
-                "face_mesh.onnx",
-                "MediaPipe Face Mesh 478 关键点检测模型",
-                List.of(FACE_MESH_URL_GITHUB),
-                5_000_000L  // ~5MB
+        models.put("face_mesh.onnx", new ModelEntry("face_mesh.onnx", "MediaPipe Face Mesh 478 关键点检测模型",
+                List.of(FACE_MESH_URL_GITHUB), 5_000_000L // ~5MB
         ));
-        models.put("arcface.onnx", new ModelEntry(
-                "arcface.onnx",
-                "ArcFace ResNet100 人脸识别模型",
-                List.of(ARCFACE_URL_HF, ARCFACE_URL_MIRROR),
-                130_000_000L  // ~130MB
+        models.put("arcface.onnx", new ModelEntry("arcface.onnx", "ArcFace ResNet100 人脸识别模型",
+                List.of(ARCFACE_URL_HF, ARCFACE_URL_MIRROR), 130_000_000L // ~130MB
         ));
-        models.put("haarcascade_frontalface_default.xml", new ModelEntry(
-                "haarcascade_frontalface_default.xml",
-                "OpenCV Haar 正脸级联检测器",
-                List.of("https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"),
-                100_000L
-        ));
-        models.put("haarcascade_profileface.xml", new ModelEntry(
-                "haarcascade_profileface.xml",
-                "OpenCV Haar 侧脸级联检测器",
-                List.of("https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_profileface.xml"),
-                100_000L
-        ));
+        models.put("haarcascade_frontalface_default.xml",
+                new ModelEntry("haarcascade_frontalface_default.xml", "OpenCV Haar 正脸级联检测器", List.of(
+                        "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"),
+                        100_000L));
+        models.put("haarcascade_profileface.xml",
+                new ModelEntry("haarcascade_profileface.xml", "OpenCV Haar 侧脸级联检测器", List.of(
+                        "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_profileface.xml"),
+                        100_000L));
     }
 
     /**
      * 完整初始化流程：创建目录 + 检测网络 + 异步下载缺失模型。
      *
-     * @param callback 初始化完成后的回调（在调用线程执行）
+     * @param callback
+     *            初始化完成后的回调（在调用线程执行）
      */
     public void initialize(Runnable callback) {
         logger.info("开始初始化...");
@@ -142,8 +134,7 @@ public class ModelFileManager {
     }
 
     /**
-     * 同步初始化（阻塞当前线程直到完成）。
-     * 适用于非 UI 线程调用。
+     * 同步初始化（阻塞当前线程直到完成）。 适用于非 UI 线程调用。
      */
     public void initializeSync() {
         File modelsDir = new File(MODELS_DIR);
@@ -169,7 +160,8 @@ public class ModelFileManager {
     /**
      * 获取模型文件的 File 对象（路径校验通过后返回）。
      *
-     * @param filename 模型文件名（如 "face_mesh.onnx"）
+     * @param filename
+     *            模型文件名（如 "face_mesh.onnx"）
      * @return File 对象，不存在时返回 null
      */
     public File getModelFile(String filename) {
@@ -240,7 +232,8 @@ public class ModelFileManager {
             logger.info("下载源: {}", url);
 
             try {
-                boolean success = downloadStrategy.download(url, new File(MODELS_DIR, model.filename), model.expectedSize, progressListener);
+                boolean success = downloadStrategy.download(url, new File(MODELS_DIR, model.filename),
+                        model.expectedSize, progressListener);
                 if (success) {
                     logger.info("下载成功: {}", model.filename);
                     return;
@@ -271,8 +264,8 @@ public class ModelFileManager {
     }
 
     /**
-     * 检测网络连通性。
-     * 委托给 {@link NetworkUtils#isNetworkAvailable()}（TCP Socket 连接 DNS，避免 ICMP 被防火墙拦截）。
+     * 检测网络连通性。 委托给 {@link NetworkUtils#isNetworkAvailable()}（TCP Socket 连接 DNS，避免
+     * ICMP 被防火墙拦截）。
      */
     private boolean isNetworkAvailable() {
         return NetworkUtils.isNetworkAvailable();
@@ -284,6 +277,7 @@ public class ModelFileManager {
      * 模型文件条目。
      */
     private static class ModelEntry {
+
         final String filename;
         final String description;
         final List<String> urls;
@@ -303,27 +297,35 @@ public class ModelFileManager {
      * 下载策略接口（策略模式）。
      */
     public interface DownloadStrategy {
+
         /**
          * 下载文件到目标路径。
          *
-         * @param urlStr        下载 URL（已校验为 HTTPS）
-         * @param targetFile    目标文件
-         * @param expectedSize  预期文件大小（字节，用于进度估算），-1 表示未知
-         * @param listener      进度监听器（可为 null）
+         * @param urlStr
+         *            下载 URL（已校验为 HTTPS）
+         * @param targetFile
+         *            目标文件
+         * @param expectedSize
+         *            预期文件大小（字节，用于进度估算），-1 表示未知
+         * @param listener
+         *            进度监听器（可为 null）
          * @return 是否下载成功
          */
-        boolean download(String urlStr, File targetFile, long expectedSize, ProgressListener listener) throws IOException;
+        boolean download(String urlStr, File targetFile, long expectedSize, ProgressListener listener)
+                throws IOException;
     }
 
     /**
      * 默认下载策略：HTTP(S) 下载 + 断点续传支持。
      */
     public static class DefaultDownloadStrategy implements DownloadStrategy {
+
         private static final int CONNECT_TIMEOUT = 10_000;
         private static final int READ_TIMEOUT = 30_000;
 
         @Override
-        public boolean download(String urlStr, File targetFile, long expectedSize, ProgressListener listener) throws IOException {
+        public boolean download(String urlStr, File targetFile, long expectedSize, ProgressListener listener)
+                throws IOException {
             File tempFile = new File(targetFile.getParent(), targetFile.getName() + ".tmp");
             HttpURLConnection conn = null;
             try {
@@ -389,6 +391,7 @@ public class ModelFileManager {
      * 进度监听器接口。
      */
     public interface ProgressListener {
+
         void onProgress(String filename, long bytesDownloaded, long totalBytes);
         default void onComplete(String filename, long totalBytes) {
             logger.info("{} 下载完成 ({} KB)", filename, totalBytes / 1024);

@@ -12,8 +12,9 @@ import java.util.Map;
 /**
  * 帧处理结果 — FrameProcessingService.processFrame() 的不可变返回值。
  *
- * <p>封装了从原始帧到疲劳判定的完整后处理输出，
- * 包含 Controller 进行 UI 更新、告警触发、会话记录所需的全部数据。</p>
+ * <p>
+ * 封装了从原始帧到疲劳判定的完整后处理输出， 包含 Controller 进行 UI 更新、告警触发、会话记录所需的全部数据。
+ * </p>
  */
 public class FrameProcessingResult {
 
@@ -31,12 +32,10 @@ public class FrameProcessingResult {
     private final PipelineResult pipelineResult;
     private final int frameCount;
 
-    public FrameProcessingResult(List<FaceLandmarks> faces, double rawEar, boolean earValid,
-                                  boolean faceDetected, double smoothedEar,
-                                  FatigueState fatigueState, double fatigueIndex,
-                                  double confidence, double adaptiveThreshold,
-                                  OcclusionHint occlusionHint, boolean cameraObstructed,
-                                  PipelineResult pipelineResult, int frameCount) {
+    public FrameProcessingResult(List<FaceLandmarks> faces, double rawEar, boolean earValid, boolean faceDetected,
+            double smoothedEar, FatigueState fatigueState, double fatigueIndex, double confidence,
+            double adaptiveThreshold, OcclusionHint occlusionHint, boolean cameraObstructed,
+            PipelineResult pipelineResult, int frameCount) {
         this.faces = faces != null ? Collections.unmodifiableList(faces) : Collections.emptyList();
         this.rawEar = rawEar;
         this.earValid = earValid;
@@ -54,19 +53,45 @@ public class FrameProcessingResult {
 
     // ========== Getters ==========
 
-    public List<FaceLandmarks> getFaces() { return faces; }
-    public double getRawEar() { return rawEar; }
-    public boolean isEarValid() { return earValid; }
-    public boolean isFaceDetected() { return faceDetected; }
-    public double getSmoothedEar() { return smoothedEar; }
-    public FatigueState getFatigueState() { return fatigueState; }
-    public double getFatigueIndex() { return fatigueIndex; }
-    public double getConfidence() { return confidence; }
-    public double getAdaptiveThreshold() { return adaptiveThreshold; }
-    public OcclusionHint getOcclusionHint() { return occlusionHint; }
-    public boolean isCameraObstructed() { return cameraObstructed; }
-    public PipelineResult getPipelineResult() { return pipelineResult; }
-    public int getFrameCount() { return frameCount; }
+    public List<FaceLandmarks> getFaces() {
+        return faces;
+    }
+    public double getRawEar() {
+        return rawEar;
+    }
+    public boolean isEarValid() {
+        return earValid;
+    }
+    public boolean isFaceDetected() {
+        return faceDetected;
+    }
+    public double getSmoothedEar() {
+        return smoothedEar;
+    }
+    public FatigueState getFatigueState() {
+        return fatigueState;
+    }
+    public double getFatigueIndex() {
+        return fatigueIndex;
+    }
+    public double getConfidence() {
+        return confidence;
+    }
+    public double getAdaptiveThreshold() {
+        return adaptiveThreshold;
+    }
+    public OcclusionHint getOcclusionHint() {
+        return occlusionHint;
+    }
+    public boolean isCameraObstructed() {
+        return cameraObstructed;
+    }
+    public PipelineResult getPipelineResult() {
+        return pipelineResult;
+    }
+    public int getFrameCount() {
+        return frameCount;
+    }
 
     /** 获取主脸（faces 列表第一个），无人脸时返回 null */
     public FaceLandmarks getPrimaryFace() {

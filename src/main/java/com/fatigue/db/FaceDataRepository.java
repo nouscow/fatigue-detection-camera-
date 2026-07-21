@@ -14,18 +14,22 @@ import java.util.List;
 /**
  * 数据访问层 - 封装所有数据库 CRUD 操作
  *
- * <p>提供 persons / sessions / records 三张表的增删改查，
- * 并内置批量写入缓冲，减少高频 INSERT 对数据库的压力。</p>
+ * <p>
+ * 提供 persons / sessions / records 三张表的增删改查， 并内置批量写入缓冲，减少高频 INSERT 对数据库的压力。
+ * </p>
  *
- * <p>批量写入策略：
+ * <p>
+ * 批量写入策略：
  * <ul>
- *   <li>Record 先放入内存缓冲区 {@code recordBuffer}</li>
- *   <li>缓冲区满（默认 200 条）或手动调用 {@link #flushRecords()} 时批量写入</li>
- *   <li>使用 PreparedStatement.addBatch() + executeBatch() 减少网络往返</li>
- *   <li>应用退出前必须调用 {@link #shutdown()} 确保缓冲数据落盘</li>
+ * <li>Record 先放入内存缓冲区 {@code recordBuffer}</li>
+ * <li>缓冲区满（默认 200 条）或手动调用 {@link #flushRecords()} 时批量写入</li>
+ * <li>使用 PreparedStatement.addBatch() + executeBatch() 减少网络往返</li>
+ * <li>应用退出前必须调用 {@link #shutdown()} 确保缓冲数据落盘</li>
  * </ul>
  *
- * <p>使用方式：
+ * <p>
+ * 使用方式：
+ * 
  * <pre>
  * FaceDataRepository repo = new FaceDataRepository();
  * // 每帧检测后
@@ -58,13 +62,14 @@ public class FaceDataRepository {
     /**
      * 新增人员。
      *
-     * @param person 人员实体（id 会被自动回填）
+     * @param person
+     *            人员实体（id 会被自动回填）
      * @return 自增主键 ID，失败返回 -1
      */
     public long insertPerson(Person person) {
         String sql = "INSERT INTO persons (name, employee_id, department, notes) VALUES (?, ?, ?, ?)";
         try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, person.getName());
             ps.setString(2, person.getEmployeeId());
             ps.setString(3, person.getDepartment());
@@ -88,8 +93,7 @@ public class FaceDataRepository {
      */
     public Person getPersonById(long id) {
         String sql = "SELECT * FROM persons WHERE id = ?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -109,8 +113,8 @@ public class FaceDataRepository {
         List<Person> list = new ArrayList<>();
         String sql = "SELECT * FROM persons ORDER BY id";
         try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 list.add(mapPerson(rs));
             }
@@ -125,8 +129,7 @@ public class FaceDataRepository {
      */
     public boolean updatePerson(Person person) {
         String sql = "UPDATE persons SET name=?, employee_id=?, department=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, person.getName());
             ps.setString(2, person.getEmployeeId());
             ps.setString(3, person.getDepartment());
@@ -144,8 +147,7 @@ public class FaceDataRepository {
      */
     public boolean deletePerson(long id) {
         String sql = "DELETE FROM persons WHERE id = ?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -157,14 +159,15 @@ public class FaceDataRepository {
     /**
      * 更新人员的人脸特征向量。
      *
-     * @param personId 人员 ID
-     * @param embedding 512维 float32 特征向量序列化为 byte[]
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            512维 float32 特征向量序列化为 byte[]
      * @return 是否更新成功
      */
     public boolean updateEmbedding(long personId, byte[] embedding) {
         String sql = "UPDATE persons SET embedding=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setBytes(1, embedding);
             ps.setLong(2, personId);
             return ps.executeUpdate() > 0;
@@ -181,8 +184,8 @@ public class FaceDataRepository {
         List<Person> list = new ArrayList<>();
         String sql = "SELECT * FROM persons WHERE embedding IS NOT NULL ORDER BY id";
         try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
                 list.add(mapPerson(rs));
             }
@@ -197,17 +200,17 @@ public class FaceDataRepository {
     /**
      * 创建新会话。
      *
-     * @param session 会话实体（personId 必须已设置，id 会被回填）
+     * @param session
+     *            会话实体（personId 必须已设置，id 会被回填）
      * @return 自增主键 ID，失败返回 -1
      */
     public long insertSession(Session session) {
-        String sql = "INSERT INTO sessions (person_id, start_time, duration_seconds, " +
-                "max_fatigue_index, avg_fatigue_index, total_blink_count, final_state, " +
-                "red_duration_seconds, yellow_duration_seconds, normal_duration_seconds, " +
-                "total_face_detections, no_face_frame_count) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO sessions (person_id, start_time, duration_seconds, "
+                + "max_fatigue_index, avg_fatigue_index, total_blink_count, final_state, "
+                + "red_duration_seconds, yellow_duration_seconds, normal_duration_seconds, "
+                + "total_face_detections, no_face_frame_count) " + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+                PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             if (session.getPersonId() != null) {
                 ps.setLong(1, session.getPersonId());
             } else {
@@ -242,15 +245,13 @@ public class FaceDataRepository {
      * 结束会话：更新 end_time 和聚合统计字段。
      */
     public boolean endSession(Session session) {
-        String sql = "UPDATE sessions SET end_time=?, duration_seconds=?, " +
-                "max_fatigue_index=?, avg_fatigue_index=?, total_blink_count=?, " +
-                "final_state=?, red_duration_seconds=?, yellow_duration_seconds=?, " +
-                "normal_duration_seconds=?, total_face_detections=?, no_face_frame_count=? " +
-                "WHERE id=?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setTimestamp(1, Timestamp.valueOf(
-                    session.getEndTime() != null ? session.getEndTime() : LocalDateTime.now()));
+        String sql = "UPDATE sessions SET end_time=?, duration_seconds=?, "
+                + "max_fatigue_index=?, avg_fatigue_index=?, total_blink_count=?, "
+                + "final_state=?, red_duration_seconds=?, yellow_duration_seconds=?, "
+                + "normal_duration_seconds=?, total_face_detections=?, no_face_frame_count=? " + "WHERE id=?";
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setTimestamp(1,
+                    Timestamp.valueOf(session.getEndTime() != null ? session.getEndTime() : LocalDateTime.now()));
             ps.setLong(2, session.getDurationSeconds());
             ps.setDouble(3, session.getMaxFatigueIndex());
             ps.setDouble(4, session.getAvgFatigueIndex());
@@ -270,12 +271,26 @@ public class FaceDataRepository {
     }
 
     /**
+     * 仅更新会话的 person_id（用于中途关联识别到的人，不覆盖统计数据）。
+     */
+    public boolean updateSessionPersonId(long sessionId, long personId) {
+        String sql = "UPDATE sessions SET person_id=? WHERE id=?";
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, personId);
+            ps.setLong(2, sessionId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            logger.error("updateSessionPersonId 失败", e);
+        }
+        return false;
+    }
+
+    /**
      * 根据 ID 查询会话。
      */
     public Session getSessionById(long id) {
         String sql = "SELECT * FROM sessions WHERE id = ?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -294,8 +309,7 @@ public class FaceDataRepository {
     public List<Session> getSessionsByPerson(long personId) {
         List<Session> list = new ArrayList<>();
         String sql = "SELECT * FROM sessions WHERE person_id = ? ORDER BY start_time DESC";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, personId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -313,8 +327,7 @@ public class FaceDataRepository {
      */
     public boolean deleteSession(long sessionId) {
         String sql = "DELETE FROM sessions WHERE id = ?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
@@ -328,10 +341,12 @@ public class FaceDataRepository {
     /**
      * 缓冲一条 Record，缓冲区满时自动批量写入。
      *
-     * <p>此方法由主循环每帧调用，不会每次都写数据库，
-     * 而是先放入内存缓冲区，攒够 {@link #BATCH_SIZE} 条后一次性 flush。</p>
+     * <p>
+     * 此方法由主循环每帧调用，不会每次都写数据库， 而是先放入内存缓冲区，攒够 {@link #BATCH_SIZE} 条后一次性 flush。
+     * </p>
      *
-     * @param record 检测记录
+     * @param record
+     *            检测记录
      */
     public synchronized void bufferRecord(Record record) {
         recordBuffer.add(record);
@@ -343,8 +358,10 @@ public class FaceDataRepository {
     /**
      * 立即将缓冲区中的所有 Record 批量写入数据库。
      *
-     * <p>使用 PreparedStatement.addBatch() + executeBatch() 减少网络往返，
-     * 写入后清空缓冲区。会话结束或应用退出时必须调用此方法。</p>
+     * <p>
+     * 使用 PreparedStatement.addBatch() + executeBatch() 减少网络往返，
+     * 写入后清空缓冲区。会话结束或应用退出时必须调用此方法。
+     * </p>
      *
      * @return 成功写入的条数
      */
@@ -353,13 +370,12 @@ public class FaceDataRepository {
             return 0;
         }
 
-        String sql = "INSERT INTO records (session_id, timestamp, face_count, primary_ear, " +
-                "ear_valid, fatigue_index, fatigue_state, quality, confidence) " +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO records (session_id, timestamp, face_count, primary_ear, "
+                + "ear_valid, fatigue_index, fatigue_state, quality, confidence) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         int count = 0;
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             conn.setAutoCommit(false); // 关闭自动提交，提升批量写入性能
 
@@ -377,6 +393,7 @@ public class FaceDataRepository {
             }
 
             int[] results = ps.executeBatch();
+            conn.commit(); // 显式提交
             conn.setAutoCommit(true); // 恢复自动提交
 
             for (int r : results) {
@@ -386,15 +403,13 @@ public class FaceDataRepository {
             }
 
             logger.info("批量写入 {} 条记录", count);
+            recordBuffer.clear(); // 仅在成功后清空缓冲区
         } catch (SQLException e) {
             logger.error("flushRecords 失败", e);
-            // 回滚：尝试恢复自动提交
-            try (Connection conn = dbManager.getConnection()) {
-                conn.setAutoCommit(true);
-            } catch (SQLException ignored) {}
+            // 回滚使用同一个连接的 try-with-resources 已关闭，此处仅记录
+            // 连接关闭时未 commit 的事务会自动回滚
         }
 
-        recordBuffer.clear();
         return count;
     }
 
@@ -411,8 +426,7 @@ public class FaceDataRepository {
     public List<Record> getRecordsBySession(long sessionId) {
         List<Record> list = new ArrayList<>();
         String sql = "SELECT * FROM records WHERE session_id = ? ORDER BY timestamp";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
@@ -430,8 +444,7 @@ public class FaceDataRepository {
      */
     public int getRecordCount(long sessionId) {
         String sql = "SELECT COUNT(*) FROM records WHERE session_id = ?";
-        try (Connection conn = dbManager.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, sessionId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -447,8 +460,7 @@ public class FaceDataRepository {
     // ========== 生命周期 ==========
 
     /**
-     * 关闭 Repository：flush 剩余缓冲数据。
-     * 应用退出前必须调用。
+     * 关闭 Repository：flush 剩余缓冲数据。 应用退出前必须调用。
      */
     public void shutdown() {
         int flushed = flushRecords();
@@ -469,20 +481,27 @@ public class FaceDataRepository {
             p.setEmbedding(embBytes);
         }
         Timestamp createdAt = rs.getTimestamp("created_at");
-        if (createdAt != null) p.setCreatedAt(createdAt.toLocalDateTime());
+        if (createdAt != null)
+            p.setCreatedAt(createdAt.toLocalDateTime());
         Timestamp updatedAt = rs.getTimestamp("updated_at");
-        if (updatedAt != null) p.setUpdatedAt(updatedAt.toLocalDateTime());
+        if (updatedAt != null)
+            p.setUpdatedAt(updatedAt.toLocalDateTime());
         return p;
     }
 
     private Session mapSession(ResultSet rs) throws SQLException {
         Session s = new Session();
         s.setId(rs.getLong("id"));
-        s.setPersonId(rs.getLong("person_id"));
+        long personId = rs.getLong("person_id");
+        if (!rs.wasNull()) {
+            s.setPersonId(personId);
+        }
         Timestamp startTime = rs.getTimestamp("start_time");
-        if (startTime != null) s.setStartTime(startTime.toLocalDateTime());
+        if (startTime != null)
+            s.setStartTime(startTime.toLocalDateTime());
         Timestamp endTime = rs.getTimestamp("end_time");
-        if (endTime != null) s.setEndTime(endTime.toLocalDateTime());
+        if (endTime != null)
+            s.setEndTime(endTime.toLocalDateTime());
         s.setDurationSeconds(rs.getLong("duration_seconds"));
         s.setMaxFatigueIndex(rs.getDouble("max_fatigue_index"));
         s.setAvgFatigueIndex(rs.getDouble("avg_fatigue_index"));
@@ -494,7 +513,8 @@ public class FaceDataRepository {
         s.setTotalFaceDetections(rs.getLong("total_face_detections"));
         s.setNoFaceFrameCount(rs.getLong("no_face_frame_count"));
         Timestamp createdAt = rs.getTimestamp("created_at");
-        if (createdAt != null) s.setCreatedAt(createdAt.toLocalDateTime());
+        if (createdAt != null)
+            s.setCreatedAt(createdAt.toLocalDateTime());
         return s;
     }
 
@@ -503,7 +523,8 @@ public class FaceDataRepository {
         r.setId(rs.getLong("id"));
         r.setSessionId(rs.getLong("session_id"));
         Timestamp ts = rs.getTimestamp("timestamp");
-        if (ts != null) r.setTimestamp(ts.toLocalDateTime());
+        if (ts != null)
+            r.setTimestamp(ts.toLocalDateTime());
         r.setFaceCount(rs.getInt("face_count"));
         r.setPrimaryEar(rs.getDouble("primary_ear"));
         r.setEarValid(rs.getBoolean("ear_valid"));

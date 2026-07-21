@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.fatigue.service.audit.AuditEvent;
+import com.fatigue.service.audit.AuditLogger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,10 +16,13 @@ import java.nio.file.*;
 /**
  * 应用配置管理器
  *
- * <p>从项目根目录的 config.json 读取运行时参数，
- * 支持配置热加载（调用 {@link #reload()} 即可重新读取文件）。</p>
+ * <p>
+ * 从项目根目录的 config.json 读取运行时参数， 支持配置热加载（调用 {@link #reload()} 即可重新读取文件）。
+ * </p>
  *
- * <p>配置文件字段说明（JSON 嵌套结构）：
+ * <p>
+ * 配置文件字段说明（JSON 嵌套结构）：
+ * 
  * <pre>
  * camera.index      — 摄像头编号（默认 0）
  * model.path        — 人脸关键点模型文件路径（默认 models/face_mesh.onnx）
@@ -29,8 +34,12 @@ import java.nio.file.*;
  * face.lostTimeout  — 人脸丢失超时帧数（默认 180）
  * </pre>
  *
- * <p>【樊】在 App 启动时调用 {@link #load()}，在"设置"面板中调用 {@link #reload()}。</p>
- * <p>【李】各 Service 通过 {@link #getInstance()} 获取配置值。</p>
+ * <p>
+ * 【樊】在 App 启动时调用 {@link #load()}，在"设置"面板中调用 {@link #reload()}。
+ * </p>
+ * <p>
+ * 【李】各 Service 通过 {@link #getInstance()} 获取配置值。
+ * </p>
  */
 public class AppConfig {
 
@@ -57,7 +66,8 @@ public class AppConfig {
     /** 自动曝光运行时调整值（不持久化，由 AutoExposureService 每帧更新） */
     private volatile int autoExposureAdjustment = 0;
 
-    private AppConfig() {}
+    private AppConfig() {
+    }
 
     /**
      * 获取单例实例。
@@ -70,8 +80,7 @@ public class AppConfig {
     }
 
     /**
-     * 从 config.json 文件加载配置。
-     * 如果文件不存在，使用默认值，并自动生成一份默认配置文件。
+     * 从 config.json 文件加载配置。 如果文件不存在，使用默认值，并自动生成一份默认配置文件。
      */
     public void load() {
         Path configPath = Path.of(CONFIG_FILE);
@@ -79,6 +88,7 @@ public class AppConfig {
             try (Reader reader = Files.newBufferedReader(configPath, StandardCharsets.UTF_8)) {
                 config = JsonParser.parseReader(reader).getAsJsonObject();
                 logger.info("配置已加载: {}", configPath.toAbsolutePath());
+                AuditLogger.getInstance().log(AuditEvent.CONFIG_RELOAD, "path=" + configPath.toAbsolutePath());
             } catch (Exception e) {
                 logger.error("读取配置文件失败，使用默认值", e);
                 config = new JsonObject();
@@ -107,9 +117,14 @@ public class AppConfig {
 
     /** 摄像头亮度补偿（-100 ~ 100，0 为不调整）。自动曝光开启时叠加自动调整值 */
     public int getCameraBrightness() {
-        int manual = getInt("camera", "brightness", 0);
+        int manual = getManualBrightness();
         int total = manual + autoExposureAdjustment;
         return Math.max(-100, Math.min(100, total));
+    }
+
+    /** 原始手动亮度值（不含自动曝光调整），用于设置面板显示 */
+    public int getManualBrightness() {
+        return getInt("camera", "brightness", 0);
     }
 
     /** 人脸关键点模型文件路径 */
@@ -163,8 +178,7 @@ public class AppConfig {
     }
 
     /**
-     * 获取内置报警音效列表。
-     * 返回 Map，key 为显示名称，value 为 classpath 资源路径。
+     * 获取内置报警音效列表。 返回 Map，key 为显示名称，value 为 classpath 资源路径。
      */
     public static java.util.Map<String, String> getBuiltInAlarmSounds() {
         java.util.LinkedHashMap<String, String> sounds = new java.util.LinkedHashMap<>();
@@ -269,6 +283,7 @@ public class AppConfig {
 
     /**
      * 获取点击关闭按钮(×)时的行为。
+     * 
      * @return "minimize_to_tray"=最小化到托盘, "exit"=直接退出, "ask"=每次询问
      */
     public String getCloseBehavior() {
@@ -405,8 +420,7 @@ public class AppConfig {
     }
 
     /**
-     * 将当前内存中的配置写入 config.json 文件。
-     * setter 只修改内存，调用 save() 后才持久化到磁盘。
+     * 将当前内存中的配置写入 config.json 文件。 setter 只修改内存，调用 save() 后才持久化到磁盘。
      */
     public void save() {
         if (config == null) {
@@ -417,6 +431,7 @@ public class AppConfig {
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
             Files.writeString(configPath, gson.toJson(config), StandardCharsets.UTF_8);
             logger.info("配置已保存: {}", configPath.toAbsolutePath());
+            AuditLogger.getInstance().log(AuditEvent.CONFIG_SAVE, "path=" + configPath.toAbsolutePath());
         } catch (IOException e) {
             logger.error("保存配置失败", e);
         }

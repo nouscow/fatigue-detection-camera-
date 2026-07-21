@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Project Rules"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+
+    <description>项目自定义 PMD 规则集 — 聚焦高价值 Bug 检测，排除噪音规则</description>
+
+    <!-- ===== Error Prone: 检测常见 Bug 模式 ===== -->
+    <rule ref="category/java/errorprone.xml">
+        <exclude name="NullAssignment"/>
+        <exclude name="AssignmentInOperand"/>
+        <exclude name="DataflowAnomalyAnalysis"/>
+        <exclude name="AvoidDuplicateLiterals"/>
+        <exclude name="AvoidFieldNameMatchingMethodName"/>
+        <exclude name="AvoidLiteralsInIfCondition"/>
+        <exclude name="ConstructorCallsOverridableMethod"/>
+        <exclude name="BeanMembersShouldSerialize"/>
+    </rule>
+
+    <!-- ===== Best Practices: 检测代码最佳实践 ===== -->
+    <rule ref="category/java/bestpractices.xml">
+        <exclude name="AvoidPrintStackTrace"/>
+        <exclude name="SystemPrintln"/>
+        <exclude name="GuardLogStatement"/>
+        <exclude name="AccessorMethodGeneration"/>
+        <exclude name="AccessorClassGeneration"/>
+    </rule>
+
+    <!-- ===== Performance: 检测性能问题 ===== -->
+    <rule ref="category/java/performance.xml">
+        <exclude name="AvoidInstantiatingObjectsInLoops"/>
+    </rule>
+
+</ruleset>

@@ -6,7 +6,6 @@ import com.fatigue.model.FatigueState;
 import com.fatigue.service.*;
 import com.fatigue.service.alarm.AlarmService;
 import com.fatigue.service.alarm.SoundAlarmHandler;
-import com.fatigue.service.lifecycle.Resettable;
 import com.fatigue.service.lifecycle.ServiceRegistry;
 import com.fatigue.service.pipeline.DetectionPipeline;
 import com.fatigue.service.pipeline.PipelineResult;
@@ -43,14 +42,14 @@ import java.io.File;
 import java.net.URL;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.ResourceBundle;
 
 /**
  * 主控制器 — 视频帧处理、事件分发、UI 绑定
  *
- * <p>这是整个应用的"中枢"，连接 Service 层和 JavaFX UI。
- * 摄像头每一帧的数据流经过这里：
+ * <p>
+ * 这是整个应用的"中枢"，连接 Service 层和 JavaFX UI。 摄像头每一帧的数据流经过这里：
+ * 
  * <pre>
  *   CameraService (Frame)
  *       ↓ onFrame 回调
@@ -66,8 +65,12 @@ import java.util.ResourceBundle;
  * </pre>
  * </p>
  *
- * <p>【樊】此类是你负责的核心文件。所有 UI 组件的绑定和更新都在这里。</p>
- * <p>【注意】UI 更新必须通过 Platform.runLater()，因为摄像头回调在非 UI 线程。</p>
+ * <p>
+ * 【樊】此类是你负责的核心文件。所有 UI 组件的绑定和更新都在这里。
+ * </p>
+ * <p>
+ * 【注意】UI 更新必须通过 Platform.runLater()，因为摄像头回调在非 UI 线程。
+ * </p>
  */
 public class MainController implements Initializable {
 
@@ -211,7 +214,6 @@ public class MainController implements Initializable {
     /** 【Issue #5 修复】当前是否处于演示模式（无摄像头时自动生成模拟数据） */
     private boolean demoMode = false;
 
-
     /** 遮挡提示标签（视频区域叠加层） */
     @FXML
     private Label occlusionHintLabel;
@@ -235,14 +237,10 @@ public class MainController implements Initializable {
 
         // 2. 初始化人脸检测器
         faceDetectorService = new FaceDetectorService();
-        faceDetectorService.init();  // 加载 ONNX 模型和 Haar 级联
+        faceDetectorService.init(); // 加载 ONNX 模型和 Haar 级联
 
-        detectionPipeline = new DetectionPipeline(
-                faceDetectorService,
-                earCalculator,
-                fatigueJudge,
-                autoExposureService
-        );
+        detectionPipeline = new DetectionPipeline(faceDetectorService, earCalculator, fatigueJudge,
+                autoExposureService);
         frameProcessingService = new FrameProcessingService(detectionPipeline, autoExposureService);
         logger.info("DetectionPipeline + FrameProcessingService 已初始化");
 
@@ -254,11 +252,7 @@ public class MainController implements Initializable {
         alarmService.addHandler(new SoundAlarmHandler());
         alarmService.setOnRedTrigger(() -> {
             if (AppConfig.getInstance().isNotificationEnabled()) {
-                NotificationPopup.show(
-                        "疲劳警告！",
-                        "检测到严重疲劳状态，请立即休息！",
-                        FatigueState.RED
-                );
+                NotificationPopup.show("疲劳警告！", "检测到严重疲劳状态，请立即休息！", FatigueState.RED);
             }
             // 调用云端智能体获取建议
             if (agentClient != null && agentClient.isEnabled()) {
@@ -285,10 +279,21 @@ public class MainController implements Initializable {
             faceCountBadge.setText("0");
         }
 
-        // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸由 FXML 的 width/height 指定
+        // 5. 关键点画布鼠标穿透（不拦截点击事件），尺寸跟随父容器动态缩放
         landmarkCanvas.setMouseTransparent(true);
         // 显式确保 Canvas 在 ImageView 之上（防止高频 setImage 时硬件渲染穿透）
         landmarkCanvas.toFront();
+        // 画布尺寸绑定到 videoPane，跟随窗口缩放
+        videoPane.widthProperty().addListener((obs, oldVal, newVal) -> {
+            landmarkCanvas.setWidth(newVal.doubleValue());
+            videoView.setFitWidth(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setWidth(newVal.doubleValue());
+        });
+        videoPane.heightProperty().addListener((obs, oldVal, newVal) -> {
+            landmarkCanvas.setHeight(newVal.doubleValue());
+            videoView.setFitHeight(newVal.doubleValue());
+            if (waveCanvas != null) waveCanvas.setHeight(newVal.doubleValue());
+        });
 
         // 5.1 设置视频文件按钮 tooltip
         if (videoFileButton != null) {
@@ -344,10 +349,8 @@ public class MainController implements Initializable {
         agentClient.setOnError(error -> agentAdvisor.showError(error));
 
         // 10. 初始化独立组件
-        videoRenderer = new VideoRenderer(landmarkCanvas, earCalculator,
-                frameProcessingService, occlusionHintLabel);
-        faceCardManager = new FaceCardManager(faceListPane, earCalculator,
-                fatigueJudge, frameProcessingService);
+        videoRenderer = new VideoRenderer(landmarkCanvas, earCalculator, frameProcessingService, occlusionHintLabel);
+        faceCardManager = new FaceCardManager(faceListPane, earCalculator, fatigueJudge, frameProcessingService);
         networkMonitor = new NetworkMonitor(networkLabel, networkDot);
 
         // 10. 默认自动开启监测
@@ -368,9 +371,8 @@ public class MainController implements Initializable {
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
-                Alert alert = new Alert(Alert.AlertType.WARNING,
-                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
-                    javafx.scene.control.ButtonType.OK);
+                Alert alert = new Alert(Alert.AlertType.WARNING, "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
+                        javafx.scene.control.ButtonType.OK);
                 alert.setTitle("演示模式");
                 alert.setHeaderText(null);
                 alert.showAndWait();
@@ -404,7 +406,9 @@ public class MainController implements Initializable {
     /**
      * 初始化数据库和人脸识别服务（可选模块）。
      *
-     * <p>初始化失败不影响核心监测功能，仅禁用 Session/Record 持久化和人脸识别。</p>
+     * <p>
+     * 初始化失败不影响核心监测功能，仅禁用 Session/Record 持久化和人脸识别。
+     * </p>
      */
     private void initDatabaseAndRecognition(FaceDetectorService faceDetectorService) {
         try {
@@ -435,14 +439,8 @@ public class MainController implements Initializable {
             }
 
             // 重建 DetectionPipeline，注入人脸识别服务
-            detectionPipeline = new DetectionPipeline(
-                    faceDetectorService,
-                    earCalculator,
-                    fatigueJudge,
-                    autoExposureService,
-                    faceRecognitionService,
-                    personRegistry
-            );
+            detectionPipeline = new DetectionPipeline(faceDetectorService, earCalculator, fatigueJudge,
+                    autoExposureService, faceRecognitionService, personRegistry);
             // 同步重建 FrameProcessingService，使其引用新 Pipeline
             frameProcessingService = new FrameProcessingService(detectionPipeline, autoExposureService);
             logger.info("DetectionPipeline 已升级（含人脸识别）");
@@ -457,7 +455,9 @@ public class MainController implements Initializable {
     /**
      * "开始监测" / "停止监测" 按钮点击事件。
      *
-     * <p>在 main.fxml 中通过 onAction="#onToggleMonitor" 绑定。</p>
+     * <p>
+     * 在 main.fxml 中通过 onAction="#onToggleMonitor" 绑定。
+     * </p>
      */
     @FXML
     public void onToggleMonitor() {
@@ -475,6 +475,7 @@ public class MainController implements Initializable {
             faceCardManager.reset();
             fpsFrameCount = 0;
             lastFpsTime = System.currentTimeMillis();
+            long savedMonitorStartTime = monitorStartTime; // 保存用于会话结束统计
             monitorStartTime = 0;
             timeLabel.setText("运行时长: 00:00");
             if (faceCountBadge != null) {
@@ -484,7 +485,7 @@ public class MainController implements Initializable {
 
             // 结束数据库会话，刷新剩余记录
             if (sessionService != null) {
-                sessionService.endCurrentSession(monitorStartTime, fatigueJudge.getCurrentState());
+                sessionService.endCurrentSession(savedMonitorStartTime, fatigueJudge.getCurrentState());
             }
         } else {
             try {
@@ -507,9 +508,8 @@ public class MainController implements Initializable {
                 demoMode = true;
                 toggleButton.setText("停止监测");
                 statusIndicator.setFill(Color.web("#FFFF00")); // 黄色表示演示模式
-                Alert alert = new Alert(Alert.AlertType.WARNING,
-                    "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
-                    javafx.scene.control.ButtonType.OK);
+                Alert alert = new Alert(Alert.AlertType.WARNING, "摄像头启动失败，已进入演示模式\n将显示模拟的人脸检测和疲劳监测数据",
+                        javafx.scene.control.ButtonType.OK);
                 alert.setTitle("演示模式");
                 alert.setHeaderText(null);
                 alert.showAndWait();
@@ -521,7 +521,9 @@ public class MainController implements Initializable {
     /**
      * 应用关闭时的资源清理 — 由 App.stop() 调用。
      *
-     * <p>停止摄像头、释放模型、停止动画定时器、清理音效播放器。</p>
+     * <p>
+     * 停止摄像头、释放模型、停止动画定时器、清理音效播放器。
+     * </p>
      */
     public void shutdown() {
         logger.info("正在清理资源...");
@@ -582,10 +584,14 @@ public class MainController implements Initializable {
     /**
      * 安全清理辅助方法 — 包装单项资源释放，异常不传播。
      *
-     * <p>确保 shutdown() 中一个资源释放失败不会阻止其他资源的释放。</p>
+     * <p>
+     * 确保 shutdown() 中一个资源释放失败不会阻止其他资源的释放。
+     * </p>
      *
-     * @param name 资源名称（用于日志）
-     * @param cleanup 清理操作
+     * @param name
+     *            资源名称（用于日志）
+     * @param cleanup
+     *            清理操作
      */
     private void safeCleanup(String name, Runnable cleanup) {
         try {
@@ -598,7 +604,9 @@ public class MainController implements Initializable {
     /**
      * 配色切换按钮点击事件 — 弹出菜单选择主题。
      *
-     * <p>在 main.fxml 中通过 onAction="#onSwitchTheme" 绑定。</p>
+     * <p>
+     * 在 main.fxml 中通过 onAction="#onSwitchTheme" 绑定。
+     * </p>
      */
     @FXML
     private void onSwitchTheme() {
@@ -635,7 +643,9 @@ public class MainController implements Initializable {
     /**
      * 齿轮设置按钮点击事件 — 打开设置对话框。
      *
-     * <p>在 main.fxml 中通过 onAction="#onOpenSettings" 绑定。</p>
+     * <p>
+     * 在 main.fxml 中通过 onAction="#onOpenSettings" 绑定。
+     * </p>
      */
     @FXML
     private void onOpenSettings() {
@@ -715,11 +725,17 @@ public class MainController implements Initializable {
     /**
      * 处理每一帧的核心逻辑 — 由 CameraService 在非 UI 线程回调。
      *
-     * <p>此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。</p>
+     * <p>
+     * 此方法运行在摄像头线程中，所有 UI 更新必须包裹在 Platform.runLater 中。
+     * </p>
      *
-     * <p>帧处理流程：FrameConverter → FaceDetectorService → EarCalculator → FatigueJudge → Platform.runLater UI 更新</p>
+     * <p>
+     * 帧处理流程：FrameConverter → FaceDetectorService → EarCalculator → FatigueJudge →
+     * Platform.runLater UI 更新
+     * </p>
      *
-     * @param frame 摄像头原始帧
+     * @param frame
+     *            摄像头原始帧
      */
     private void processFrame(org.bytedeco.javacv.Frame frame) {
         try {
@@ -762,7 +778,7 @@ public class MainController implements Initializable {
                     gc.fillText("模拟人脸检测和疲劳监测", 260, 260);
                     videoView.setImage(demoCanvas.snapshot(null, null));
 
-                    videoRenderer.drawEyeLandmarks(faces, demoResult.getRawEar());
+                    videoRenderer.drawEyeLandmarks(faces, null);
                     int demoFaceCount = faceCardManager.updateFaceList(faces, null);
 
                     if (faceCountBadge != null) {
@@ -772,8 +788,8 @@ public class MainController implements Initializable {
                         fpsLabel.setText(String.format("%.1f fps", finalDisplayFps));
                     }
                     if (detected && finalPrimaryFace != null) {
-                        resolutionLabel.setText(String.format("演示: %d×%d",
-                                finalPrimaryFace.getImageWidth(), finalPrimaryFace.getImageHeight()));
+                        resolutionLabel.setText(String.format("演示: %d×%d", finalPrimaryFace.getImageWidth(),
+                                finalPrimaryFace.getImageHeight()));
                     } else {
                         resolutionLabel.setText("演示: 模拟数据");
                     }
@@ -837,8 +853,8 @@ public class MainController implements Initializable {
                     videoView.setImage(fxImage);
                 }
 
-                // 绘制所有人脸的眼部关键点叠加层
-                videoRenderer.drawEyeLandmarks(faces, result.getSmoothedEar());
+                // 绘制所有人脸的眼部关键点叠加层（利用辅助信号校验轮廓可靠性）
+                videoRenderer.drawEyeLandmarks(faces, pipelineResult);
 
                 // 更新多脸监测卡片列表（右侧面板），返回实际展示的卡片数
                 int displayedFaceCount = faceCardManager.updateFaceList(faces, pipelineResult.getFaceIdentities());
@@ -855,8 +871,8 @@ public class MainController implements Initializable {
 
                 // 更新底部分辨率
                 if (detected && primaryFace != null) {
-                    resolutionLabel.setText(String.format("画境: %d×%d",
-                            primaryFace.getImageWidth(), primaryFace.getImageHeight()));
+                    resolutionLabel.setText(
+                            String.format("画境: %d×%d", primaryFace.getImageWidth(), primaryFace.getImageHeight()));
                 }
 
                 // 更新遮挡提示叠加层
@@ -890,7 +906,8 @@ public class MainController implements Initializable {
      * 底部状态栏数据源模式标签更新。
      */
     private void updateSourceModeLabel() {
-        if (sourceModeLabel == null) return;
+        if (sourceModeLabel == null)
+            return;
         if (activeSource == videoFileService) {
             sourceModeLabel.setText("离线演示");
             sourceModeLabel.setTextFill(Color.web("#C3AED6"));
@@ -901,8 +918,7 @@ public class MainController implements Initializable {
     }
 
     /**
-     * 工具栏视频文件选择按钮点击事件。
-     * 弹出文件选择器，加载视频文件并切换到离线演示模式。
+     * 工具栏视频文件选择按钮点击事件。 弹出文件选择器，加载视频文件并切换到离线演示模式。
      */
     @FXML
     private void onSelectVideoFile() {
@@ -926,7 +942,8 @@ public class MainController implements Initializable {
             owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
         }
         File selected = fc.showOpenDialog(owner);
-        if (selected == null) return;
+        if (selected == null)
+            return;
 
         // 停止当前数据源
         boolean wasRunning = activeSource.isRunning();
@@ -971,7 +988,7 @@ public class MainController implements Initializable {
 
     private void initWaveAnimation() {
         // 创建波纹画布并添加到 videoPane
-        waveCanvas = new Canvas(640, 480);
+        waveCanvas = new Canvas(1, 1);
         videoPane.getChildren().add(waveCanvas);
         StackPane.setMargin(waveCanvas, new Insets(0)); // 全屏贴合
 
@@ -997,8 +1014,7 @@ public class MainController implements Initializable {
 
                     // 绘制波浪线
                     for (int x = 0; x <= waveCanvas.getWidth(); x += 5) {
-                        double y = waveCanvas.getHeight() / 2 +
-                                  amplitude * Math.sin(x * frequency + timeOffset);
+                        double y = waveCanvas.getHeight() / 2 + amplitude * Math.sin(x * frequency + timeOffset);
 
                         if (x == 0) {
                             gc.moveTo(x, y);

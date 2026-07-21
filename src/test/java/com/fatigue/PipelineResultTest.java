@@ -42,14 +42,11 @@ class PipelineResultTest {
     /**
      * Build a standard PipelineResult using the full 11-arg constructor.
      */
-    private static PipelineResult fullResult(List<FaceLandmarks> faces, double avgEar,
-                                              boolean valid, FaceQuality quality,
-                                              double fatigueIdx, FatigueState state,
-                                              double threshold, double conf,
-                                              double smoothedEar, Person person,
-                                              Map<Integer, Person> faceIdentities) {
-        return new PipelineResult(faces, avgEar, valid, quality, fatigueIdx, state,
-                threshold, conf, smoothedEar, person, faceIdentities);
+    private static PipelineResult fullResult(List<FaceLandmarks> faces, double avgEar, boolean valid,
+            FaceQuality quality, double fatigueIdx, FatigueState state, double threshold, double conf,
+            double smoothedEar, Person person, Map<Integer, Person> faceIdentities) {
+        return new PipelineResult(faces, avgEar, valid, quality, fatigueIdx, state, threshold, conf, smoothedEar,
+                person, faceIdentities);
     }
 
     // ==================================================================
@@ -151,8 +148,8 @@ class PipelineResultTest {
         @DisplayName("smoothedEar defaults to 0.0")
         void smoothedEarDefaultsToZero() {
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 42.0, FatigueState.YELLOW, 0.2, 0.9);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
+                    0.2, 0.9);
             assertEquals(0.0, result.getSmoothedEar(), 1e-9);
         }
 
@@ -160,8 +157,8 @@ class PipelineResultTest {
         @DisplayName("identifiedPerson is null")
         void identifiedPersonIsNull() {
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 42.0, FatigueState.YELLOW, 0.2, 0.9);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
+                    0.2, 0.9);
             assertNull(result.getIdentifiedPerson());
         }
 
@@ -169,8 +166,8 @@ class PipelineResultTest {
         @DisplayName("faceIdentities is empty")
         void faceIdentitiesIsEmpty() {
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 42.0, FatigueState.YELLOW, 0.2, 0.9);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
+                    0.2, 0.9);
             assertTrue(result.getFaceIdentities().isEmpty());
         }
 
@@ -178,8 +175,8 @@ class PipelineResultTest {
         @DisplayName("all basic fields are set correctly")
         void basicFieldsAreCorrect() {
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.MEDIUM));
-            PipelineResult result = new PipelineResult(faces, 0.22, true,
-                    FaceQuality.MEDIUM, 55.5, FatigueState.RED, 0.19, 0.85);
+            PipelineResult result = new PipelineResult(faces, 0.22, true, FaceQuality.MEDIUM, 55.5, FatigueState.RED,
+                    0.19, 0.85);
 
             assertEquals(1, result.getDetectedFaces().size());
             assertEquals(0.22, result.getAverageEar(), 1e-9);
@@ -205,8 +202,8 @@ class PipelineResultTest {
         void identifiedPersonReturnsProvidedPerson() {
             Person person = new Person("Alice");
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 30.0, FatigueState.NORMAL, 0.2, 0.9, person);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 30.0, FatigueState.NORMAL,
+                    0.2, 0.9, person);
 
             assertEquals(person, result.getIdentifiedPerson());
         }
@@ -216,8 +213,8 @@ class PipelineResultTest {
         void faceIdentitiesIsEmpty() {
             Person person = new Person("Bob");
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 30.0, FatigueState.NORMAL, 0.2, 0.9, person);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 30.0, FatigueState.NORMAL,
+                    0.2, 0.9, person);
 
             assertTrue(result.getFaceIdentities().isEmpty());
         }
@@ -227,8 +224,8 @@ class PipelineResultTest {
         void smoothedEarDefaultsToZero() {
             Person person = new Person("Charlie");
             List<FaceLandmarks> faces = List.of(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = new PipelineResult(faces, 0.25, true,
-                    FaceQuality.HIGH, 30.0, FatigueState.NORMAL, 0.2, 0.9, person);
+            PipelineResult result = new PipelineResult(faces, 0.25, true, FaceQuality.HIGH, 30.0, FatigueState.NORMAL,
+                    0.2, 0.9, person);
 
             assertEquals(0.0, result.getSmoothedEar(), 1e-9);
         }
@@ -254,8 +251,8 @@ class PipelineResultTest {
             identities.put(0, person0);
             identities.put(1, person1);
 
-            PipelineResult result = fullResult(faces, 0.21, true, FaceQuality.HIGH,
-                    67.8, FatigueState.RED, 0.18, 0.92, 0.19, person0, identities);
+            PipelineResult result = fullResult(faces, 0.21, true, FaceQuality.HIGH, 67.8, FatigueState.RED, 0.18, 0.92,
+                    0.19, person0, identities);
 
             assertEquals(2, result.getDetectedFaces().size());
             assertEquals(0.21, result.getAverageEar(), 1e-9);
@@ -278,10 +275,8 @@ class PipelineResultTest {
             Person p1 = new Person("B");
             Map<Integer, Person> identities = Map.of(0, p0, 1, p1);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.18, p0, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.18, p0, identities);
 
             assertEquals(p0, result.getIdentifiedPersonFor(0));
             assertEquals(p1, result.getIdentifiedPersonFor(1));
@@ -299,18 +294,16 @@ class PipelineResultTest {
         @Test
         @DisplayName("null faces sets noFace to true")
         void nullFacesMeansNoFace() {
-            PipelineResult result = fullResult(null, 0.0, false,
-                    FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                    0.0, 0.0, 0.0, null, null);
+            PipelineResult result = fullResult(null, 0.0, false, FaceQuality.INVALID, 0.0, FatigueState.NORMAL, 0.0,
+                    0.0, 0.0, null, null);
             assertTrue(result.isNoFace());
         }
 
         @Test
         @DisplayName("null faces returns empty list from getDetectedFaces (not null)")
         void nullFacesReturnsEmptyList() {
-            PipelineResult result = fullResult(null, 0.0, false,
-                    FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                    0.0, 0.0, 0.0, null, null);
+            PipelineResult result = fullResult(null, 0.0, false, FaceQuality.INVALID, 0.0, FatigueState.NORMAL, 0.0,
+                    0.0, 0.0, null, null);
             assertNotNull(result.getDetectedFaces());
             assertTrue(result.getDetectedFaces().isEmpty());
         }
@@ -318,9 +311,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("empty faces list sets noFace to true")
         void emptyFacesMeansNoFace() {
-            PipelineResult result = fullResult(Collections.emptyList(), 0.0, false,
-                    FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                    0.0, 0.0, 0.0, null, null);
+            PipelineResult result = fullResult(Collections.emptyList(), 0.0, false, FaceQuality.INVALID, 0.0,
+                    FatigueState.NORMAL, 0.0, 0.0, 0.0, null, null);
             assertTrue(result.isNoFace());
         }
     }
@@ -335,20 +327,16 @@ class PipelineResultTest {
         @Test
         @DisplayName("null quality defaults to FaceQuality.INVALID")
         void nullQualityDefaultsToInvalid() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, null, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, null, 10.0,
+                    FatigueState.NORMAL, 0.2, 0.8, 0.0, null, null);
             assertEquals(FaceQuality.INVALID, result.getBestFaceQuality());
         }
 
         @Test
         @DisplayName("null state defaults to FatigueState.NORMAL")
         void nullStateDefaultsToNormal() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, null,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, null, 0.2, 0.8, 0.0, null, null);
             assertEquals(FatigueState.NORMAL, result.getFatigueState());
         }
     }
@@ -367,10 +355,8 @@ class PipelineResultTest {
             Person mapPerson = new Person("MapPerson");
             Map<Integer, Person> identities = Map.of(0, mapPerson);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, fieldPerson, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, fieldPerson, identities);
 
             assertEquals(mapPerson, result.getIdentifiedPerson());
         }
@@ -382,10 +368,8 @@ class PipelineResultTest {
             Person otherPerson = new Person("OtherPerson");
             Map<Integer, Person> identities = Map.of(1, otherPerson);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, fieldPerson, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, fieldPerson, identities);
 
             assertEquals(fieldPerson, result.getIdentifiedPerson());
         }
@@ -393,10 +377,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("returns null when both field and map have no person")
         void returnsNullWhenBothEmpty() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, null, null);
 
             assertNull(result.getIdentifiedPerson());
         }
@@ -418,9 +400,8 @@ class PipelineResultTest {
             faces.add(lowFace);
             faces.add(highFace);
 
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL, 0.2, 0.8,
+                    0.0, null, null);
 
             assertSame(highFace, result.getBestFace());
         }
@@ -434,9 +415,8 @@ class PipelineResultTest {
             faces.add(invalidFace);
             faces.add(mediumFace);
 
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.MEDIUM, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.MEDIUM, 10.0, FatigueState.NORMAL, 0.2,
+                    0.8, 0.0, null, null);
 
             assertSame(mediumFace, result.getBestFace());
         }
@@ -450,9 +430,8 @@ class PipelineResultTest {
             faces.add(face1);
             faces.add(face2);
 
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.MEDIUM, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.MEDIUM, 10.0, FatigueState.NORMAL, 0.2,
+                    0.8, 0.0, null, null);
 
             // When ordinals are equal, max() returns the first encountered
             assertSame(face1, result.getBestFace());
@@ -461,9 +440,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("returns null when no faces detected")
         void returnsNullWhenNoFaces() {
-            PipelineResult result = fullResult(Collections.emptyList(), -1.0, false,
-                    FaceQuality.INVALID, 0.0, FatigueState.NORMAL,
-                    0.0, 0.0, 0.0, null, null);
+            PipelineResult result = fullResult(Collections.emptyList(), -1.0, false, FaceQuality.INVALID, 0.0,
+                    FatigueState.NORMAL, 0.0, 0.0, 0.0, null, null);
 
             assertNull(result.getBestFace());
         }
@@ -481,9 +459,8 @@ class PipelineResultTest {
             faces.add(highFace);
             faces.add(mediumFace);
 
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL, 0.2, 0.8,
+                    0.0, null, null);
 
             assertSame(highFace, result.getBestFace());
         }
@@ -499,10 +476,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("isRedState returns true for RED state")
         void isRedStateTrue() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.15, true, FaceQuality.HIGH, 75.0, FatigueState.RED,
-                    0.2, 0.9, 0.14, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.15, true, FaceQuality.HIGH,
+                    75.0, FatigueState.RED, 0.2, 0.9, 0.14, null, null);
 
             assertTrue(result.isRedState());
             assertFalse(result.isYellowState());
@@ -512,10 +487,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("isYellowState returns true for YELLOW state")
         void isYellowStateTrue() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 45.0, FatigueState.YELLOW,
-                    0.2, 0.9, 0.18, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    45.0, FatigueState.YELLOW, 0.2, 0.9, 0.18, null, null);
 
             assertFalse(result.isRedState());
             assertTrue(result.isYellowState());
@@ -525,10 +498,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("isNormalState returns true for NORMAL state")
         void isNormalStateTrue() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.25, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.9, 0.23, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.25, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.9, 0.23, null, null);
 
             assertFalse(result.isRedState());
             assertFalse(result.isYellowState());
@@ -548,13 +519,11 @@ class PipelineResultTest {
         void detectedFacesUnmodifiable() {
             List<FaceLandmarks> faces = new ArrayList<>();
             faces.add(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL, 0.2, 0.8,
+                    0.0, null, null);
 
             List<FaceLandmarks> returned = result.getDetectedFaces();
-            assertThrows(UnsupportedOperationException.class,
-                    () -> returned.add(faceWithQuality(FaceQuality.LOW)));
+            assertThrows(UnsupportedOperationException.class, () -> returned.add(faceWithQuality(FaceQuality.LOW)));
         }
 
         @Test
@@ -564,14 +533,11 @@ class PipelineResultTest {
             Map<Integer, Person> identities = new HashMap<>();
             identities.put(0, person);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, person, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, person, identities);
 
             Map<Integer, Person> returned = result.getFaceIdentities();
-            assertThrows(UnsupportedOperationException.class,
-                    () -> returned.put(1, new Person("Intruder")));
+            assertThrows(UnsupportedOperationException.class, () -> returned.put(1, new Person("Intruder")));
         }
 
         @Test
@@ -579,9 +545,8 @@ class PipelineResultTest {
         void originalListModificationDoesNotAffectResult() {
             List<FaceLandmarks> faces = new ArrayList<>();
             faces.add(faceWithQuality(FaceQuality.HIGH));
-            PipelineResult result = fullResult(faces, 0.2, true,
-                    FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(faces, 0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL, 0.2, 0.8,
+                    0.0, null, null);
 
             // Modify the original list
             faces.add(faceWithQuality(FaceQuality.LOW));
@@ -597,10 +562,8 @@ class PipelineResultTest {
             Map<Integer, Person> identities = new HashMap<>();
             identities.put(0, person);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, person, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, person, identities);
 
             // Modify the original map
             identities.put(1, new Person("Added"));
@@ -621,9 +584,8 @@ class PipelineResultTest {
         @DisplayName("toString contains face count")
         void toStringContainsFaceCount() {
             PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH), faceWithQuality(FaceQuality.LOW)),
-                    0.2, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
-                    0.2, 0.8, 0.18, null, null);
+                    List.of(faceWithQuality(FaceQuality.HIGH), faceWithQuality(FaceQuality.LOW)), 0.2, true,
+                    FaceQuality.HIGH, 42.0, FatigueState.YELLOW, 0.2, 0.8, 0.18, null, null);
 
             String str = result.toString();
             assertTrue(str.contains("faces=2"), "toString should contain face count");
@@ -632,10 +594,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("toString contains quality info")
         void toStringContainsQuality() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
-                    0.2, 0.8, 0.18, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    42.0, FatigueState.YELLOW, 0.2, 0.8, 0.18, null, null);
 
             String str = result.toString();
             assertTrue(str.contains("HIGH"), "toString should contain quality name");
@@ -644,10 +604,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("toString contains state label")
         void toStringContainsStateLabel() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 42.0, FatigueState.YELLOW,
-                    0.2, 0.8, 0.18, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    42.0, FatigueState.YELLOW, 0.2, 0.8, 0.18, null, null);
 
             String str = result.toString();
             // FatigueState.YELLOW.getLabel() = "轻度疲劳"
@@ -678,9 +636,8 @@ class PipelineResultTest {
             Map<Integer, Person> identities = Map.of(0, p0, 1, p1);
 
             PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH), faceWithQuality(FaceQuality.MEDIUM)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, p0, identities);
+                    List.of(faceWithQuality(FaceQuality.HIGH), faceWithQuality(FaceQuality.MEDIUM)), 0.2, true,
+                    FaceQuality.HIGH, 10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, p0, identities);
 
             assertEquals(p0, result.getIdentifiedPersonFor(0));
             assertEquals(p1, result.getIdentifiedPersonFor(1));
@@ -692,10 +649,8 @@ class PipelineResultTest {
             Person p0 = new Person("Driver");
             Map<Integer, Person> identities = Map.of(0, p0);
 
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, p0, identities);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, p0, identities);
 
             assertNull(result.getIdentifiedPersonFor(5));
         }
@@ -703,10 +658,8 @@ class PipelineResultTest {
         @Test
         @DisplayName("returns null when faceIdentities is empty")
         void returnsNullWhenIdentitiesEmpty() {
-            PipelineResult result = fullResult(
-                    List.of(faceWithQuality(FaceQuality.HIGH)),
-                    0.2, true, FaceQuality.HIGH, 10.0, FatigueState.NORMAL,
-                    0.2, 0.8, 0.0, null, null);
+            PipelineResult result = fullResult(List.of(faceWithQuality(FaceQuality.HIGH)), 0.2, true, FaceQuality.HIGH,
+                    10.0, FatigueState.NORMAL, 0.2, 0.8, 0.0, null, null);
 
             assertNull(result.getIdentifiedPersonFor(0));
         }
