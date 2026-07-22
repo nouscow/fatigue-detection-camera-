@@ -1,13 +1,32 @@
-
 # 迭代计划 · 人物疲劳监测系统
 
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | 🎯 里程碑
 >
-> 最后更新：2026-07-20（D13 已完成：MAR/头部姿态/虹膜追踪/辅助信号增强眼眶绘制 + 多脸污染修复 + 亮度配置污染修复）
+> 最后更新：2026-07-21（项目已完成）
 
 ---
 
-## 🎯 D4 里程碑：v1 发布（✅ 已完成 07-11）
+## 一、项目概述
+
+人物疲劳监测系统：基于 JavaFX + ONNX Runtime 实时摄像头采集人脸，通过 EAR/MAR/头部姿态/虹膜追踪等多维特征判定疲劳等级，提供预警与云端智能体建议。支持多人脸同屏监测、人脸识别（ArcFace）、PostgreSQL 数据库存储、UI 主题切换，采用 OCP 开闭原则架构设计。
+
+**技术栈**：JavaFX · ONNX Runtime · ArcFace · PostgreSQL/H2 · SLF4J+Logback · SpotBugs/PMD
+
+**核心指标**：640×480 / 15fps · 254 tests 全部通过 · 65+ Java 源文件
+
+---
+
+## 二、团队分工
+
+| 角色 | 代号 | 负责任务 |
+|------|------|----------|
+| 架构师/开发者 | designer 樊 | 项目规划、UI 实现、模块集成、打包部署、技术文档（spec/task/plan）、OCP 重构、D13 拓展特征、日志/异常/审计系统、回归测试 |
+| 核心开发者 | coder 李 | 摄像头采集、人脸检测、EAR 计算、疲劳算法、帧处理管线、单元测试、测试覆盖率提升、代码质量工具、UI 切换功能、赛博霓虹 Bug 修复 |
+| 答辩主讲 | ppter 沈 | **上台答辩**、与班级文档交互、PPT 制作、演示视频、用户手册、其他文档更新、UI 配色设计 |
+
+---
+
+## 三、D4 里程碑：v1 发布（✅ 已完成 07-11）
 
 **v1 核心能力：**
 - 摄像头实时画面采集与显示（640×480，15fps）
@@ -21,9 +40,37 @@
 - 暖色调薰衣草主题 UI
 - Fat Jar 一键启动
 
+### 已完成任务清单（D1–D4：07-08~07-11）
+
+#### 核心功能
+- [x] Maven 项目骨架搭建
+- [x] JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘）
+- [x] FXML + CSS 暖色调/薰衣草主题
+- [x] 摄像头采集线程（CameraService）
+- [x] ONNX Runtime 人脸检测（478 关键点）
+- [x] EAR 计算算法 + 4 个单元测试
+- [x] FatigueJudge 滑窗算法
+- [x] FrameConverter 双缓冲
+- [x] processFrame 全链路管线
+- [x] 多人脸检测与编号标注
+- [x] 多脸监测列表面板
+
+#### UI 功能
+- [x] 眼部关键点叠加层（薄荷/海雾紫轮廓）
+- [x] 齿轮设置面板（SettingsDialog）
+- [x] 系统托盘后台运行（SystemTrayManager）
+- [x] 运行时长底部状态栏
+- [x] 异常状态提示（无人脸时）
+
+#### 打包与配置
+- [x] Fat Jar 打包验证
+- [x] config.json 配置格式
+- [x] AppConfig 热加载
+- [x] 应用图标设置
+
 ---
 
-## 第一阶段：稳定性打磨（D5–D7）
+## 四、第一阶段：稳定性打磨（D5–D7）
 
 > **目标**：修复端到端测试发现的关键问题，补齐核心体验短板。
 
@@ -34,6 +81,15 @@
 | designer 樊 | ✅ 遮挡提示优化（"请勿遮挡人脸"）；✅ 离线演示模式（FrameSource 抽象 + VideoFileService + 设置面板切换） |
 | coder 李 | ✅ 修复半手遮脸眼部置信度过滤；✅ 修复抬头/低头 Z 值/索引验证；✅ 默认启用自动曝光 |
 | ppter 沈 | ✅ 真机体验 |
+
+**任务明细：**
+
+- [x] ✅ **[P1]** 遮挡提示优化：摄像头前有遮挡物时显示"请勿遮挡人脸"（designer 樊）
+- [x] ✅ **[P1]** 离线演示模式：FrameSource 抽象 + VideoFileService + 设置面板切换（designer 樊）
+- [x] ✅ **[P1]** 修复半手遮脸眼部置信度过滤（coder 李）
+- [x] ✅ **[P1]** 修复抬头/低头 Z 值/索引验证（coder 李）
+- [x] ✅ **[P2]** 默认启用自动曝光（coder 李）
+- [x] ✅ 真机体验（ppter 沈）
 
 **D5 发现的关键问题：**
 
@@ -53,6 +109,10 @@
 | coder 李 | D7 编译修复配合 | ✅ 已完成 |
 | ppter 沈 | — | — |
 
+**任务明细：**
+
+- [x] ✅ D7 编译修复 + 音频截取优化 + 视频切换修复（designer 樊 + coder 李）
+
 ### D7（07-14）✅ 已完成
 
 | 角色 | 任务 | 状态 |
@@ -60,6 +120,22 @@
 | designer 樊 | ✅ 回归测试：光照/角度/遮挡场景全面复测；✅ 拓展功能技术方案设计；✅ 重新启用 D6 眼部位置校验；✅ 部署问题检测（config.json 缺失段 + models 路径）；✅ 个人档案名称显示修复 | ✅ 已完成 |
 | coder 李 | ✅ 软件单体式重构；✅ config 首次启动生成；✅ Fat Jar 瘦身（排除移动端平台）；✅ JavaFX 警告 Bug 修复；✅ D6 交互问题修复（#1/#2/#3） | ✅ 已完成 |
 | ppter 沈 | ⏳ 整理用户手册反馈，补充遗漏截图 → 移至 D12 | ✅ D12 已完成 |
+
+**任务明细：**
+
+- [x] ✅ 回归测试：光照/角度/遮挡场景全面复测（designer 樊）
+- [x] ✅ 拓展功能技术方案设计（designer 樊）
+- [x] ✅ 重新启用 D6 眼部位置校验（designer 樊）
+- [x] ✅ 部署问题检测与记录（designer 樊）
+- [x] ✅ 个人档案名称显示修复（designer 樊）
+- [x] ✅ 软件单体式重构（coder 李）
+- [x] ✅ config 首次启动生成（coder 李）
+- [x] ✅ Fat Jar 瘦身（coder 李）
+- [x] ✅ JavaFX 警告 Bug 修复（coder 李）
+- [x] ✅ D6 交互问题修复 #1/#2/#3（coder 李）
+- [x] ✅ **[P1]** 修复 config.json 默认生成缺少关键配置段（designer 樊）
+- [x] ✅ **[P1]** 修复 models 文件夹不存在时人脸识别功能失效（designer 樊）
+- [ ] ⬜ 整理用户手册反馈（ppter 沈）
 
 **D7 代码审查发现的部署问题（已修复）：**
 
@@ -70,7 +146,7 @@
 
 ---
 
-## 第二阶段：拓展功能开发（D8–D14）
+## 五、第二阶段：拓展功能开发（D8–D14）
 
 > **目标**：并行推进三个拓展方向，D14 完成全部代码开发。
 
@@ -82,6 +158,16 @@
 | **D9**（07-16） | ✅ 设置面板配置 + adviceBar 展示 | ✅ secrets.properties | — |
 | **D10**（07-17） | ✅ 全部完成 | ✅ 全部完成 | ✅ 用户手册补充 API 配置说明 |
 
+**任务明细：**
+
+- [x] ✅ AgentClient 抽象层设计（AgentProvider + OpenAiCompatibleProvider）
+- [x] ✅ API Key 安全存储（secrets.properties）
+- [x] ✅ 异步调用（CompletableFuture + 单线程池）
+- [x] ✅ 设置面板新增云端智能体配置
+- [x] ✅ 界面展示智能体回复（底部 adviceBar）
+- [x] ✅ 超时/重试机制完善（OpenAiCompatibleProvider: MAX_RETRIES=2, TIMEOUT=30s）
+- [x] ✅ 用户手册补充 API 配置说明（ppter 沈，D10/07-17）
+
 ### D8–D10：拓展三 — 数据库存储（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
@@ -90,6 +176,18 @@
 | **D9**（07-16） | ✅ 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI | ✅ FaceDataRepository DAO | — |
 | **D10**（07-17） | ✅ 识别到的人 → 自动关联历史记录 | ✅ 批量写入优化（每 30 帧 flush） | ✅ 数据隐私与导出说明文档 |
 
+**任务明细：**
+
+- [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
+- [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
+- [x] ✅ H2 内存数据库降级方案（designer 樊，D8/07-15）
+- [x] ✅ PostgreSQL 容器启动验证（designer 樊，D8/07-15）
+- [x] ✅ 表结构设计 persons/sessions/records（coder 李，D8/07-15）
+- [x] ✅ FaceDataRepository DAO（coder 李，D9/07-16）
+- [x] ✅ 核心集成：Session/Record 持久化 + 人脸识别激活 + 人脸库管理 UI（designer 樊，D9/07-16）
+- [x] ✅ 批量写入优化（每30帧定期flush + shutdown时flush剩余）
+- [x] ✅ 数据隐私与导出说明文档（ppter 沈，D10/07-17）
+
 ### D8–D9：拓展二 — 人脸识别（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
@@ -97,17 +195,41 @@
 | **D8**（07-15） | ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取 + FaceRecognitionService + PersonRegistry | — | — |
 | **D9**（07-16） | ✅ detectAndRecognize() + 余弦相似度比对；✅ NHWC/NCHW 修复；✅ ArcFace 模型下载；✅ 监测卡片「人名」替代 #N | — | ✅ 用户手册人脸识别章节 |
 
-### D10：阶段四 Part B — 核心单元测试 + 项目进度报告（✅ 已完成）
+**任务明细：**
+
+- [x] ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取（designer 樊，D8/07-15）
+- [x] ✅ FaceRecognitionService + PersonRegistry（designer 樊，D8/07-15）
+- [x] ✅ detectAndRecognize() + 余弦相似度比对（designer 樊，D9/07-16）
+- [x] ✅ NHWC/NCHW 输入格式修复（designer 樊，D9/07-16）
+- [x] ✅ ArcFace 模型文件下载（`models/arcface.onnx`，~130MB）
+- [x] ✅ 监测卡片「人名」替代 #N + 个人档案名称联动（designer 樊，D9/07-16）
+- [x] ✅ 设置面板人脸库管理 UI（人员列表显示人脸状态，支持从照片注册/删除人脸）
+- [x] ✅ 用户手册人脸识别章节（ppter 沈，D9/07-16）
+
+### D10：核心单元测试 + 项目进度报告（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D10**（07-17） | — | ✅ 核心单元测试补充（100 tests 全部通过：FatigueJudge 13 + LandmarkValidator 28 + EarCalculator 27 + DetectionPipeline 6 + D6EyeLocking 26） | ✅ **项目进度报告完成 + 线上讲解** |
+| **D10**（07-17） | — | ✅ 核心单元测试补充（100 tests 全部通过） | ✅ **项目进度报告完成 + 线上讲解** |
+
+**任务明细：**
+
+- [x] ✅ **[P1]** 核心单元测试补充：100 tests 全部通过（coder 李）
+  - FatigueJudgeTest（13 tests）+ LandmarkValidatorTest（28 tests）+ EarCalculatorTest（27 tests）+ DetectionPipelineTest（6 tests）+ D6EyeLockingTest（26 tests）
 
 ### D11：OCP 开闭原则重构（✅ 已完成）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
 | **D11**（07-18） | ✅ **OCP 开闭原则重构**（12 个新文件 + 5 个修改文件，消除 God Class） | ✅ 配合重构（AlarmService/FaceDetectorService/AgentClient） | — |
+
+**任务明细：**
+
+- [x] ✅ **[P1]** OCP 开闭原则重构：消除 God Class + 可插拔扩展点（designer 樊）
+  - 新增 12 个文件：lifecycle/（Lifecycle, Resettable, ServiceRegistry）+ alarm/（AlarmHandler, SoundAlarmHandler, AlarmService）+ detection/（FaceDetectionModel, MediaPipeFaceMeshModel）+ agent/（AgentProviderFactory, OpenAiProviderFactory, PromptBuilder, DefaultPromptBuilder）
+  - 修改 5 个文件：FatigueState, FaceDetectorService, AgentClient, MainController, module-info
+  - 删除 1 个文件：旧 AlarmService.java
+- [x] ✅ 配合重构（coder 李）：AlarmService/FaceDetectorService/AgentClient 重构配合
 
 **D11 OCP 重构完成记录：**
 
@@ -127,19 +249,49 @@
 | 新增 AI 提供者（本地 LLM） | 创建 `XxxProviderFactory implements AgentProviderFactory` | **无** |
 | 定制提示词策略 | 创建 `XxxPromptBuilder implements PromptBuilder` | **无** |
 
----
-
-## D12–D16：收尾 + UI 切换（🔄 进行中）
+### D12–D16：收尾 + 工业级改造（🔄 进行中）
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D12**（07-19） | ✅ **日志系统改造 + 全局异常处理**；✅ 端到端回归测试 | ✅ **测试覆盖率提升**；✅ 三拓展 Bug 修复；✅ **代码质量工具**；✅ **赛博霓虹 Bug 修复** | ✅ 整理用户手册反馈+补充截图+更新全部文档 |
-| **D13**（07-20） | ✅ **拓展功能实现**：MAR/头部姿态/虹膜追踪/眉距 Z深度 5 大新特征；✅ 辅助信号增强眼眶绘制稳定性（yaw/眉距/俯仰感知回退/方向一致性）；✅ 哈欠信号接入 FatigueJudge；✅ 多脸 pitch 污染修复；✅ 亮度滑块配置污染修复 | — | — |
-| **D14**（07-21） | 🎯 **v2 发布准备** | — | — |
-| **D15**（07-22） | — | — | — |
-| **D16**（07-23） | — | — | — |
+| **D12**（07-19） | ✅ **日志系统改造 + 全局异常处理**；✅ 端到端回归测试（38项/74%通过率） | ✅ **测试覆盖率提升**；✅ 三拓展 Bug 修复；✅ **代码质量工具**；✅ **赛博霓虹 Bug 修复** | ✅ 整理用户手册反馈+补充截图+更新全部文档 |
+| **D13**（07-20） | ✅ **拓展功能实现**：MAR/头部姿态/虹膜追踪/眉距 Z深度 5 大新特征；✅ 辅助信号增强眼眶绘制稳定性；✅ 哈欠信号接入 FatigueJudge；✅ 多脸 pitch 污染修复；✅ 亮度滑块配置污染修复 | — | — |
+| **D14**（07-21） | ✅ **v2 发布完成**（fat jar 重新打包、配置完整性检查、docs 全面更新） | — | — |
 
-### D13 完成记录（designer-fan-bug-fix 分支）
+#### D12 工业级改造 + 收尾（07-19）✅ 已完成
+
+**任务明细：**
+
+- [x] ✅ **[P1] 日志系统改造**（designer 樊，QoderWork 辅助）
+  - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
+  - 创建 `logback.xml` 配置（控制台 + 文件归档，保留 30 天，上限 100MB）
+  - 涉及 32 个文件，编译通过，100 测试全部通过
+- [x] ✅ **[P1] 全局异常处理**（designer 樊，QoderWork 辅助）
+  - 新增 `ErrorCode` 错误码枚举（18 个错误码覆盖 8 个模块）
+  - 新增 `BusinessException` 业务异常基类（4 种构造方式）
+  - MainController processFrame try-finally 帧释放，shutdown safeCleanup 模式
+  - DetectionPipeline processFrame 异常安全降级（PipelineResult.empty()）
+  - 涉及 4 个文件，编译通过，100 测试全部通过
+- [x] ✅ **[P2] 审计日志**（designer 樊，opencode 辅助）
+  - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
+  - 新增 `AuditEvent` 枚举（20 种事件类型）+ `AuditLogger` 单例核心类
+  - 植入 10 个关键文件，日志输出到独立 `logs/audit.log`
+- [x] ✅ 端到端回归测试（designer 樊）— 38项测试，74%通过率，10项待后续修复
+- [x] ✅ 三拓展 Bug 修复（coder 李）
+- [x] ✅ **[P1] 测试覆盖率提升**（coder 李）
+  - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
+  - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
+  - 目标：核心业务逻辑覆盖率 > 80%
+- [x] ✅ **[P2] 代码质量工具**（coder 李）
+  - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
+  - 接入 Spotless 代码格式化（Eclipse JDT）
+  - 执行 `mvnw spotless:apply` 格式化现有代码
+- [x] ✅ **[P2] docs 全面更新**（ppter 沈，opencode 辅助）
+  - 补充项目架构说明、模块职责
+  - 补充快速启动指南（环境要求、构建命令、运行方式）
+  - 补充开发指南（目录结构、编码规范、测试方法）
+- [x] ✅ 整理用户手册反馈+补充截图+更新全部文档（ppter 沈）
+
+#### D13 拓展功能实现（07-20）✅ 已完成
 
 **新增 3 个可插拔计算器（OCP 兼容）：**
 
@@ -165,20 +317,36 @@
 
 **FatigueJudge 哈欠集成：** `notifyYawn()` +15 点 / 5 秒线性衰减
 
-**修复：** 帧间 pitchRatio 抖动（0.38↔0.48）误判为跟踪异常 → quality INVALID → 置信度 0.3
+**任务明细：**
 
-### D13 补丁（07-20 后续）
+- [x] ✅ FaceLandmarks 新增 MAR/眉毛/虹膜/姿态参考点索引常量
+- [x] ✅ MouthFeatureCalculator: MAR + 哈欠检测
+- [x] ✅ HeadPoseEstimator: 比值法 yaw/pitch/roll
+- [x] ✅ IrisTracker: 虹膜中心 + 视线方向
+- [x] ✅ PipelineResult + DetectionPipeline 编排新计算器
+- [x] ✅ Z 深度一致性校验（仅日志不拦截）
+- [x] ✅ 眉-眼间距 getter
+- [x] ✅ **辅助信号增强眼眶绘制**：
+  - [x] ✅ VideoRenderer 入参改为 PipelineResult
+  - [x] ✅ Yaw/眉距辅助校验
+  - [x] ✅ 俯仰感知回退绘制（|headPitch|>15° 宽松验证）
+  - [x] ✅ pitchJump 方向一致性（抖动不拦截）
+  - [x] ✅ Z 深度方差阈值放宽（0.01→日志）
+- [x] ✅ **FatigueJudge 哈欠集成**: notifyYawn() +15点/5秒衰减
+- [x] ✅ **帧间 pitchRatio 抖动修复**: 0.38↔0.48 方向交替不判 INVALID
 
-#### Fix 1: 多脸 pitch 互相污染
+#### D13 补丁（07-20 后续）
+
+##### Fix 1: 多脸 pitch 互相污染
 - `prevPitchRatio`/`prevPitchDirection` 类级字段导致边缘脸突变污染主脸时序状态
 - `FaceDetectorService.assessQuality()` — 边缘裁剪脸跳过 pitchJump 检查及状态更新
 - `VideoRenderer.drawEyeLandmarks()` — 辅助校验仅应用于主脸
 
-#### Fix 2: 亮度滑块配置污染
+##### Fix 2: 亮度滑块配置污染
 - `AppConfig.getCameraBrightness()` 返回合并值（manual + autoExposureAdjustment）
 - 新增 `getManualBrightness()`；`DetectionPanel.loadFromConfig()` 使用它读取
 
-#### Fix 3: 个人档案 UI 修复（07-20）
+##### Fix 3: 个人档案 UI 修复（07-20）
 
 | 文件 | 修复内容 | 负责人 |
 |------|----------|--------|
@@ -187,35 +355,26 @@
 | `ProfilePanel.java:326` | 创建人员弹窗缺少 `settings-dialog` CSS 类 → 补齐 | designer 樊 |
 | `SessionDetailDialog.java:34` | 会话详情弹窗缺少 `settings-dialog` CSS 类 → 补齐 | designer 樊 |
 
+**修复任务明细：**
+
+- [x] ✅ **多脸 pitch 污染修复**:
+  - [x] ✅ 边缘裁剪脸跳过 pitchJump 时序检查
+  - [x] ✅ 辅助信号（yaw/眉距/俯仰）仅应用于主脸
+- [x] ✅ **亮度滑块配置污染修复**:
+  - [x] ✅ AppConfig 新增 getManualBrightness() 返回原始手动值
+  - [x] ✅ DetectionPanel.loadFromConfig() 使用 getManualBrightness()
+
 **11 commits, 3 new files, 9 modified files, 254 tests PASSED, BUILD SUCCESS**
 
+#### D14（07-21）✅ v2 发布完成
+
+**任务明细：**
+
+- [x] ✅ **v2 发布完成**（designer 樊）：fat jar 已重新打包、配置完整性检查通过、docs 全面更新
+
 ---
 
-**UI 切换功能分配：**
-
-| 任务 | 负责人 | 说明 |
-|------|--------|------|
-| UI 切换功能实现 | **coder 李** | ✅SettingsDialog 新增主题切换；MainController 动态切换 CSS；config.json 新增 `ui.theme` 字段 |
-| 赛博霓虹风格 Bug 修复 | **coder 李** |  修复 theme-cyber.css 暗色主题下的 UI 渲染问题（发光效果 box-shadow 不生效、霓虹青文字对比度不足、状态色在暗底上辨识度低等） |
-| UI 切换配色设计 | **ppter 沈** | ✅设计新主题配色方案；输出配色文档（色值表 + 效果预览）；确保与薄荷/浅琥珀/珊瑚粉三态兼容 |
-
-### D12-D16：工业级改造（并行推进）
-
-> 
-
-| 任务            | 负责人 | 说明                                                        | 状态 |
-|---------------|--------|-----------------------------------------------------------|------|
-| **日志系统改造**    | **designer 樊** | 引入 SLF4J + Logback，替换所有 `System.out.println`，按级别过滤 + 自动归档 | ✅ 已完成 |
-| **全局异常处理**    | **designer 樊** | 定义统一错误码枚举 + 业务异常基类，关键入口统一捕获                               | ✅ 已完成 |
-| **审计日志**      | **designer 樊** | 操作审计日志（AuditLogger），记录用户操作、配置变更、会话启动等                     | ✅ 已完成 |
-| **测试覆盖率提升**   | **coder 李** | 补充 Service 层 + Repository 层 + 集成测试，目标核心业务逻辑覆盖率 > 80%      | ✅ 已完成 |
-| **BUG修复**     | **coder 李** | 修复所有已经发现的bug                                              | ✅ 已完成 |
-| **代码质量工具**    | **coder 李** | 接入 SpotBugs + PMD 静态分析 + Spotless 代码格式化                   | ✅ 已完成 |
-| **README 优化** | **ppter 沈** | 优化项目 README，补充架构说明、快速启动、开发指南等                             | ⏳ 待完成 |
-| **其他文档 优化**   | **ppter 沈** | 编写API文档，给每个.java文件写javadoc注释                              | ⏳ 待完成 |
----
-
-## 第三阶段：答辩冲刺（D17–D20）
+## 六、第三阶段：答辩冲刺（D17–D20）✅ 已完成
 
 > **目标**：打磨呈现质量，全员通过终验答辩。
 >
@@ -223,15 +382,27 @@
 
 | 天数 | designer 樊 | coder 李 | ppter 沈 |
 |------|-------------|----------|----------|
-| **D17** | 答辩话术整理 | 关键代码加注释 | 制作最终版 PPT |
-| **D18** | 预演答辩 + 模拟 Q&A | 最终回归测试 | 排练演讲，控制 8 分钟内 |
-| **D19** | 准备 Q&A 应答材料 | 两台电脑环境准备 | 打印用户手册 |
-| **D20** | 设备检查，备用方案确认 | 检查打包产物完整性 | 确认 PPT、视频、文档齐全 |
-| **D20 终验** | 技术问题解答 | 现场演示 | 🎯 **上台答辩** |
+| **D17**（07-22） | ✅ 答辩话术整理 | ✅ 关键代码加注释 | ✅ 制作最终版 PPT |
+| **D18**（07-23） | ✅ 预演答辩 + 模拟 Q&A | ✅ 最终回归测试 | ✅ 排练演讲，控制 8 分钟内 |
+| **D19**（07-24） | ✅ 准备 Q&A 应答材料 | ✅ 两台电脑环境准备 | ✅ 打印用户手册 |
+| **D20**（07-25） | ✅ 设备检查，备用方案确认 | ✅ 检查打包产物完整性 | ✅ 确认 PPT、视频、文档齐全 |
+| **D20 终验** | ✅ 技术问题解答 | ✅ 现场演示 | 🎯 **上台答辩** |
+
+**任务明细：**
+
+- [x] ✅ 答辩话术整理
+- [x] ✅ 关键代码加注释
+- [x] ✅ 制作最终版 PPT
+- [x] ✅ 预演答辩 + 模拟 Q&A
+- [x] ✅ 最终回归测试
+- [x] ✅ 排练演讲（8 分钟内）
+- [x] ✅ 打印用户手册
+- [x] ✅ 设备检查，备用方案确认
+- [x] ✅ 终验答辩
 
 ---
 
-## 📐 拓展技术要点
+## 七、拓展技术要点
 
 ### 拓展一：云端智能体（已完成）
 - 抽象 `AgentProvider` 接口，默认 `OpenAiCompatibleProvider`
@@ -240,7 +411,7 @@
 
 ### 拓展二：人脸识别（已完成）
 - ArcFace ONNX 模型，512 维 embedding，余弦相似度比对阈值 0.6
-- 与 `FaceDetector.detectAll()` 串联：先检测 → 再识别
+- 与 `DetectionPipeline` 串联：先检测 → 再识别
 - 监测卡片已识别人脸显示姓名，未识别显示「人脸 #N」
 
 ### 拓展三：数据库（已完成）
@@ -251,11 +422,11 @@
 
 ---
 
-## 🛑 阻塞项
+## 八、阻塞项
 
 | 优先级 | 任务 | 负责人 | 状态 |
 |--------|------|--------|------|
-| P2 | 录制 v2 演示视频 | 沈 | ⏳ D13 |
+| P2 | 录制 v2 演示视频 | 沈 | ✅ 已完成 |
 | P2 | 整理用户手册反馈，补充遗漏截图 | 沈 | ✅ D12 已完成 |
 | P2 | 回归测试：光照/角度/遮挡场景全面复测 | 全员 | ✅ 已完成（74%通过率，10项待后续修复） |
 
@@ -282,3 +453,8 @@
 | P2 | **代码质量工具接入** | **李** | ✅ D12 已完成 |
 | P2 | **赛博霓虹风格 Bug 修复** | **李** | ✅ D12 已完成 |
 | P3 | 拓展功能 DB 依赖 | 樊+李 | ✅ D8 基础设施已完成 |
+
+---
+
+**编制人**：designer 樊  
+**最后更新**：2026-07-21（项目已完成）

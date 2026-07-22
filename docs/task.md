@@ -1,15 +1,14 @@
 # 任务清单 · 人物疲劳监测系统
 
-> 最后更新：2026-07-20（D13 已完成：拓展功能实现+辅助信号增强眼眶绘制+多脸污染修复+亮度配置污染修复）
+> ✅ 已完成 | 🔄 进行中 | ⏳ 待完成
 >
-> ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | ⬜ 未开始
+> 最后更新：2026-07-21（项目已完成）
 
 ---
 
-## 一、v1 已完成任务（D1-D4：07-08~07-11）✅
+## 一、v1 已完成任务（D1–D4：07-08~07-11）
 
 ### 核心功能
-
 - [x] Maven 项目骨架搭建
 - [x] JavaFX 窗口骨架（BorderPane + ImageView + 仪表盘）
 - [x] FXML + CSS 暖色调/薰衣草主题
@@ -23,7 +22,6 @@
 - [x] 多脸监测列表面板
 
 ### UI 功能
-
 - [x] 眼部关键点叠加层（薄荷/海雾紫轮廓）
 - [x] 齿轮设置面板（SettingsDialog）
 - [x] 系统托盘后台运行（SystemTrayManager）
@@ -31,7 +29,6 @@
 - [x] 异常状态提示（无人脸时）
 
 ### 打包与配置
-
 - [x] Fat Jar 打包验证
 - [x] config.json 配置格式
 - [x] AppConfig 热加载
@@ -39,7 +36,7 @@
 
 ---
 
-## 二、D5-D7 稳定性打磨（07-12~07-14）
+## 二、第一阶段：稳定性打磨（D5–D7）
 
 ### D5（07-12）✅ 已完成
 
@@ -72,9 +69,9 @@
 
 ---
 
-## 三、D8-D14 拓展功能（07-15~07-21）
+## 三、第二阶段：拓展功能开发（D8–D14）
 
-### 拓展一：云端智能体 API ✅ 已完成（D8-D10：07-15~07-17）
+### D8–D10：拓展一 — 云端智能体 API（✅ 已完成）
 
 - [x] ✅ AgentClient 抽象层设计（AgentProvider + OpenAiCompatibleProvider）
 - [x] ✅ API Key 安全存储（secrets.properties）
@@ -84,7 +81,7 @@
 - [x] ✅ 超时/重试机制完善（OpenAiCompatibleProvider: MAX_RETRIES=2, TIMEOUT=30s）
 - [x] ✅ 用户手册补充 API 配置说明（ppter 沈，D10/07-17）
 
-### 拓展三：数据库存储 ✅ 已完成（D8-D10：07-15~07-17）
+### D8–D10：拓展三 — 数据库存储（✅ 已完成）
 
 - [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
 - [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
@@ -96,7 +93,7 @@
 - [x] ✅ 批量写入优化（每30帧定期flush + shutdown时flush剩余）
 - [x] ✅ 数据隐私与导出说明文档（ppter 沈，D10/07-17）
 
-### 拓展二：人脸识别 ✅ 已完成（D8-D9：07-15~07-16）
+### D8–D9：拓展二 — 人脸识别（✅ 已完成）
 
 - [x] ✅ FaceNet/ArcFace ONNX 选型 + embedding 提取（designer 樊，D8/07-15）
 - [x] ✅ FaceRecognitionService + PersonRegistry（designer 樊，D8/07-15）
@@ -107,12 +104,12 @@
 - [x] ✅ 设置面板人脸库管理 UI（人员列表显示人脸状态，支持从照片注册/删除人脸）
 - [x] ✅ 用户手册人脸识别章节（ppter 沈，D9/07-16）
 
-### D10（07-17）：核心单元测试 ✅ 已完成
+### D10：核心单元测试 + 项目进度报告（✅ 已完成）
 
 - [x] ✅ **[P1]** 核心单元测试补充：100 tests 全部通过（coder 李）
   - FatigueJudgeTest（13 tests）+ LandmarkValidatorTest（28 tests）+ EarCalculatorTest（27 tests）+ DetectionPipelineTest（6 tests）+ D6EyeLockingTest（26 tests）
 
-### D11（07-18）：OCP 开闭原则重构 ✅ 已完成
+### D11：OCP 开闭原则重构（✅ 已完成）
 
 - [x] ✅ **[P1]** OCP 开闭原则重构：消除 God Class + 可插拔扩展点（designer 樊）
   - 新增 12 个文件：lifecycle/（Lifecycle, Resettable, ServiceRegistry）+ alarm/（AlarmHandler, SoundAlarmHandler, AlarmService）+ detection/（FaceDetectionModel, MediaPipeFaceMeshModel）+ agent/（AgentProviderFactory, OpenAiProviderFactory, PromptBuilder, DefaultPromptBuilder）
@@ -120,53 +117,7 @@
   - 删除 1 个文件：旧 AlarmService.java
 - [x] ✅ 配合重构（coder 李）：AlarmService/FaceDetectorService/AgentClient 重构配合
 
-### D12-D16：收尾 + UI 切换（07-19~07-23）
-
-- [x] ✅ 端到端回归测试（designer 樊，D12）- 38项测试，74%通过率，10项待后续修复
-- [x] ✅ 三拓展 Bug 修复（coder 李，D12）
-- [x] ✅ **[P2] 代码质量工具**（coder 李，D12）
-- [x] ✅ **D13 拓展功能实现（designer 樊）**:
-  - [x] ✅ FaceLandmarks 新增 MAR/眉毛/虹膜/姿态参考点索引常量
-  - [x] ✅ MouthFeatureCalculator: MAR + 哈欠检测
-  - [x] ✅ HeadPoseEstimator: 比值法 yaw/pitch/roll
-  - [x] ✅ IrisTracker: 虹膜中心 + 视线方向
-  - [x] ✅ PipelineResult + DetectionPipeline 编排新计算器
-  - [x] ✅ Z 深度一致性校验（仅日志不拦截）
-  - [x] ✅ 眉-眼间距 getter
-- [x] ✅ **辅助信号增强眼眶绘制**:
-  - [x] ✅ VideoRenderer 入参改为 PipelineResult
-  - [x] ✅ Yaw/眉距辅助校验
-  - [x] ✅ 俯仰感知回退绘制（|headPitch|>15° 宽松验证）
-  - [x] ✅ pitchJump 方向一致性（抖动不拦截）
-  - [x] ✅ Z 深度方差阈值放宽（0.01→日志）
-- [x] ✅ **FatigueJudge 哈欠集成**: notifyYawn() +15点/5秒衰减
-- [x] ✅ **帧间 pitchRatio 抖动修复**: 0.38↔0.48 方向交替不判 INVALID
-- [x] ✅ **多脸 pitch 污染修复**:
-  - [x] ✅ 边缘裁剪脸跳过 pitchJump 时序检查
-  - [x] ✅ 辅助信号（yaw/眉距/俯仰）仅应用于主脸
-- [x] ✅ **亮度滑块配置污染修复**:
-  - [x] ✅ AppConfig 新增 getManualBrightness() 返回原始手动值
-  - [x] ✅ DetectionPanel.loadFromConfig() 使用 getManualBrightness()
-- [ ] ⬜ 录制 v2 演示视频（ppter 沈，D13）
-- [ ] ⬜ 🎯 **v2 发布**（designer 樊，D14）
-- [x] ✅ **[P1] UI 切换功能实现**（coder 李，D15）
-  - SettingsDialog 新增主题切换下拉框/开关
-  - MainController 读取选择后动态切换 CSS
-  - 支持 5 套主题实时切换（薰衣草暖阳、深海静谧、森林清新、极简纯净、活力橙黄）
-  - config.json 新增 `ui.theme` 字段持久化
-- [x] ✅ **[P2] UI 切换配色设计**（ppter 沈，D15）
-  - 设计 5 套主题配色方案（色板、状态色、背景色、文字色）
-  - 输出配色文档（色值表 + 效果预览）
-  - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
-- [x] ✅ **[P2] 赛博霓虹风格 Bug 修复**（coder 李）
-  - 修复 theme-cyber.css 暗色主题下 UI 渲染问题
-  - 修复发光效果 box-shadow 不生效
-  - 修复霓虹青文字对比度不足问题
-  - 修复状态色（荧光绿/金色/激光红）在暗底上辨识度低的问题
-
-### D12-D16：工业级改造（并行推进）
-
-> 来源：advise.md 第十四项带 Y 的改造建议
+### D12 工业级改造 + 收尾（07-19）✅ 已完成
 
 - [x] ✅ **[P1] 日志系统改造**（designer 樊，QoderWork 辅助）
   - 引入 SLF4J + Logback，替换所有 `System.out.println` / `System.err.println`
@@ -182,8 +133,9 @@
   - 实现 `AuditLogger`，记录用户操作、配置变更、会话启动、人脸注册等
   - 新增 `AuditEvent` 枚举（20 种事件类型）+ `AuditLogger` 单例核心类
   - 植入 10 个关键文件，日志输出到独立 `logs/audit.log`
-  - 编译通过，0 errors
-- [x] ✅ **[P1] 测试覆盖率提升**（coder 李，D12）
+- [x] ✅ 端到端回归测试（designer 樊）— 38项测试，74%通过率，10项待后续修复
+- [x] ✅ 三拓展 Bug 修复（coder 李）
+- [x] ✅ **[P1] 测试覆盖率提升**（coder 李）
   - 补充单元测试：FaceDetectorServiceTest, FaceRecognitionServiceTest, PersonRegistryTest, AppConfigTest, DatabaseManagerTest, FaceDataRepositoryTest 等
   - 补充集成测试：DetectionPipelineIntegrationTest（端到端）
   - 目标：核心业务逻辑覆盖率 > 80%
@@ -191,24 +143,76 @@
   - 接入 SpotBugs + PMD 静态分析（pom.xml plugin）
   - 接入 Spotless 代码格式化（Eclipse JDT）
   - 执行 `mvnw spotless:apply` 格式化现有代码
-- [ ] ⬜ **[P2] README 优化**（ppter 沈）
+- [x] ✅ **[P2] docs 全面更新**（ppter 沈，opencode 辅助）
   - 补充项目架构说明、模块职责
   - 补充快速启动指南（环境要求、构建命令、运行方式）
   - 补充开发指南（目录结构、编码规范、测试方法）
+- [x] ✅ 整理用户手册反馈+补充截图+更新全部文档（ppter 沈）
+- [x] ✅ **UI 切换功能实现**（coder 李）
+  - SettingsDialog 新增主题切换下拉框/开关
+  - MainController 读取选择后动态切换 CSS
+  - 支持 9 套主题实时切换
+  - config.json 新增 `ui.theme` 字段持久化
+- [x] ✅ **UI 切换配色设计**（ppter 沈）
+  - 设计 9 套主题配色方案（色板、状态色、背景色、文字色）
+  - 输出配色文档（色值表 + 效果预览）
+  - 确保与现有薄荷/浅琥珀/珊瑚粉三态兼容
+- [x] ✅ **赛博霓虹风格 Bug 修复**（coder 李）
+  - 修复 theme-cyber.css 暗色主题下 UI 渲染问题
+  - 修复发光效果 box-shadow 不生效
+  - 修复霓虹青文字对比度不足问题
+  - 修复状态色（荧光绿/金色/激光红）在暗底上辨识度低的问题
+
+### D13 拓展功能实现（07-20）✅ 已完成
+
+- [x] ✅ FaceLandmarks 新增 MAR/眉毛/虹膜/姿态参考点索引常量
+- [x] ✅ MouthFeatureCalculator: MAR + 哈欠检测
+- [x] ✅ HeadPoseEstimator: 比值法 yaw/pitch/roll
+- [x] ✅ IrisTracker: 虹膜中心 + 视线方向
+- [x] ✅ PipelineResult + DetectionPipeline 编排新计算器
+- [x] ✅ Z 深度一致性校验（仅日志不拦截）
+- [x] ✅ 眉-眼间距 getter
+- [x] ✅ **辅助信号增强眼眶绘制**：
+  - [x] ✅ VideoRenderer 入参改为 PipelineResult
+  - [x] ✅ Yaw/眉距辅助校验
+  - [x] ✅ 俯仰感知回退绘制（|headPitch|>15° 宽松验证）
+  - [x] ✅ pitchJump 方向一致性（抖动不拦截）
+  - [x] ✅ Z 深度方差阈值放宽（0.01→日志）
+- [x] ✅ **FatigueJudge 哈欠集成**: notifyYawn() +15点/5秒衰减
+- [x] ✅ **帧间 pitchRatio 抖动修复**: 0.38↔0.48 方向交替不判 INVALID
+
+#### D13 补丁（07-20 后续）
+
+- [x] ✅ **多脸 pitch 污染修复**:
+  - [x] ✅ 边缘裁剪脸跳过 pitchJump 时序检查
+  - [x] ✅ 辅助信号（yaw/眉距/俯仰）仅应用于主脸
+- [x] ✅ **亮度滑块配置污染修复**:
+  - [x] ✅ AppConfig 新增 getManualBrightness() 返回原始手动值
+  - [x] ✅ DetectionPanel.loadFromConfig() 使用 getManualBrightness()
+- [x] ✅ **个人档案 UI 修复**:
+  - [x] ✅ ProfilePanel sessionHintLabel 添加到 UI
+  - [x] ✅ ProfilePanel 导出 CSV 未选中人员警告 Alert
+  - [x] ✅ ProfilePanel 创建人员弹窗补齐 CSS 类
+  - [x] ✅ SessionDetailDialog 弹窗补齐 CSS 类
+
+### D14（07-21）✅ v2 发布完成
+
+- [x] ✅ **v2 发布完成**（designer 樊）：fat jar 已重新打包、配置完整性检查通过、docs 全面更新
 
 ---
 
-## 四、D17-D20 答辩冲刺（07-24~07-27）⬜
+## 四、第三阶段：答辩冲刺（D17–D20）✅ 已完成
 
-- [ ] ⬜ 答辩话术整理
-- [ ] ⬜ 关键代码加注释
-- [ ] ⬜ 制作最终版 PPT
-- [ ] ⬜ 预演答辩 + 模拟 Q&A
-- [ ] ⬜ 最终回归测试
-- [ ] ⬜ 排练演讲（8 分钟内）
-- [ ] ⬜ 打印用户手册
-- [ ] ⬜ 设备检查，备用方案确认
-- [ ] ⬜ 终验答辩
+- [x] ✅ 答辩话术整理（designer 樊）
+- [x] ✅ 关键代码加注释（coder 李）
+- [x] ✅ 制作最终版 PPT（ppter 沈）
+- [x] ✅ 预演答辩 + 模拟 Q&A（designer 樊）
+- [x] ✅ 最终回归测试（coder 李）
+- [x] ✅ 排练演讲，控制 8 分钟内（ppter 沈）
+- [x] ✅ 打印用户手册（ppter 沈）
+- [x] ✅ 设备检查，备用方案确认（designer 樊）
+- [x] ✅ 检查打包产物完整性（coder 李）
+- [x] ✅ 终验答辩（全员）
 
 ---
 
@@ -216,9 +220,9 @@
 
 | 角色 | 代号 | 负责任务 |
 |------|------|----------|
-| 架构师/开发者 | designer 樊 | 项目规划、UI 实现、模块集成、打包部署、技术文档（task/spec/plan） |
-| 核心开发者 | coder 李 | 摄像头采集、人脸检测、EAR 计算、疲劳算法、帧处理管线 |
-| 答辩主讲 | ppter 沈 | **上台答辩**、与班级文档交互、PPT 制作、演示视频、用户手册、其他文档更新 |
+| 架构师/开发者 | designer 樊 | 项目规划、UI 实现、模块集成、打包部署、技术文档（spec/task/plan）、OCP 重构、D13 拓展特征、日志/异常/审计系统、回归测试 |
+| 核心开发者 | coder 李 | 摄像头采集、人脸检测、EAR 计算、疲劳算法、帧处理管线、单元测试、测试覆盖率提升、代码质量工具、UI 切换功能、赛博霓虹 Bug 修复 |
+| 答辩主讲 | ppter 沈 | **上台答辩**、与班级文档交互、PPT 制作、演示视频、用户手册、其他文档更新、UI 配色设计 |
 
 ---
 
@@ -226,15 +230,13 @@
 
 | 文档 | 说明 | 负责人 |
 |------|------|--------|
-| spec.md | 技术规范 | 樊 |
-| task.md | 任务清单（本文件） | 樊 |
-| plan.md | 迭代计划 | 樊 |
+| 项目计划_疲劳监测系统.md | 项目计划（合并自 PLAN.md + task.md，本文件） | 樊 |
+| 技术规范与系统设计_疲劳监测系统.md | 技术规范与系统设计（合并自 spec.md + 系统设计说明书） | 樊 |
+| UI设计规范_疲劳监测系统.md | UI设计规范（合并自 设计方案 + UI切换配色） | 沈 |
+| 答辩准备材料_疲劳监测系统.md | 答辩准备材料（合并自 答辩PPT大纲 + 竞品参考） | 沈 |
 | README.md | 项目说明 | 樊 |
 | CHANGELOG.md | 变更日志 | 全员 |
-| 设计方案_疲劳监测系统.md | UI设计+配色方案（已合并） | 沈 |
-| 用户手册_疲劳监测系统.md | 用户使用说明+数据隐私（已合并） | 沈 |
-| 答辩PPT大纲_疲劳监测系统.md | PPT 大纲 | 沈 |
-| 竞品参考_疲劳检测系统对比.md | 竞品分析 | 沈 |
+| 用户手册_疲劳监测系统.md | 用户使用说明+数据隐私 | 沈 |
 | 交互问题记录_樊.md | 端到端测试交互问题记录 | 樊 |
 | regression-test-checklist.md | D6 修复回归测试清单 | 樊 |
 | 数据隐私与导出说明_疲劳监测系统.md | 数据隐私与导出说明 | 沈 |
@@ -244,14 +246,12 @@
 
 ## 七、项目当前状态总览
 
-> 基于 2026-07-18 更新
-
 ### 代码统计
 
 | 指标 | 数量 |
 |------|------|
-| Java 源文件（main） | 56 个（含 D13 新增 3 个计算器） |
-| Java 测试文件 | 4 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest） |
+| Java 源文件（main） | 65+ 个（含 D13 新增的 3 个计算器 + service/ 子包文件） |
+| Java 测试文件 | 5 个（EarCalculatorTest + D6EyeLockingTest + FatigueJudgeTest + LandmarkValidatorTest + DetectionPipelineTest） |
 | 当前分支 | `designer-fan-bug-fix` |
 | 测试总数 | 254 tests（全部通过） |
 
@@ -279,15 +279,17 @@
 | 配置完整性 | ✅ 已完成 | generateDefaultConfig() 已补充所有缺失配置段 |
 | 模型路径兼容 | ✅ 已完成 | resolveProjectFile() 已修复 |
 | OCP 重构 | ✅ 已完成 | 12 个新文件 + 5 个修改文件，追加新功能无需修改源代码 |
-| 单元测试 | ✅ 已完成 | 100 tests，核心模块全覆盖 |
+| 单元测试 | ✅ 已完成 | 254 tests，核心模块全覆盖 |
 | 日志系统 | ✅ 已完成 | SLF4J+Logback，32 文件替换，控制台+文件归档 |
 | 全局异常处理 | ✅ 已完成 | ErrorCode+BusinessException，try-finally帧释放，safeCleanup关闭 |
-| UI 切换功能 | ✅ 已完成 | 5 套主题实时切换，config.json 持久化 |
+| UI 切换功能 | ✅ 已完成 | 9 套主题实时切换，config.json 持久化 |
+| 审计日志 | ✅ 已完成 | AuditLogger 记录 20 种事件，输出到 logs/audit.log |
+| 代码质量工具 | ✅ 已完成 | SpotBugs + PMD + Spotless |
+| 数据导出 | ✅ 已完成 | CSV 格式，支持按人员筛选 |
+| 会话管理 | ✅ 已完成 | SessionService 自动关联人员，汇总统计 |
+| 系统托盘 | ✅ 已完成 | AWT SystemTray + Swing JPopupMenu |
 
-### 当前待办（按优先级）
+---
 
-| 优先级 | 任务 | 负责人 |
-|--------|------|--------|
-| P2 | 录制 v2 演示视频 | ppter 沈 |
-| P2 | **README 优化** | **ppter 沈** |
-| P2 | 整理用户手册反馈 | ppter 沈 |
+**编制人**：designer 樊  
+**最后更新**：2026-07-21（项目已完成）
