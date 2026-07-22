@@ -456,5 +456,76 @@
 
 ---
 
+## 九、贡献指南
+
+### 开发工作流
+
+1. 从 `develop` 分支切出特性 / 修复分支。
+2. 编码并补充必要的 Javadoc 与单元测试。
+3. 本地验证：`mvn clean compile` 与 `mvn test` 均通过。
+4. 若修改了接口、配置项或 UI，同步更新相关文档（README / 用户手册 / spec.md / task.md）。
+5. 在 `CHANGELOG.md` 顶部追加一条变更记录。
+6. 提交（遵循提交信息规范）并发起 Pull Request 到 `develop`。
+7. 至少一名其他成员 Code Review 通过后合并。
+
+### 编码规范
+
+- **语言与版本**：Java 17，避免使用高于 17 的语法特性；源文件统一 UTF-8 编码。
+- **包结构**：严格使用 `com.fatigue.{controller, service, model, config, db, util, exception}`。
+- **日志**：统一使用 SLF4J + Logback，禁止 `System.out.println`。
+- **命名**：类名 `PascalCase`，方法 / 变量 `camelCase`，常量 `UPPER_SNAKE_CASE`。
+- **注释与文档**：公开类 / 方法写 Javadoc；关键算法注明负责人【樊】/【李】。
+- **资源管理**：JavaCV / ONNX 原生对象必须 `close()` / `release()`，禁止持有悬挂指针。
+- **线程模型**：摄像头采集在独立线程，UI 更新统一通过 `Platform.runLater()`。
+- **格式化**：缩进 4 空格，行宽 120 字符，Spotless 自动格式化。
+
+### 分支策略
+
+| 分支 | 用途 |
+|------|------|
+| `main` | 稳定可发布版本，仅通过 PR 从 `develop` 合并 |
+| `develop` | 集成开发分支，所有特性最终汇入此处 |
+| `feature/xxx` | 新功能，从 `develop` 切出 |
+| `fix/xxx` | Bug 修复，从 `develop` 切出 |
+| `docs/xxx` | 文档更新，纯文档变更 |
+
+### 提交信息规范
+
+```
+<type>(<scope>): <subject>
+```
+
+| type | 含义 |
+|------|------|
+| `feat` | 新功能 |
+| `fix` | Bug 修复 |
+| `docs` | 文档变更 |
+| `refactor` | 重构（不改变外部行为） |
+| `test` | 新增 / 修改测试 |
+| `style` | 代码格式（不影响逻辑） |
+| `chore` | 构建 / 依赖 / 杂项 |
+
+示例：
+
+```
+feat(service): 新增多人脸 detectAll 推理
+fix(detector): 修复 RectVector 原生指针悬挂导致的 JVM 崩溃
+docs(readme): 补充安装步骤与使用示例
+```
+
+### 代码质量工具
+
+| 工具 | 版本 | 用途 | 命令 |
+|------|------|------|------|
+| SpotBugs | 4.8.5.0 | 字节码静态分析，检测 Bug 模式 | `mvn spotbugs:check` |
+| PMD | 3.23.0 (PMD 7.0.0) | 源码级静态分析 | `mvn pmd:check` |
+| Spotless | 2.43.0 | 代码格式化（Eclipse JDT） | `mvn spotless:apply` |
+
+配置文件：
+- `config/pmd/pmd-ruleset.xml` — PMD 自定义规则集
+- `config/spotless/eclipse-java-formatter.xml` — Eclipse 格式化配置（4 空格缩进，120 字符行宽）
+
+---
+
 **编制人**：designer 樊  
 **最后更新**：2026-07-21（项目已完成）
