@@ -341,8 +341,8 @@ opencv_project/
 ```
 
 ## 安装步骤
+[点击跳转github仓库](https://github.com/nouscow/fatigue-detection-camera-)有v1的msi安装包
 
-> 📦 **v1 安装包**：可直接下载 [FatigueDetection-1.0.0.msi](relase/FatigueDetection-1.0.0.msi) 进行安装（仅限 Windows）。
 
 本节汇总从零搭建运行环境所需的全部依赖、环境要求与安装命令。项目使用 **Maven** 构建（已内置 Maven Wrapper，无需单独安装 Maven）；因是纯 Java 桌面项目，**npm / yarn 不适用**。
 
@@ -847,4 +847,3 @@ docs(readme): 补充安装步骤与使用示例
 ## 许可证
 
 本项目仅用于课程学习，不作商业用途。
-[点击跳转github仓库](https://github.com/nouscow/fatigue-detection-camera-)
