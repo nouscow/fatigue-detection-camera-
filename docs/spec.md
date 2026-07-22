@@ -108,8 +108,11 @@
 
 ### 2.3 包结构 (Package Structure)
 
+> 以下为实际代码结构，与 `README.md` 目录结构章节一致。
+
 ```
 com.fatigue/
+├── App.java / Launcher.java
 ├── controller/
 │   ├── MainController.java
 │   ├── SettingsDialog.java
@@ -121,64 +124,91 @@ com.fatigue/
 │   ├── NetworkMonitor.java
 │   ├── VideoRenderer.java
 │   └── settings/
+│       ├── SettingsPanel.java
+│       ├── SettingsContext.java
+│       ├── SettingsUtils.java
+│       ├── PanelSaveResult.java
 │       ├── DetectionPanel.java
 │       ├── AlarmPanel.java
 │       ├── ProfilePanel.java
 │       ├── AgentPanel.java
 │       ├── DemoPanel.java
 │       ├── NotificationPanel.java
-│       ├── AudioTrimDialog.java
-│       ├── SettingsContext.java
-│       ├── SettingsUtils.java
-│       └── PanelSaveResult.java
+│       └── AudioTrimDialog.java
 ├── service/
 │   ├── lifecycle/
-│   │   ├── DetectionService.java
-│   │   ├── SessionManager.java
-│   │   └── LifecycleManager.java
+│   │   ├── Lifecycle.java
+│   │   ├── Resettable.java
+│   │   └── ServiceRegistry.java
 │   ├── alarm/
-│   │   ├── AlarmManager.java
-│   │   ├── SoundPlayer.java
-│   │   └── AlertLevel.java
+│   │   ├── AlarmHandler.java
+│   │   ├── SoundAlarmHandler.java
+│   │   └── AlarmService.java
 │   ├── detection/
-│   │   ├── FaceDetector.java
-│   │   ├── LandmarkDetector.java
-│   │   ├── EarCalculator.java
-│   │   ├── MarCalculator.java
-│   │   ├── HeadPoseEstimator.java
-│   │   ├── IrisDetector.java
-│   │   └── FatigueIndexCalculator.java
-│   └── agent/
-│       ├── AgentService.java
-│       └── AdvisorPromptBuilder.java
+│   │   ├── FaceDetectionModel.java
+│   │   └── MediaPipeFaceMeshModel.java
+│   ├── agent/
+│   │   ├── AgentProviderFactory.java
+│   │   ├── OpenAiProviderFactory.java
+│   │   ├── PromptBuilder.java
+│   │   └── DefaultPromptBuilder.java
+│   ├── audit/
+│   │   ├── AuditEvent.java
+│   │   └── AuditLogger.java
+│   ├── pipeline/
+│   │   ├── DetectionPipeline.java
+│   │   └── PipelineResult.java
+│   ├── EarCalculator.java
+│   ├── FatigueJudge.java
+│   ├── MouthFeatureCalculator.java
+│   ├── HeadPoseEstimator.java
+│   ├── IrisTracker.java
+│   ├── FaceDetectorService.java
+│   ├── FaceRecognitionService.java
+│   ├── PersonRegistry.java
+│   ├── CameraService.java
+│   ├── VideoFileService.java
+│   ├── FrameSource.java
+│   ├── AutoExposureService.java
+│   ├── FrameProcessingService.java
+│   ├── FrameProcessingResult.java
+│   ├── DemoService.java
+│   ├── DataExportService.java
+│   ├── SessionService.java
+│   ├── AgentClient.java
+│   ├── AgentProvider.java
+│   ├── AgentException.java
+│   └── OpenAiCompatibleProvider.java
 ├── model/
-│   ├── FaceInfo.java
+│   ├── FaceLandmarks.java
+│   ├── FaceQuality.java
 │   ├── FatigueState.java
-│   ├── SessionRecord.java
-│   ├── FaceEmbedding.java
-│   ├── DetectionConfig.java
-│   ├── AlertConfig.java
-│   ├── AgentConfig.java
-│   └── Theme.java
+│   ├── OcclusionHint.java
+│   ├── FatigueReport.java
+│   └── DetectionResult.java
 ├── db/
 │   ├── DatabaseManager.java
-│   ├── FaceRepository.java
-│   └── SessionRepository.java
+│   ├── FaceDataRepository.java
+│   ├── AppConfigRepository.java
+│   └── entity/
+│       ├── Person.java
+│       ├── Session.java
+│       └── Record.java
 ├── config/
-│   ├── ConfigManager.java
-│   └── Constants.java
-├── util/
-│   ├── MatUtils.java
-│   ├── ImageUtils.java
-│   ├── MathUtils.java
-│   └── PlatformUtils.java
+│   ├── AppConfig.java
+│   ├── Theme.java
+│   └── ThemeManager.java
 ├── exception/
-│   ├── CameraException.java
-│   ├── ModelLoadException.java
-│   └── ConfigException.java
+│   ├── ErrorCode.java
+│   └── BusinessException.java
+├── util/
+│   ├── FrameConverter.java
+│   ├── LandmarkValidator.java
+│   ├── FileResolver.java
+│   ├── NetworkUtils.java
+│   └── ModelFileManager.java
 └── tools/
-    ├── CameraEnumerator.java
-    └── PerformanceMonitor.java
+    └── GenSounds.java
 ```
 
 ---
