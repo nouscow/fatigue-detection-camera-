@@ -96,6 +96,9 @@ public class DetectionPipeline {
     /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
     private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
 
+    /** 缓存人脸识别时的人脸质量（用于画质波动时失效缓存） */
+    private FaceQuality cachedRecognitionQuality = FaceQuality.INVALID;
+
     /**
      * 构造检测流水线（兼容旧代码，无人脸识别）。
      */
@@ -212,13 +215,16 @@ public class DetectionPipeline {
             double rightBrowEyeDist = bestFace.computeRightBrowEyeDistance();
 
             // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
+            // 画质波动时提前失效缓存：质量下降超过1级时立即重新识别
             Person identifiedPerson = null;
             Map<Integer, Person> faceIdentities;
             faceRecognitionFrameCount++;
             if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
-                if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL) {
+                boolean qualityDropped = bestFace.getQuality().ordinal() > cachedRecognitionQuality.ordinal() + 1;
+                if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL || qualityDropped) {
                     // 执行识别并更新缓存
                     faceRecognitionFrameCount = 0;
+                    cachedRecognitionQuality = bestFace.getQuality();
                     cachedFaceIdentities = new HashMap<>();
                     for (int i = 0; i < faces.size(); i++) {
                         Person p = identifyFace(frame, faces.get(i));
@@ -484,6 +490,9 @@ public class DetectionPipeline {
         }
         earHistory.clear();
         noFaceFrameCount = 0;
+        faceRecognitionFrameCount = 0;
+        cachedFaceIdentities.clear();
+        cachedRecognitionQuality = FaceQuality.INVALID;
     }
 
     /**
