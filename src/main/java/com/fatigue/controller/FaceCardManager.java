@@ -247,7 +247,7 @@ public class FaceCardManager {
                 boolean faceEarValid = (avgEar >= 0);
 
                 Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-                double earThreshold = earCalculator.getAdaptiveThreshold(AppConfig.getInstance().getEarThreshold());
+                double earThreshold = earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold());
                 if (faceEarValid) {
                     history.add(avgEar < earThreshold);
                     while (history.size() > windowSize) {

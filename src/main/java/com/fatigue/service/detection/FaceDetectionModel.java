@@ -81,4 +81,16 @@ public interface FaceDetectionModel {
      * 模型输入尺寸。
      */
     int getInputSize();
+
+    /**
+     * 是否支持独立区域检测（detectRegions 返回有效结果）。
+     *
+     * <p>
+     * 默认返回 false（如 MediaPipeFaceMesh 仅做关键点推理，区域检测依赖 Haar 级联）。
+     * SCRFD 等端到端检测器覆写为 true，此时协调器跳过 Haar 级联。
+     * </p>
+     */
+    default boolean supportsRegionDetection() {
+        return false;
+    }
 }

@@ -23,26 +23,17 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 人脸识别服务 — 基于 ArcFace ONNX 模型
+ * 人脸识别服务 — 支持 ArcFace / MobileFaceNet ONNX 模型
  *
  * <p>
  * 技术方案：
  * <ul>
- * <li>使用 ArcFace ResNet100 (int8) ONNX 模型提取 512 维人脸特征向量</li>
+ * <li>优先加载 MobileFaceNet（~5MB，128维，推理 ~10ms，适合 5 人以内场景）</li>
+ * <li>回退到 ArcFace ResNet100（~130MB，512维，推理 ~50ms，更高精度）</li>
  * <li>输入：112×112 RGB 人脸图像，归一化到 [-1, 1]</li>
- * <li>输出：512 维 L2 归一化特征向量</li>
+ * <li>embedding 维度从模型输出自动推断</li>
  * <li>比对：余弦相似度（由于 L2 归一化，等价于点积）</li>
  * </ul>
- * </p>
- *
- * <p>
- * 【李】这是拓展二的核心模块。实现步骤：
- * <ol>
- * <li>加载 ArcFace ONNX 模型</li>
- * <li>从人脸裁剪区域提取 embedding</li>
- * <li>与数据库中已注册的 embedding 进行余弦相似度比对</li>
- * <li>返回最匹配的人员（相似度 > 阈值时）</li>
- * </ol>
  * </p>
  */
 public class FaceRecognitionService {
@@ -52,11 +43,26 @@ public class FaceRecognitionService {
     /** ArcFace 模型文件路径（相对于项目根目录） */
     private static final String ARCFACE_MODEL = "models/arcface.onnx";
 
-    /** ArcFace 模型输入尺寸：112×112 */
+    /** MobileFaceNet 轻量模型文件路径（优先级高于 ArcFace） */
+    private static final String MOBILEFACENET_MODEL = "models/mobilefacenet.onnx";
+
+    /** 模型输入尺寸：112×112（ArcFace 和 MobileFaceNet 通用） */
     private static final int INPUT_SIZE = 112;
 
-    /** 特征向量维度 */
-    public static final int EMBEDDING_DIM = 512;
+    /** ArcFace 特征向量维度 */
+    public static final int EMBEDDING_DIM_ARCFACE = 512;
+
+    /** MobileFaceNet 特征向量维度 */
+    public static final int EMBEDDING_DIM_MOBILEFACENET = 128;
+
+    /** 默认特征向量维度（ArcFace，向后兼容） */
+    public static final int EMBEDDING_DIM = EMBEDDING_DIM_ARCFACE;
+
+    /** 当前模型实际输出维度（运行时从模型推断） */
+    private int currentEmbeddingDim = EMBEDDING_DIM_ARCFACE;
+
+    /** 当前使用的模型名称 */
+    private String currentModelName = "ArcFace";
 
     /** 默认相似度阈值（高于此值认为是同一人） */
     private static final float DEFAULT_THRESHOLD = 0.6f;
@@ -76,8 +82,8 @@ public class FaceRecognitionService {
     /** 数据访问层 */
     private final FaceDataRepository repository;
 
-    /** 内存缓存：personId → embedding（避免每次查询数据库，ConcurrentHashMap保证线程安全） */
-    private final Map<Long, float[]> embeddingCache = new ConcurrentHashMap<>();
+    /** 内存缓存：personId → embedding列表（支持多角度，ConcurrentHashMap保证线程安全） */
+    private final Map<Long, List<float[]>> embeddingCache = new ConcurrentHashMap<>();
 
     /**
      * 构造函数。
@@ -90,29 +96,50 @@ public class FaceRecognitionService {
     }
 
     /**
-     * 初始化 ArcFace 模型。
+     * 初始化人脸识别模型。
+     *
+     * <p>
+     * 优先加载 MobileFaceNet（轻量，~5MB，128维，推理 ~10ms），
+     * 若不存在则回退到 ArcFace（精确，~130MB，512维，推理 ~50ms）。
+     * embedding 维度从模型输出自动推断。
+     * </p>
      *
      * @return 是否初始化成功
      */
     public boolean init() {
-        logger.info("初始化 ArcFace 模型...");
+        // 优先尝试 MobileFaceNet（轻量模型）
+        File mobileModel = FileResolver.resolve(MOBILEFACENET_MODEL);
+        File modelFile;
+        if (mobileModel.exists()) {
+            modelFile = mobileModel;
+            currentModelName = "MobileFaceNet";
+            logger.info("检测到 MobileFaceNet 轻量模型，优先加载...");
+        } else {
+            modelFile = FileResolver.resolve(ARCFACE_MODEL);
+            currentModelName = "ArcFace";
+            logger.info("初始化 ArcFace 模型...");
+        }
 
-        File modelFile = FileResolver.resolve(ARCFACE_MODEL);
         if (!modelFile.exists()) {
-            logger.error("ArcFace 模型文件未找到: {}", modelFile.getAbsolutePath());
-            logger.error("请下载 arcface.onnx 到 models/ 目录");
-            logger.error("下载地址: https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx");
+            logger.error("人脸识别模型文件未找到: {}", modelFile.getAbsolutePath());
+            logger.error("请下载模型到 models/ 目录:");
+            logger.error("  ArcFace (130MB): https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx");
+            logger.error("  MobileFaceNet (5MB): https://github.com/deepinsight/insightface/releases");
             return false;
         }
 
         try {
             ortEnv = OrtEnvironment.getEnvironment();
             OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            opts.setIntraOpNumThreads(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
             session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
 
             inputName = session.getInputNames().iterator().next();
-            logger.info("ArcFace 模型输入: {}", inputName);
+            logger.info("{} 模型输入: {}", currentModelName, inputName);
+
+            // 自动检测 embedding 维度（通过一次 dummy 推理）
+            detectEmbeddingDim();
 
             // 预热模型
             warmup();
@@ -120,7 +147,7 @@ public class FaceRecognitionService {
             // 加载已注册的人脸特征到内存缓存
             loadEmbeddingCache();
 
-            logger.info("ArcFace 模型初始化完成");
+            logger.info("{} 模型初始化完成 (embeddingDim={})", currentModelName, currentEmbeddingDim);
             return true;
         } catch (Exception e) {
             logger.error("模型加载失败", e);
@@ -130,11 +157,57 @@ public class FaceRecognitionService {
     }
 
     /**
+     * 通过一次 dummy 推理自动检测模型的 embedding 维度。
+     */
+    private void detectEmbeddingDim() {
+        if (session == null) return;
+        try {
+            float[] dummy = new float[INPUT_SIZE * INPUT_SIZE * 3];
+            long[] shape = {1, INPUT_SIZE, INPUT_SIZE, 3};
+            OnnxTensor tensor = OnnxTensor.createTensor(ortEnv, FloatBuffer.wrap(dummy), shape);
+            OrtSession.Result result = null;
+            try {
+                result = session.run(Map.of(inputName, tensor));
+                for (var entry : result) {
+                    Object value = entry.getValue().getValue();
+                    if (value instanceof float[][]) {
+                        float[][] arr = (float[][]) value;
+                        if (arr.length > 0) {
+                            currentEmbeddingDim = arr[0].length;
+                            break;
+                        }
+                    }
+                }
+            } finally {
+                tensor.close();
+                if (result != null) result.close();
+            }
+            logger.info("模型输出维度检测: {} 维", currentEmbeddingDim);
+        } catch (Exception e) {
+            logger.warn("embedding 维度检测失败，使用默认值 {}: {}", EMBEDDING_DIM, e.getMessage());
+        }
+    }
+
+    /**
+     * 获取当前模型的实际 embedding 维度。
+     */
+    public int getCurrentEmbeddingDim() {
+        return currentEmbeddingDim;
+    }
+
+    /**
+     * 获取当前使用的模型名称。
+     */
+    public String getCurrentModelName() {
+        return currentModelName;
+    }
+
+    /**
      * 从人脸裁剪区域提取特征向量。
      *
      * @param faceCrop
      *            BGR 格式的人脸裁剪图像
-     * @return 512 维特征向量，失败返回 null
+     * @return 特征向量（ArcFace: 512维, MobileFaceNet: 128维），失败返回 null
      */
     public float[] extractEmbedding(Mat faceCrop) {
         if (session == null || faceCrop == null || faceCrop.empty()) {
@@ -158,7 +231,7 @@ public class FaceRecognitionService {
                 // 3. 推理
                 result = session.run(Map.of(inputName, inputTensor));
 
-                // 4. 解析输出 → 512 维特征向量
+                // 4. 解析输出 → N 维特征向量
                 embedding = parseOutput(result);
             } finally {
                 inputTensor.close();
@@ -194,13 +267,27 @@ public class FaceRecognitionService {
         Long bestPersonId = null;
         float bestSimilarity = -1f;
 
-        for (Map.Entry<Long, float[]> entry : embeddingCache.entrySet()) {
-            float[] storedEmbedding = entry.getValue();
-            float similarity = cosineSimilarity(embedding, storedEmbedding);
+        /** 高置信度早停阈值：超过此值无需继续比对 */
+        final float EARLY_STOP_THRESHOLD = 0.90f;
 
-            if (similarity > bestSimilarity) {
-                bestSimilarity = similarity;
-                bestPersonId = entry.getKey();
+        for (Map.Entry<Long, List<float[]>> entry : embeddingCache.entrySet()) {
+            long personId = entry.getKey();
+            List<float[]> embeddings = entry.getValue();
+
+            // 多角度：取该人所有 embedding 中的最高相似度
+            for (float[] storedEmbedding : embeddings) {
+                float similarity = cosineSimilarity(embedding, storedEmbedding);
+                if (similarity > bestSimilarity) {
+                    bestSimilarity = similarity;
+                    bestPersonId = personId;
+                }
+            }
+
+            // 早停：已匹配到极高相似度，跳过后续比对
+            if (bestSimilarity >= EARLY_STOP_THRESHOLD) {
+                logger.debug("早停: 相似度={}>{}，跳过剩余比对", String.format("%.3f", bestSimilarity),
+                        String.format("%.3f", EARLY_STOP_THRESHOLD));
+                break;
             }
         }
 
@@ -224,29 +311,55 @@ public class FaceRecognitionService {
      * @param personId
      *            人员 ID
      * @param embedding
-     *            特征向量（512 维 float32）
+     *            特征向量（维度须与当前模型匹配：ArcFace=512, MobileFaceNet=128）
      * @return 是否注册成功
      */
     public boolean registerFace(long personId, float[] embedding) {
-        if (embedding == null || embedding.length != EMBEDDING_DIM) {
-            logger.error("特征向量维度错误: {}", (embedding == null ? "null" : embedding.length));
+        return registerFace(personId, embedding, null);
+    }
+
+    /**
+     * 注册新人脸（带角度标签）：将人脸特征向量与人员关联。
+     *
+     * <p>
+     * 同时写入 persons.embedding（向后兼容，存最新一帧）和
+     * person_embeddings 子表（多角度存储）。
+     * </p>
+     *
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            特征向量（维度须与当前模型匹配：ArcFace=512, MobileFaceNet=128）
+     * @param angleLabel
+     *            角度标签（FRONT/LEFT/RIGHT/UP/DOWN，可为 null）
+     * @return 是否注册成功
+     */
+    public boolean registerFace(long personId, float[] embedding, String angleLabel) {
+        if (embedding == null || embedding.length != currentEmbeddingDim) {
+            logger.error("特征向量维度错误: 期望={}, 实际={}", currentEmbeddingDim,
+                    (embedding == null ? "null" : embedding.length));
             return false;
         }
 
         // 序列化为 byte[]
         byte[] embeddingBytes = floatArrayToBytes(embedding);
 
-        // 写入数据库
-        boolean success = repository.updateEmbedding(personId, embeddingBytes);
+        // 写入 person_embeddings 子表（多角度）
+        long embedId = repository.insertEmbedding(personId, embeddingBytes, angleLabel);
 
-        // 更新内存缓存
-        if (success) {
-            embeddingCache.put(personId, embedding);
-            logger.info("人脸注册成功: personId={}", personId);
-            AuditLogger.getInstance().log(AuditEvent.FACE_REGISTERED, "personId=" + personId);
+        // 同时更新 persons.embedding（向后兼容，始终存最新）
+        boolean personUpdated = repository.updateEmbedding(personId, embeddingBytes);
+
+        if (embedId > 0 || personUpdated) {
+            // 更新内存缓存：追加到列表
+            embeddingCache.computeIfAbsent(personId, k -> new ArrayList<>()).add(embedding);
+            logger.info("人脸注册成功: personId={}, angle={}", personId, angleLabel);
+            AuditLogger.getInstance().log(AuditEvent.FACE_REGISTERED,
+                    "personId=" + personId + ", angle=" + angleLabel);
+            return true;
         }
 
-        return success;
+        return false;
     }
 
     /**
@@ -258,6 +371,7 @@ public class FaceRecognitionService {
      */
     public boolean removeFace(long personId) {
         boolean success = repository.updateEmbedding(personId, null);
+        repository.deleteEmbeddingsByPerson(personId);
         if (success) {
             embeddingCache.remove(personId);
             logger.info("人脸特征已删除: personId={}", personId);
@@ -337,20 +451,67 @@ public class FaceRecognitionService {
     }
 
     /**
+     * 获取指定人员已注册的特征向量数量（多角度）。
+     *
+     * @param personId
+     *            人员 ID
+     * @return 特征向量数量，人员不存在返回 0
+     */
+    public int getEmbeddingCount(long personId) {
+        List<float[]> embeddings = embeddingCache.get(personId);
+        return embeddings != null ? embeddings.size() : 0;
+    }
+
+    /**
      * 从数据库加载所有已注册的人脸特征到内存缓存。
+     *
+     * <p>
+     * 优先从 person_embeddings 子表加载多角度特征；
+     * 若子表无数据，则回退到 persons.embedding 列（向后兼容）。
+     * </p>
      */
     private void loadEmbeddingCache() {
         embeddingCache.clear();
+        int skippedCount = 0;
+
+        // 1. 从 person_embeddings 子表加载多角度特征
+        List<Long> personIdsWithEmbeddings = repository.getAllPersonIdsWithEmbeddings();
+        for (Long personId : personIdsWithEmbeddings) {
+            List<byte[]> rawEmbeddings = repository.getEmbeddingsByPerson(personId);
+            List<float[]> floatEmbeddings = new ArrayList<>();
+            for (byte[] raw : rawEmbeddings) {
+                float[] emb = bytesToFloatArray(raw);
+                if (emb != null && emb.length == currentEmbeddingDim) {
+                    floatEmbeddings.add(emb);
+                } else if (emb != null) {
+                    skippedCount++;
+                }
+            }
+            if (!floatEmbeddings.isEmpty()) {
+                embeddingCache.put(personId, floatEmbeddings);
+            }
+        }
+
+        // 2. 回退兼容：从 persons.embedding 列加载（仅当子表无数据时）
         List<Person> persons = repository.getAllPersonsWithEmbedding();
         for (Person p : persons) {
-            if (p.getEmbedding() != null) {
+            if (!embeddingCache.containsKey(p.getId()) && p.getEmbedding() != null) {
                 float[] embedding = bytesToFloatArray(p.getEmbedding());
-                if (embedding != null && embedding.length == EMBEDDING_DIM) {
-                    embeddingCache.put(p.getId(), embedding);
+                if (embedding != null && embedding.length == currentEmbeddingDim) {
+                    List<float[]> list = new ArrayList<>();
+                    list.add(embedding);
+                    embeddingCache.put(p.getId(), list);
+                } else if (embedding != null) {
+                    skippedCount++;
                 }
             }
         }
-        logger.info("加载 {} 个人脸特征", embeddingCache.size());
+
+        int totalEmbeddings = embeddingCache.values().stream().mapToInt(List::size).sum();
+        logger.info("加载 {} 人共 {} 个特征向量 (dim={})", embeddingCache.size(), totalEmbeddings, currentEmbeddingDim);
+        if (skippedCount > 0) {
+            logger.warn("跳过 {} 个维度不匹配的历史特征（需重新注册）", skippedCount);
+        }
     }
 
     /**
@@ -586,7 +747,7 @@ public class FaceRecognitionService {
     }
 
     /**
-     * 解析 ONNX Runtime 的输出，提取 512 维特征向量。
+     * 解析 ONNX Runtime 的输出，提取特征向量。
      */
     private float[] parseOutput(OrtSession.Result result) {
         try {

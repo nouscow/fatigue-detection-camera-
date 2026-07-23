@@ -77,6 +77,17 @@ public class FaceDetectorService {
     /** 平滑后人脸区域连续使用帧数，超过阈值后强制重置以避免收敛到错误位置 */
     private int smoothedFrameCount = 0;
 
+    // ===== 自适应清晰度参考 =====
+
+    /** 前 30 帧的 sharpness 均值（用作自适应模糊阈值的参考） */
+    private double sharpnessReference = 0;
+
+    /** sharpness 参考值采样计数 */
+    private int sharpnessSampleCount = 0;
+
+    /** sharpness 参考值采样窗口大小 */
+    private static final int SHARPNESS_REFERENCE_SAMPLES = 30;
+
     /**
      * 构造函数 — 使用默认的 MediaPipeFaceMeshModel。
      */
@@ -138,7 +149,12 @@ public class FaceDetectorService {
     public List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
 
-        if (detectionModel == null || faceCascade == null || faceCascade.empty()) {
+        if (detectionModel == null) {
+            return results;
+        }
+
+        // 如果检测模型不提供区域检测（如 MediaPipeFaceMesh），则需要 Haar 级联作为后备
+        if (!detectionModel.supportsRegionDetection() && (faceCascade == null || faceCascade.empty())) {
             return results;
         }
 
@@ -162,8 +178,6 @@ public class FaceDetectorService {
 
         // Step 2: Haar 级联检测人脸区域
         Mat gray = new Mat();
-        RectVector frontalFaces = new RectVector();
-        RectVector profileFaces = new RectVector();
         Size minSize = new Size(100, 100);
         Size maxSize = new Size();
         Mat resized = new Mat();
@@ -172,39 +186,51 @@ public class FaceDetectorService {
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
 
-            // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
-            faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
-
-            // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
-            if (profileCascade != null && !profileCascade.empty()) {
-                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
-
-                // 水平镜像后再次检测右侧脸：haarcascade_profileface 仅对左侧脸敏感
-                Mat flipped = new Mat();
-                opencv_core.flip(gray, flipped, 1);
-                RectVector flippedFaces = new RectVector();
-                profileCascade.detectMultiScale(flipped, flippedFaces, 1.1, 3, 0, minSize, maxSize);
-                for (long i = 0; i < flippedFaces.size(); i++) {
-                    Rect r = flippedFaces.get(i);
-                    // 映射回原图：x = imgW - x - w, y 不变
-                    profileFaces.push_back(new Rect(imgW - r.x() - r.width(), r.y(), r.width(), r.height()));
-                }
-                flippedFaces.close();
-                flipped.release();
-            }
-
-            // 合并检测结果并 NMS 去重
+            // Step 2: 检测人脸区域 — 优先使用深度检测模型（如 SCRFD），回退到 Haar 级联
             List<int[]> allRects = new ArrayList<>();
-            for (long i = 0; i < frontalFaces.size(); i++) {
-                Rect r = frontalFaces.get(i);
-                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            List<int[]> modelRects = detectionModel.detectRegions(gray);
+            if (modelRects != null && !modelRects.isEmpty()) {
+                // 深度检测模型（SCRFD 等）已提供检测结果
+                allRects.addAll(modelRects);
+                logger.debug("使用 {} 检测到 {} 张人脸", detectionModel.getName(), allRects.size());
+            } else {
+                // 回退到 Haar 级联
+                RectVector frontalFaces = new RectVector();
+                RectVector profileFaces = new RectVector();
+
+                // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
+                faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
+
+                // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
+                if (profileCascade != null && !profileCascade.empty()) {
+                    profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
+
+                    // 水平镜像后再次检测右侧脸：haarcascade_profileface 仅对左侧脸敏感
+                    Mat flipped = new Mat();
+                    opencv_core.flip(gray, flipped, 1);
+                    RectVector flippedFaces = new RectVector();
+                    profileCascade.detectMultiScale(flipped, flippedFaces, 1.1, 3, 0, minSize, maxSize);
+                    for (long i = 0; i < flippedFaces.size(); i++) {
+                        Rect r = flippedFaces.get(i);
+                        // 映射回原图：x = imgW - x - w, y 不变
+                        profileFaces.push_back(new Rect(imgW - r.x() - r.width(), r.y(), r.width(), r.height()));
+                    }
+                    flippedFaces.close();
+                    flipped.release();
+                }
+
+                for (long i = 0; i < frontalFaces.size(); i++) {
+                    Rect r = frontalFaces.get(i);
+                    allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+                }
+                frontalFaces.close();
+                for (long i = 0; i < profileFaces.size(); i++) {
+                    Rect r = profileFaces.get(i);
+                    allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+                }
+                frontalFaces.close();
+                profileFaces.close();
             }
-            frontalFaces.close();
-            for (long i = 0; i < profileFaces.size(); i++) {
-                Rect r = profileFaces.get(i);
-                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
-            }
-            profileFaces.close();
 
             if (allRects.isEmpty()) {
                 // 无人脸时重置时序平滑状态
@@ -289,8 +315,6 @@ public class FaceDetectorService {
 
         } finally {
             gray.release();
-            frontalFaces.close();
-            profileFaces.close();
             minSize.close();
             maxSize.close();
             resized.release();
@@ -373,9 +397,14 @@ public class FaceDetectorService {
         if (faceImage != null && !faceImage.empty()) {
             double sharpness = computeImageSharpness(faceImage);
             double contrast = computeImageContrast(faceImage);
-            // 模糊阈值：Laplacian方差 < 50 视为模糊（经验值，正常人脸 > 100）
-            if (sharpness < 50.0) {
-                logger.debug("人脸图像模糊(sharpness={})", String.format("%.1f", sharpness));
+            // 自适应模糊阈值：取前 30 帧均值为参考，低于参考 50% 时才降级
+            updateSharpnessReference(sharpness);
+            double adaptiveSharpnessThreshold = sharpnessReference > 0
+                    ? sharpnessReference * 0.5
+                    : 50.0;
+            if (sharpness < adaptiveSharpnessThreshold) {
+                logger.debug("人脸图像模糊(sharpness={}, threshold={})", String.format("%.1f", sharpness),
+                        String.format("%.1f", adaptiveSharpnessThreshold));
                 return FaceQuality.LOW;
             }
             // 低对比度阈值：灰度标准差 < 20 视为低对比度（正常人脸 > 40）
@@ -413,16 +442,16 @@ public class FaceDetectorService {
 
         if (isEdgeClipped && clipRatio > 0.3)
             return FaceQuality.LOW;
-        if (symmetry < 0.2)
-            return FaceQuality.LOW;
+        if (symmetry < 0.15)
+            return FaceQuality.MEDIUM;
 
         // 头部俯仰检测：低头/抬头时降级为 MEDIUM 而非 INVALID
         // 头部姿态是正常行为，不是跟踪失败，不应丢弃
         if (points.size() > 1) {
             double pitchRatio = computePitchRatio(points);
 
-            // 正常平视 0.22~0.45，低头 > 0.50，抬头 < 0.20
-            if (pitchRatio > 0.50 || pitchRatio < 0.20) {
+            // 正常平视 0.22~0.45，低头 > 0.55，抬头 < 0.15（放宽阈值减少正常动作的误拦截）
+            if (pitchRatio > 0.55 || pitchRatio < 0.15) {
                 prevPitchRatio = Double.NaN;
                 return FaceQuality.MEDIUM;
             }
@@ -800,6 +829,23 @@ public class FaceDetectorService {
     }
 
     // ========== 私有辅助方法 ==========
+
+    /**
+     * 更新清晰度参考值（前 30 帧的均值）。
+     *
+     * <p>
+     * 用于自适应模糊阈值：低分辨率摄像头的常态 sharpness 可能低于 50，
+     * 使用固定阈值会过度拦截。取前 30 帧均值作为参考，低于参考 50% 时才降级。
+     * </p>
+     *
+     * @param sharpness 当前帧的清晰度值
+     */
+    private void updateSharpnessReference(double sharpness) {
+        if (sharpnessSampleCount < SHARPNESS_REFERENCE_SAMPLES) {
+            sharpnessReference = (sharpnessReference * sharpnessSampleCount + sharpness) / (sharpnessSampleCount + 1);
+            sharpnessSampleCount++;
+        }
+    }
 
     /**
      * 计算图像清晰度（Laplacian方差）。

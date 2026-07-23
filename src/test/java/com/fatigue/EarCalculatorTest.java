@@ -230,11 +230,11 @@ class EarCalculatorTest {
         }
     }
 
-    // ========== 自适应阈值 ==========
+    // ========== 校准阈值 ==========
 
     @Nested
-    @DisplayName("自适应 EAR 阈值")
-    class AdaptiveThresholdTest {
+    @DisplayName("EAR 校准阈值（统一基线策略）")
+    class CalibratedThresholdTest {
 
         private EarCalculator calc;
 
@@ -244,60 +244,14 @@ class EarCalculatorTest {
         }
 
         @Test
-        @DisplayName("采样不足（<20 帧）且基线未就绪 → 回退到 fallback")
-        void insufficientSamples_fallbackToDefault() {
-            for (int i = 0; i < 10; i++) {
-                calc.updateEarRange(0.30);
-            }
-            double threshold = calc.getAdaptiveThreshold(0.20);
+        @DisplayName("基线未就绪 → 回退到 fallback")
+        void noBaseline_returnsFallback() {
+            double threshold = calc.getCalibratedThreshold(0.20);
             assertEquals(0.20, threshold, 1e-9);
         }
 
         @Test
-        @DisplayName("采样充足（≥20 帧）→ 基于 EAR 范围中点计算")
-        void sufficientSamples_usesRangeMidpoint() {
-            for (int i = 0; i < 25; i++) {
-                calc.updateEarRange(0.30);
-            }
-            for (int i = 0; i < 5; i++) {
-                calc.updateEarRange(0.10);
-            }
-            double threshold = calc.getAdaptiveThreshold(0.20);
-            assertEquals(0.20, threshold, 0.01);
-        }
-
-        @Test
-        @DisplayName("EAR 范围太小（<0.01）→ 回退到基线校准")
-        void tooSmallRange_fallbackToCalibrated() {
-            for (int i = 0; i < 25; i++) {
-                calc.updateEarRange(0.300);
-            }
-            double threshold = calc.getAdaptiveThreshold(0.20);
-            assertEquals(0.20, threshold, 1e-9);
-        }
-
-        @Test
-        @DisplayName("自适应阈值安全边界：不低于 0.03")
-        void adaptiveThreshold_lowerBound() {
-            for (int i = 0; i < 25; i++) {
-                calc.updateEarRange(0.005);
-            }
-            double threshold = calc.getAdaptiveThreshold(0.20);
-            assertTrue(threshold >= 0.03, "阈值不应低于 0.03，实际: " + threshold);
-        }
-
-        @Test
-        @DisplayName("自适应阈值安全边界：不超过 0.35")
-        void adaptiveThreshold_upperBound() {
-            for (int i = 0; i < 25; i++) {
-                calc.updateEarRange(0.50);
-            }
-            double threshold = calc.getAdaptiveThreshold(0.20);
-            assertTrue(threshold <= 0.35, "阈值不应超过 0.35，实际: " + threshold);
-        }
-
-        @Test
-        @DisplayName("getCalibratedThreshold：基线就绪后返回 baseline × 0.80 与 fallback × 0.8 的较大值")
+        @DisplayName("基线就绪后返回 baseline × 0.80 与 fallback × 0.8 的较大值")
         void calibratedThreshold_afterBaselineReady() {
             for (int i = 0; i < 30; i++) {
                 calc.updateBaseline(0.30);
@@ -307,17 +261,14 @@ class EarCalculatorTest {
         }
 
         @Test
-        @DisplayName("getCalibratedThreshold：基线未就绪且采样不足 → 返回 fallback")
-        void calibratedThreshold_noBaselineNoRange_returnsFallback() {
-            double threshold = calc.getCalibratedThreshold(0.20);
-            assertEquals(0.20, threshold, 1e-9);
-        }
-
-        @Test
-        @DisplayName("updateEarRange：负值 EAR 不进入队列")
-        void updateEarRange_negativeValueIgnored() {
-            calc.updateEarRange(-1.0);
-            assertEquals(0.20, calc.getAdaptiveThreshold(0.20), 1e-9);
+        @DisplayName("基线就绪但 fallback × 0.8 更大时返回 fallback × 0.8")
+        void calibratedThreshold_fallbackLarger() {
+            for (int i = 0; i < 30; i++) {
+                calc.updateBaseline(0.15);
+            }
+            // baseline × 0.80 = 0.12, fallback × 0.8 = 0.24 → 取 0.24
+            double threshold = calc.getCalibratedThreshold(0.30);
+            assertEquals(0.24, threshold, 0.001);
         }
     }
 }
