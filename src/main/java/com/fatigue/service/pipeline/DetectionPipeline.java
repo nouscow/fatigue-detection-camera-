@@ -219,10 +219,11 @@ public class DetectionPipeline {
 
             // Step 10: 人脸识别（如果可用）— 降频执行，每 N 帧识别一次，降低 ONNX 推理开销
             // 画质波动时提前失效缓存：质量下降超过1级时立即重新识别
+            // 始终提取并缓存 embedding（即使无已注册人员），供右键"新建档案"使用
             Person identifiedPerson = null;
             Map<Integer, Person> faceIdentities;
             faceRecognitionFrameCount++;
-            if (faceRecognition != null && faceRecognition.getRegisteredCount() > 0) {
+            if (faceRecognition != null) {
                 boolean qualityDropped = bestFace.getQuality().ordinal() > cachedRecognitionQuality.ordinal() + 1;
                 if (faceRecognitionFrameCount >= FACE_RECOGNITION_INTERVAL || qualityDropped) {
                     // 执行识别并更新缓存
