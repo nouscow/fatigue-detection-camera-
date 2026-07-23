@@ -5,6 +5,9 @@ import com.fatigue.util.ModelFileManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.net.ServerSocket;
+import java.io.IOException;
+
 /**
  * 应用启动器 — 解决 JavaFX 11+ "缺少 JavaFX 运行时组件" 的问题
  *
@@ -21,6 +24,7 @@ import org.slf4j.LoggerFactory;
  * <p>
  * 启动顺序：
  * <ol>
+ * <li>单例检查（通过 ServerSocket 端口锁，防止多实例抢摄像头）</li>
  * <li>加载配置（config.json，不存在则自动生成完整默认配置）</li>
  * <li>初始化模型文件管理器（创建 models/ 目录，网络可用时自动下载模型）</li>
  * <li>启动 JavaFX 应用</li>
@@ -35,7 +39,24 @@ public class Launcher {
 
     private static final Logger logger = LoggerFactory.getLogger(Launcher.class);
 
+    /** 单例锁端口号（仅绑定 localhost，不暴露到外网） */
+    private static final int SINGLETON_PORT = 52801;
+
     public static void main(String[] args) {
+        // 0. 单例检查：通过绑定本地端口确保同一系统只运行一个实例
+        try {
+            ServerSocket lockSocket = new ServerSocket(SINGLETON_PORT, 0,
+                    java.net.InetAddress.getByName("127.0.0.1"));
+            // 不关闭 — 进程结束时自动释放
+        } catch (IOException e) {
+            logger.warn("检测到已有实例在运行，退出");
+            javax.swing.JOptionPane.showMessageDialog(null,
+                    "疲劳监测系统已在运行中，请勿重复启动。",
+                    "提示", javax.swing.JOptionPane.WARNING_MESSAGE);
+            System.exit(0);
+            return;
+        }
+
         // 1. 加载配置（首次运行自动生成包含 database/notification/agent 等完整配置段的 config.json）
         AppConfig.getInstance().load();
         logger.info("配置加载完成");

@@ -355,7 +355,8 @@ public class MainController implements Initializable {
         if (faceRecognitionService != null && personRegistry != null && detectionPipeline != null) {
             com.fatigue.db.FaceDataRepository repo = sessionService != null ? sessionService.getRepository() : null;
             faceCardManager.setRegistrationDeps(faceRecognitionService, repo, personRegistry,
-                    idx -> detectionPipeline.getCachedEmbeddings().get(idx));
+                    idx -> detectionPipeline.getCachedEmbeddings().get(idx),
+                    detectionPipeline::invalidateRecognitionCache);
         }
         networkMonitor = new NetworkMonitor(networkLabel, networkDot);
 

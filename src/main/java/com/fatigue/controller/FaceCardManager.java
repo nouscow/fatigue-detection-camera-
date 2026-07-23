@@ -110,6 +110,9 @@ public class FaceCardManager {
     /** embedding 提供者 — 从人脸索引获取最新的 embedding（通常由 DetectionPipeline 提供） */
     private Function<Integer, float[]> embeddingProvider;
 
+    /** 注册/删除档案后触发的回调（使识别缓存失效，强制下一帧重新识别） */
+    private Runnable onProfileChanged;
+
     public FaceCardManager(VBox faceListPane, EarCalculator earCalculator, FatigueJudge fatigueJudge,
             FrameProcessingService frameProcessingService) {
         this.faceListPane = faceListPane;
@@ -122,22 +125,25 @@ public class FaceCardManager {
      * 注入人脸注册相关依赖（可选）。
      *
      * <p>
-     * 注入后，左键点击人脸卡片可新建档案并注册人脸。
-     * 未注入时点击无效果。
+     * 注入后，右键点击人脸卡片可新建档案/删除。
+     * 未注入时右键菜单选项为禁用状态。
      * </p>
      *
      * @param recognitionService 人脸识别服务
      * @param repository         人员数据仓库
      * @param registry           人员注册管理
      * @param embeddingProvider  从人脸索引获取最新 embedding 的函数
+     * @param onProfileChanged   注册/删除档案后的回调（用于使识别缓存失效）
      */
     public void setRegistrationDeps(FaceRecognitionService recognitionService,
             FaceDataRepository repository, PersonRegistry registry,
-            Function<Integer, float[]> embeddingProvider) {
+            Function<Integer, float[]> embeddingProvider,
+            Runnable onProfileChanged) {
         this.faceRecognitionService = recognitionService;
         this.faceDataRepository = repository;
         this.personRegistry = registry;
         this.embeddingProvider = embeddingProvider;
+        this.onProfileChanged = onProfileChanged;
     }
 
     /**
@@ -460,6 +466,7 @@ public class FaceCardManager {
                 boolean registered = faceRecognitionService.registerFace(personId, embedding);
                 if (registered) {
                     personRegistry.refreshCache();
+                    if (onProfileChanged != null) onProfileChanged.run();
                     logger.info("人脸注册成功: personId={}, name={}", personId, name);
                     new Alert(Alert.AlertType.INFORMATION,
                             String.format("已成功创建「%s」的档案并注册人脸。", name)).showAndWait();
@@ -506,6 +513,7 @@ public class FaceCardManager {
                     if (personRegistry != null) {
                         personRegistry.refreshCache();
                     }
+                    if (onProfileChanged != null) onProfileChanged.run();
                     logger.info("已删除人员档案: personId={}, name={}", person.getId(), person.getName());
                 } catch (Exception ex) {
                     logger.error("删除档案失败", ex);

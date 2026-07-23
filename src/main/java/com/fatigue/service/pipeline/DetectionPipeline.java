@@ -551,6 +551,19 @@ public class DetectionPipeline {
     }
 
     /**
+     * 使识别缓存失效，强制下一帧立即重新识别。
+     *
+     * <p>
+     * 在注册/删除人员后调用，确保 UI 立即反映变更。
+     * </p>
+     */
+    public void invalidateRecognitionCache() {
+        faceRecognitionFrameCount = FACE_RECOGNITION_INTERVAL;
+        cachedFaceIdentities.clear();
+        cachedRecognitionQuality = FaceQuality.INVALID;
+    }
+
+    /**
      * 获取疲劳判定器引用（用于高级用法）。
      */
     public FatigueJudge getFatigueJudge() {
