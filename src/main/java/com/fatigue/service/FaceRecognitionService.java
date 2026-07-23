@@ -361,6 +361,154 @@ public class FaceRecognitionService {
     }
 
     /**
+     * 人脸对齐：基于眼部和鼻尖关键点做仿射变换，使双眼水平、面部居中。
+     *
+     * <p>
+     * ArcFace 训练数据经过 5 点对齐（左眼中心、右眼中心、鼻尖、左嘴角、右嘴角），
+     * 对齐后的 embedding 质量显著优于直接 resize。
+     * </p>
+     *
+     * @param bgr       原始 BGR 帧图像
+     * @param landmarks 人脸关键点（含像素坐标）
+     * @return 对齐后的 112×112 BGR 人脸图像，失败返回 null
+     */
+    public Mat alignFace(Mat bgr, com.fatigue.model.FaceLandmarks landmarks) {
+        if (bgr == null || bgr.empty() || landmarks == null) {
+            return null;
+        }
+        try {
+            // 提取 3 个对齐参考点（像素坐标）
+            com.fatigue.model.FaceLandmarks.Point leftEyeCenter = landmarks.computeCentroidPixel(
+                    com.fatigue.model.FaceLandmarks.LEFT_EYE_INDICES);
+            com.fatigue.model.FaceLandmarks.Point rightEyeCenter = landmarks.computeCentroidPixel(
+                    com.fatigue.model.FaceLandmarks.RIGHT_EYE_INDICES);
+            com.fatigue.model.FaceLandmarks.Point noseTip = landmarks.getPoint(
+                    com.fatigue.model.FaceLandmarks.NOSE_TIP_INDEX);
+
+            // 计算双眼中心
+            double eyeCenterX = (leftEyeCenter.x() + rightEyeCenter.x()) / 2.0;
+            double eyeCenterY = (leftEyeCenter.y() + rightEyeCenter.y()) / 2.0;
+
+            // 计算旋转角度（使双眼水平）
+            double dx = rightEyeCenter.x() - leftEyeCenter.x();
+            double dy = rightEyeCenter.y() - leftEyeCenter.y();
+            double angle = Math.toDegrees(Math.atan2(dy, dx));
+
+            // 计算缩放：眼间距映射到 ArcFace 标准模板的 35.24 像素（112×112 中两眼间距约 35%）
+            double eyeDist = Math.sqrt(dx * dx + dy * dy);
+            double desiredEyeDist = INPUT_SIZE * 0.315; // ArcFace 标准两眼距离比
+            double scale = desiredEyeDist / Math.max(eyeDist, 1.0);
+
+            // 目标中心（112×112 中面部居中偏上）
+            double dstCenterX = INPUT_SIZE / 2.0;
+            double dstCenterY = INPUT_SIZE * 0.35;
+
+            // 手动构建 2×3 仿射变换矩阵（避免 JavaCV 的 Mat 元素访问 API 问题）
+            // M = [[s*cos, -s*sin, tx], [s*sin, s*cos, ty]]
+            double cosA = Math.cos(Math.toRadians(angle));
+            double sinA = Math.sin(Math.toRadians(angle));
+            double m00 = scale * cosA;
+            double m01 = -scale * sinA;
+            double m10 = scale * sinA;
+            double m11 = scale * cosA;
+            // 平移量：旋转缩放后的源中心 → 目标中心
+            double m02 = dstCenterX - (m00 * eyeCenterX + m01 * eyeCenterY);
+            double m12 = dstCenterY - (m10 * eyeCenterX + m11 * eyeCenterY);
+
+            Mat affineMat = new Mat(2, 3, org.bytedeco.opencv.global.opencv_core.CV_64F);
+            org.bytedeco.javacpp.indexer.DoubleIndexer indexer = affineMat.createIndexer();
+            indexer.put(0, 0, m00);
+            indexer.put(0, 1, m01);
+            indexer.put(0, 2, m02);
+            indexer.put(1, 0, m10);
+            indexer.put(1, 1, m11);
+            indexer.put(1, 2, m12);
+            indexer.release();
+
+            // 应用仿射变换
+            Mat aligned = new Mat();
+            org.bytedeco.opencv.global.opencv_imgproc.warpAffine(bgr, aligned, affineMat,
+                    new Size(INPUT_SIZE, INPUT_SIZE));
+            affineMat.release();
+
+            return aligned;
+        } catch (Exception e) {
+            logger.debug("人脸对齐失败，回退到普通裁剪: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 五官综合质量校验 — 确保识别不因发型遮挡或画质问题而失败。
+     *
+     * <p>
+     * 综合检查眼睛、鼻子、嘴部、下巴多个面部特征的可用性，
+     * 而非仅依赖眉毛区域（眉毛易被刘海/发型遮挡）。
+     * 至少 3/4 个特征区域通过检查时才认为适合识别。
+     * </p>
+     *
+     * @param landmarks 人脸关键点
+     * @return true 表示面部特征足够完整，可以进行可靠的识别
+     */
+    public boolean validateFaceFeatures(com.fatigue.model.FaceLandmarks landmarks) {
+        if (landmarks == null || landmarks.getAllPoints() == null || landmarks.getAllPoints().size() < 300) {
+            return false;
+        }
+
+        int passCount = 0;
+
+        // 1. 眼部检查：至少一只眼的 spread 足够大
+        com.fatigue.model.FaceLandmarks.Point[] leftEye = landmarks.getLeftEyePoints();
+        com.fatigue.model.FaceLandmarks.Point[] rightEye = landmarks.getRightEyePoints();
+        double leftSpread = computePointSpread(leftEye);
+        double rightSpread = computePointSpread(rightEye);
+        if (leftSpread > 0.005 || rightSpread > 0.005) {
+            passCount++;
+        }
+
+        // 2. 鼻部检查：鼻尖关键点在画面内且非零
+        com.fatigue.model.FaceLandmarks.Point noseTip = landmarks.getPoint(
+                com.fatigue.model.FaceLandmarks.NOSE_TIP_INDEX);
+        if (noseTip.x() > 0.01 && noseTip.x() < 0.99 && noseTip.y() > 0.01 && noseTip.y() < 0.99) {
+            passCount++;
+        }
+
+        // 3. 嘴部检查：左右嘴角展开度足够
+        com.fatigue.model.FaceLandmarks.Point[] mouthPts = landmarks.getMouthMarPoints();
+        if (mouthPts.length >= 4) {
+            double mouthWidth = Math.sqrt(
+                    Math.pow(mouthPts[2].x() - mouthPts[3].x(), 2) +
+                    Math.pow(mouthPts[2].y() - mouthPts[3].y(), 2));
+            if (mouthWidth > 0.01) {
+                passCount++;
+            }
+        }
+
+        // 4. 下巴检查：下巴关键点在画面内且在鼻尖下方
+        com.fatigue.model.FaceLandmarks.Point chin = landmarks.getPoint(
+                com.fatigue.model.FaceLandmarks.CHIN_INDEX);
+        if (chin.y() > noseTip.y() && chin.x() > 0.01 && chin.x() < 0.99) {
+            passCount++;
+        }
+
+        // 至少 3/4 个特征区域通过
+        return passCount >= 3;
+    }
+
+    /**
+     * 计算关键点数组的 X 方向展开度。
+     */
+    private double computePointSpread(com.fatigue.model.FaceLandmarks.Point[] points) {
+        if (points == null || points.length < 2) return 0;
+        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
+        for (com.fatigue.model.FaceLandmarks.Point p : points) {
+            if (p.x() < minX) minX = p.x();
+            if (p.x() > maxX) maxX = p.x();
+        }
+        return maxX - minX;
+    }
+
+    /**
      * 释放模型资源。
      */
     public void release() {

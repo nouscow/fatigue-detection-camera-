@@ -157,6 +157,17 @@ public class DatabaseManager {
                 }
             }
             logger.info("数据库表结构初始化完成");
+
+            // 尝试创建 employee_id 部分唯一索引（PostgreSQL 特性，H2 不支持）
+            try {
+                stmt.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_employee_id "
+                                + "ON persons(employee_id) "
+                                + "WHERE employee_id IS NOT NULL AND employee_id <> ''");
+                logger.info("employee_id 部分唯一索引已创建");
+            } catch (SQLException indexEx) {
+                logger.debug("跳过部分唯一索引（H2 不支持）: {}", indexEx.getMessage());
+            }
         } catch (SQLException e) {
             logger.error("建表失败", e);
         }

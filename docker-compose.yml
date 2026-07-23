@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
     container_name: fatigue-postgres
     restart: unless-stopped
     ports:
@@ -9,8 +9,36 @@ services:
       POSTGRES_DB: fatigue
       POSTGRES_USER: fatigue
       POSTGRES_PASSWORD: fatigue123
+      # 性能调优：适合小型桌面应用的轻量配置
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # 自动执行初始化 SQL（schema + 部分唯一索引）
+      - ./src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fatigue -d fatigue"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.50"
+    # PostgreSQL 性能参数（小型应用优化）
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=20
+      - -c
+      - log_min_duration_statement=500
 
 volumes:
   pgdata:

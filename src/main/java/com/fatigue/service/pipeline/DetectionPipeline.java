@@ -96,6 +96,9 @@ public class DetectionPipeline {
     /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
     private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
 
+    /** 缓存的最近一次人脸 embedding（人脸卡片点击注册时使用） */
+    private Map<Integer, float[]> cachedEmbeddings = new HashMap<>();
+
     /** 缓存人脸识别时的人脸质量（用于画质波动时失效缓存） */
     private FaceQuality cachedRecognitionQuality = FaceQuality.INVALID;
 
@@ -226,8 +229,9 @@ public class DetectionPipeline {
                     faceRecognitionFrameCount = 0;
                     cachedRecognitionQuality = bestFace.getQuality();
                     cachedFaceIdentities = new HashMap<>();
+                    cachedEmbeddings = new HashMap<>();
                     for (int i = 0; i < faces.size(); i++) {
-                        Person p = identifyFace(frame, faces.get(i));
+                        Person p = identifyFace(frame, faces.get(i), i);
                         cachedFaceIdentities.put(i, p);
                     }
                 }
@@ -370,32 +374,44 @@ public class DetectionPipeline {
      *            原始帧
      * @param faceLandmarks
      *            人脸关键点
+     * @param faceIndex
+     *            人脸索引（用于缓存 embedding）
      * @return 识别到的人员，未识别返回 null
      */
-    private Person identifyFace(Frame frame, FaceLandmarks faceLandmarks) {
+    private Person identifyFace(Frame frame, FaceLandmarks faceLandmarks, int faceIndex) {
         try {
+            // 0. 五官综合质量校验：确保面部特征足够完整再做识别
+            if (faceRecognition != null && !faceRecognition.validateFaceFeatures(faceLandmarks)) {
+                logger.debug("五官质量校验未通过，跳过本帧识别");
+                return null;
+            }
+
             // 1. 将 Frame 转为 Mat
             Mat bgr = converter.convert(frame);
             if (bgr == null || bgr.empty()) {
                 return null;
             }
 
-            // 2. 从关键点计算人脸边界框
-            int[] bbox = computeFaceBBox(faceLandmarks, bgr.cols(), bgr.rows());
-            if (bbox == null) {
-                return null;
+            // 2. 优先使用人脸对齐（基于眼部+鼻尖仿射变换），失败则回退到 bbox 裁剪
+            Mat faceCrop = null;
+            if (faceRecognition != null) {
+                faceCrop = faceRecognition.alignFace(bgr, faceLandmarks);
             }
 
-            int x = bbox[0], y = bbox[1], w = bbox[2], h = bbox[3];
+            if (faceCrop == null) {
+                // 回退：从关键点计算人脸边界框 → resize
+                int[] bbox = computeFaceBBox(faceLandmarks, bgr.cols(), bgr.rows());
+                if (bbox == null) {
+                    return null;
+                }
+                int x = bbox[0], y = bbox[1], w = bbox[2], h = bbox[3];
+                Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
+                faceCrop = new Mat();
+                opencv_imgproc.resize(faceROI, faceCrop, new Size(112, 112));
+                faceROI.release();
+            }
 
-            // 3. 裁剪人脸区域
-            Mat faceROI = new Mat(bgr, new Rect(x, y, w, h));
-            Mat faceCrop = new Mat();
-            opencv_imgproc.resize(faceROI, faceCrop, new Size(112, 112));
-            faceROI.release();
-
-            // 3.5 亮度补偿：确保人脸识别输入与注册时亮度一致
-            // 手动亮度补偿 + 自动曝光调整值，与 FaceDetectorService 保持一致
+            // 3. 亮度补偿：确保人脸识别输入与注册时亮度一致
             int manualBrightness = AppConfig.getInstance().getCameraBrightness();
             int autoExposure = AppConfig.getInstance().getAutoExposureAdjustment();
             int totalBrightness = manualBrightness + autoExposure;
@@ -413,6 +429,9 @@ public class DetectionPipeline {
             if (embedding == null) {
                 return null;
             }
+
+            // 4.5 缓存 embedding（供人脸卡片点击注册使用）
+            cachedEmbeddings.put(faceIndex, embedding);
 
             // 5. 识别
             return personRegistry.identify(embedding);
@@ -492,7 +511,17 @@ public class DetectionPipeline {
         noFaceFrameCount = 0;
         faceRecognitionFrameCount = 0;
         cachedFaceIdentities.clear();
+        cachedEmbeddings.clear();
         cachedRecognitionQuality = FaceQuality.INVALID;
+    }
+
+    /**
+     * 获取最近一次识别的人脸 embedding 缓存（人脸卡片点击注册时使用）。
+     *
+     * @return 人脸索引 → embedding 的映射
+     */
+    public Map<Integer, float[]> getCachedEmbeddings() {
+        return cachedEmbeddings;
     }
 
     /**

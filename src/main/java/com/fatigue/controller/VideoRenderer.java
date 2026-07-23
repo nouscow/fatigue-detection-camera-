@@ -325,36 +325,42 @@ public class VideoRenderer {
 
         double scaleX = canvasWidth;
         double scaleY = canvasHeight;
-        double padding = 8.0;
 
-        double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE;
-        double minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
-        for (FaceLandmarks.Point p : points) {
-            double x = p.x() * scaleX;
-            double y = p.y() * scaleY;
-            if (x < minX)
-                minX = x;
-            if (x > maxX)
-                maxX = x;
-            if (y < minY)
-                minY = y;
-            if (y > maxY)
-                maxY = y;
+        // 将归一化关键点映射为画布像素坐标
+        double[] xPts = new double[points.length];
+        double[] yPts = new double[points.length];
+        double sumX = 0, sumY = 0;
+        for (int i = 0; i < points.length; i++) {
+            xPts[i] = points[i].x() * scaleX;
+            yPts[i] = points[i].y() * scaleY;
+            sumX += xPts[i];
+            sumY += yPts[i];
         }
-
-        double rectX = minX - padding;
-        double rectY = minY - padding;
-        double rectW = (maxX - minX) + padding * 2;
-        double rectH = (maxY - minY) + padding * 2;
+        double centroidX = sumX / points.length;
+        double centroidY = sumY / points.length;
 
         if (earValue >= 0) {
             gc.setStroke(Color.web(color, drawStyle.getOpacity(reliable)));
             gc.setLineWidth(drawStyle.getLineWidth(reliable));
-            gc.strokeRect(rectX, rectY, rectW, rectH);
 
+            // 绘制多边形轮廓（闭合路径，贴合眼眶形状）
+            gc.beginPath();
+            gc.moveTo(xPts[0], yPts[0]);
+            for (int i = 1; i < points.length; i++) {
+                gc.lineTo(xPts[i], yPts[i]);
+            }
+            gc.closePath();
+            gc.stroke();
+
+            // EAR 标签：定位在轮廓质心上方
             String earText = String.format("#%d EAR: %.3f%s", faceNumber, earValue, reliable ? "" : " ?");
-            double textX = rectX;
-            double textY = rectY - 2;
+            double textX = centroidX - 45;
+            double minY = yPts[0];
+            for (double y : yPts) {
+                if (y < minY)
+                    minY = y;
+            }
+            double textY = minY - 4;
             gc.setFill(Color.rgb(0, 0, 0, 0.6));
             gc.fillRoundRect(textX, textY - 13, reliable ? 95 : 108, 15, 4, 4);
             gc.setFill(Color.web("#E8E0F0"));

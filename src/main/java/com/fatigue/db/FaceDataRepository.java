@@ -71,7 +71,8 @@ public class FaceDataRepository {
         try (Connection conn = dbManager.getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, person.getName());
-            ps.setString(2, person.getEmployeeId());
+            String eid = person.getEmployeeId();
+            ps.setString(2, (eid == null || eid.isBlank()) ? null : eid.trim());
             ps.setString(3, person.getDepartment());
             ps.setString(4, person.getNotes());
             ps.executeUpdate();
@@ -131,7 +132,8 @@ public class FaceDataRepository {
         String sql = "UPDATE persons SET name=?, employee_id=?, department=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
         try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, person.getName());
-            ps.setString(2, person.getEmployeeId());
+            String eid = person.getEmployeeId();
+            ps.setString(2, (eid == null || eid.isBlank()) ? null : eid.trim());
             ps.setString(3, person.getDepartment());
             ps.setString(4, person.getNotes());
             ps.setLong(5, person.getId());

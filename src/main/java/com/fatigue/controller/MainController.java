@@ -351,6 +351,12 @@ public class MainController implements Initializable {
         // 10. 初始化独立组件
         videoRenderer = new VideoRenderer(landmarkCanvas, earCalculator, frameProcessingService, occlusionHintLabel);
         faceCardManager = new FaceCardManager(faceListPane, earCalculator, fatigueJudge, frameProcessingService);
+        // 注入人脸注册依赖（如果人脸识别服务可用）
+        if (faceRecognitionService != null && personRegistry != null && detectionPipeline != null) {
+            com.fatigue.db.FaceDataRepository repo = sessionService != null ? sessionService.getRepository() : null;
+            faceCardManager.setRegistrationDeps(faceRecognitionService, repo, personRegistry,
+                    idx -> detectionPipeline.getCachedEmbeddings().get(idx));
+        }
         networkMonitor = new NetworkMonitor(networkLabel, networkDot);
 
         // 10. 默认自动开启监测

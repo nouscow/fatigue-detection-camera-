@@ -1,17 +1,27 @@
 package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.EarCalculator;
+import com.fatigue.service.FaceRecognitionService;
 import com.fatigue.service.FrameProcessingService;
 import com.fatigue.service.FatigueJudge;
+import com.fatigue.service.PersonRegistry;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TextField;
+import javafx.scene.input.MouseEvent;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -22,6 +32,10 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.function.Function;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 多脸监测卡片列表管理器 - 独立的 UI 组件
@@ -42,6 +56,8 @@ import java.util.Queue;
  * </ul>
  */
 public class FaceCardManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceCardManager.class);
 
     /**
      * 卡片工厂接口 - 支持自定义卡片 UI 布局。
@@ -75,12 +91,48 @@ public class FaceCardManager {
     private double currentSmoothedEar = 0.0;
     private boolean currentEarValid = false;
 
+    // ========== 人脸卡片点击注册依赖（可选，由 MainController 注入） ==========
+
+    /** 人脸识别服务 — 用于注册 embedding */
+    private FaceRecognitionService faceRecognitionService;
+
+    /** 人员数据仓库 — 用于新增 Person 记录 */
+    private FaceDataRepository faceDataRepository;
+
+    /** 人员注册管理 — 用于关联 embedding 与 Person */
+    private PersonRegistry personRegistry;
+
+    /** embedding 提供者 — 从人脸索引获取最新的 embedding（通常由 DetectionPipeline 提供） */
+    private Function<Integer, float[]> embeddingProvider;
+
     public FaceCardManager(VBox faceListPane, EarCalculator earCalculator, FatigueJudge fatigueJudge,
             FrameProcessingService frameProcessingService) {
         this.faceListPane = faceListPane;
         this.earCalculator = earCalculator;
         this.fatigueJudge = fatigueJudge;
         this.frameProcessingService = frameProcessingService;
+    }
+
+    /**
+     * 注入人脸注册相关依赖（可选）。
+     *
+     * <p>
+     * 注入后，左键点击人脸卡片可新建档案并注册人脸。
+     * 未注入时点击无效果。
+     * </p>
+     *
+     * @param recognitionService 人脸识别服务
+     * @param repository         人员数据仓库
+     * @param registry           人员注册管理
+     * @param embeddingProvider  从人脸索引获取最新 embedding 的函数
+     */
+    public void setRegistrationDeps(FaceRecognitionService recognitionService,
+            FaceDataRepository repository, PersonRegistry registry,
+            Function<Integer, float[]> embeddingProvider) {
+        this.faceRecognitionService = recognitionService;
+        this.faceDataRepository = repository;
+        this.personRegistry = registry;
+        this.embeddingProvider = embeddingProvider;
     }
 
     /**
@@ -269,6 +321,16 @@ public class FaceCardManager {
         VBox card = new VBox(8);
         card.getStyleClass().addAll("face-card", "face-card-normal");
 
+        // 左键点击：新建档案并注册人脸（依赖注入后才可用）
+        card.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
+            if (event.getClickCount() == 1 && faceRecognitionService != null
+                    && faceDataRepository != null && personRegistry != null
+                    && embeddingProvider != null) {
+                showRegisterDialog(faceNum - 1);
+            }
+        });
+        card.setStyle(card.getStyle() + "-fx-cursor: hand;");
+
         HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
 
@@ -307,6 +369,90 @@ public class FaceCardManager {
 
         card.getChildren().addAll(header, progressBox, earLabel);
         return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel);
+    }
+
+    /**
+     * 弹出新建档案对话框并注册人脸。
+     *
+     * <p>
+     * 流程：获取缓存的 embedding → 弹出姓名/工号输入框 → 创建 Person →
+     * 注册 embedding → 刷新缓存。
+     * </p>
+     *
+     * @param faceIndex 人脸索引（从 0 开始，与 faceNum - 1 对应）
+     */
+    private void showRegisterDialog(int faceIndex) {
+        // 1. 获取该人脸的最新 embedding
+        float[] embedding = embeddingProvider.apply(faceIndex);
+        if (embedding == null) {
+            new Alert(Alert.AlertType.WARNING, "暂无人脸特征数据，请等待识别完成后再试。").showAndWait();
+            return;
+        }
+
+        // 2. 弹出输入对话框
+        Dialog<String[]> dialog = new Dialog<>();
+        dialog.setTitle("新建人员档案");
+        dialog.setHeaderText("为人脸 #" + (faceIndex + 1) + " 创建档案");
+
+        ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(16));
+
+        TextField nameField = new TextField();
+        nameField.setPromptText("必填");
+        nameField.setPrefWidth(200);
+        TextField eidField = new TextField();
+        eidField.setPromptText("可选");
+        eidField.setPrefWidth(200);
+
+        grid.add(new Label("姓名:"), 0, 0);
+        grid.add(nameField, 1, 0);
+        grid.add(new Label("工号:"), 0, 1);
+        grid.add(eidField, 1, 1);
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.setResultConverter(btn -> {
+            if (btn == okBtn) {
+                String name = nameField.getText().trim();
+                if (name.isEmpty()) return null;
+                return new String[]{name, eidField.getText().trim()};
+            }
+            return null;
+        });
+
+        dialog.showAndWait().ifPresent(result -> {
+            try {
+                String name = result[0];
+                String eid = result[1];
+
+                // 3. 创建 Person 记录
+                Person person = new Person(name, eid.isEmpty() ? null : eid, null);
+                long personId = faceDataRepository.insertPerson(person);
+                if (personId <= 0) {
+                    new Alert(Alert.AlertType.ERROR, "新建档案失败，请重试。").showAndWait();
+                    return;
+                }
+
+                // 4. 注册人脸 embedding
+                boolean registered = faceRecognitionService.registerFace(personId, embedding);
+                if (registered) {
+                    personRegistry.refreshCache();
+                    logger.info("人脸注册成功: personId={}, name={}", personId, name);
+                    new Alert(Alert.AlertType.INFORMATION,
+                            String.format("已成功创建「%s」的档案并注册人脸。", name)).showAndWait();
+                } else {
+                    new Alert(Alert.AlertType.ERROR, "人脸特征注册失败，但档案已创建。").showAndWait();
+                }
+            } catch (Exception ex) {
+                logger.error("注册人脸失败", ex);
+                new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+            }
+        });
     }
 
     private String getEmptyStateMessage() {
