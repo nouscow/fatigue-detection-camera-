@@ -30,6 +30,8 @@ import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 
+import com.fatigue.util.FileResolver;
+
 import java.io.File;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -422,8 +424,27 @@ public class ProfilePanel implements SettingsPanel {
             return;
 
         try {
+            /* 非 ASCII 路径（如中文目录）会导致 OpenCV imread 静默失败，
+             * 需先将图片拷贝到临时目录再加载（与 FaceDetectorService 同理）。 */
+            File loadFile = imgFile;
+            if (!FileResolver.isAsciiPath(imgFile.getAbsolutePath())) {
+                String name = imgFile.getName();
+                String tempName = "face_reg_" + System.currentTimeMillis() + "_" + name;
+                File tempFile = new File(System.getProperty("java.io.tmpdir"), tempName);
+                java.nio.file.Files.copy(imgFile.toPath(), tempFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                loadFile = tempFile;
+                logger.info("人脸照片路径含非 ASCII 字符，已拷贝到临时目录: {}", tempFile.getAbsolutePath());
+            }
+
             org.bytedeco.opencv.opencv_core.Mat bgr = org.bytedeco.opencv.global.opencv_imgcodecs
-                    .imread(imgFile.getAbsolutePath());
+                    .imread(loadFile.getAbsolutePath());
+
+            // 加载完成后清理临时文件
+            if (loadFile != imgFile) {
+                loadFile.delete();
+            }
+
             if (bgr == null || bgr.empty()) {
                 new Alert(Alert.AlertType.ERROR, "无法读取图片文件").showAndWait();
                 return;
