@@ -14,6 +14,7 @@ import org.bytedeco.opencv.global.opencv_core;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_core.Rect;
 import org.bytedeco.opencv.opencv_core.RectVector;
+import org.bytedeco.opencv.opencv_core.Scalar;
 import org.bytedeco.opencv.opencv_core.Size;
 import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 import org.slf4j.Logger;
@@ -820,17 +821,18 @@ public class FaceDetectorService {
         Mat laplacian = new Mat();
         opencv_imgproc.Laplacian(gray, laplacian, opencv_core.CV_64F);
 
+        // 计算方差: Var(X) = E(X^2) - E(X)^2
         Scalar mean = opencv_core.mean(laplacian);
-        Mat sqDiff = new Mat();
-        opencv_core.subtract(laplacian, mean, sqDiff);
-        opencv_core.multiply(sqDiff, sqDiff, sqDiff);
-        Scalar variance = opencv_core.mean(sqDiff);
+        Mat squared = new Mat();
+        opencv_core.multiply(laplacian, laplacian, squared);
+        Scalar meanSq = opencv_core.mean(squared);
+        double variance = meanSq.get(0) - mean.get(0) * mean.get(0);
 
         gray.release();
         laplacian.release();
-        sqDiff.release();
+        squared.release();
 
-        return variance.get(0);
+        return variance;
     }
 
     /**
@@ -850,16 +852,17 @@ public class FaceDetectorService {
         Mat gray = new Mat();
         opencv_imgproc.cvtColor(image, gray, opencv_imgproc.COLOR_BGR2GRAY);
 
+        // 计算标准差: Std(X) = sqrt(E(X^2) - E(X)^2)
         Scalar mean = opencv_core.mean(gray);
-        Mat sqDiff = new Mat();
-        opencv_core.subtract(gray, mean, sqDiff);
-        opencv_core.multiply(sqDiff, sqDiff, sqDiff);
-        Scalar variance = opencv_core.mean(sqDiff);
+        Mat squared = new Mat();
+        opencv_core.multiply(gray, gray, squared);
+        Scalar meanSq = opencv_core.mean(squared);
+        double variance = meanSq.get(0) - mean.get(0) * mean.get(0);
 
         gray.release();
-        sqDiff.release();
+        squared.release();
 
-        return Math.sqrt(variance.get(0));
+        return Math.sqrt(variance);
     }
 
     private void loadHaarCascades() {
