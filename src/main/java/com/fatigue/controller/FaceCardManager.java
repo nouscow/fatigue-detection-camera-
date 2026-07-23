@@ -278,7 +278,13 @@ public class FaceCardManager {
             }
 
             Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
-            facePersonMap.put(faceNum, person);
+            if (person != null) {
+                // 识别到了人员，更新缓存
+                facePersonMap.put(faceNum, person);
+            } else {
+                // 识别未返回结果：保留已有的 facePersonMap 映射（如注册时手动设置的）
+                person = facePersonMap.get(faceNum);
+            }
             holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);
             holder.stateLabel.setText(faceState.getLabel());
             holder.progressBar.setProgress(faceFatigueIndex / 100.0);
@@ -454,30 +460,89 @@ public class FaceCardManager {
                 String name = result[0];
                 String eid = result[1];
 
-                // 3. 创建 Person 记录
-                Person person = new Person(name, eid.isEmpty() ? null : eid, null);
-                long personId = faceDataRepository.insertPerson(person);
-                if (personId <= 0) {
-                    new Alert(Alert.AlertType.ERROR, "新建档案失败，请重试。").showAndWait();
+                // 3. 查重校验
+                // 3a. 工号查重：工号必须唯一
+                if (!eid.isEmpty()) {
+                    Person existingEid = faceDataRepository.findPersonByEmployeeId(eid);
+                    if (existingEid != null) {
+                        new Alert(Alert.AlertType.WARNING,
+                                String.format("工号「%s」已存在，对应人员: %s (ID=%d)。\n请使用不同工号或留空。",
+                                        eid, existingEid.getName(), existingEid.getId())).showAndWait();
+                        return;
+                    }
+                }
+
+                // 3b. 姓名查重：提示确认（允许同名不同人）
+                List<Person> sameNameList = faceDataRepository.findPersonsByName(name);
+                if (!sameNameList.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(String.format("已存在 %d 个同名人员:\n", sameNameList.size()));
+                    for (Person p : sameNameList) {
+                        sb.append(String.format("  · %s (ID=%d, 工号=%s)\n",
+                                p.getName(), p.getId(),
+                                p.getEmployeeId() != null ? p.getEmployeeId() : "无"));
+                    }
+                    sb.append("\n是否仍要新建档案？");
+
+                    Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, sb.toString(),
+                            ButtonType.YES, ButtonType.NO);
+                    confirm.setHeaderText("姓名重复");
+                    confirm.showAndWait().ifPresent(btn -> {
+                        if (btn != ButtonType.YES) {
+                            return;
+                        }
+                        // 用户确认继续，执行注册
+                        doRegister(name, eid, embedding, faceNum, faceIndex);
+                    });
                     return;
                 }
 
-                // 4. 注册人脸 embedding
-                boolean registered = faceRecognitionService.registerFace(personId, embedding);
-                if (registered) {
-                    personRegistry.refreshCache();
-                    if (onProfileChanged != null) onProfileChanged.run();
-                    logger.info("人脸注册成功: personId={}, name={}", personId, name);
-                    new Alert(Alert.AlertType.INFORMATION,
-                            String.format("已成功创建「%s」的档案并注册人脸。", name)).showAndWait();
-                } else {
-                    new Alert(Alert.AlertType.ERROR, "人脸特征注册失败，但档案已创建。").showAndWait();
-                }
+                // 无重复，直接注册
+                doRegister(name, eid, embedding, faceNum, faceIndex);
             } catch (Exception ex) {
                 logger.error("注册人脸失败", ex);
                 new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
             }
         });
+    }
+
+    /**
+     * 执行注册：创建 Person 记录 + 注册 embedding。
+     *
+     * <p>由 {@link #handleCreateProfile(int)} 在查重通过后调用。</p>
+     */
+    private void doRegister(String name, String eid, float[] embedding, int faceNum, int faceIndex) {
+        try {
+            Person person = new Person(name, eid.isEmpty() ? null : eid, null);
+            long personId = faceDataRepository.insertPerson(person);
+            if (personId <= 0) {
+                new Alert(Alert.AlertType.ERROR, "新建档案失败，请重试。").showAndWait();
+                return;
+            }
+
+            boolean registered = faceRecognitionService.registerFace(personId, embedding);
+            if (registered) {
+                if (onProfileChanged != null) onProfileChanged.run();
+
+                person.setId(personId);
+                facePersonMap.put(faceNum, person);
+
+                logger.info("人脸注册成功: personId={}, name={}", personId, name);
+                new Alert(Alert.AlertType.INFORMATION,
+                        String.format("已成功创建「%s」的档案并注册人脸。", name)).showAndWait();
+            } else {
+                try {
+                    faceDataRepository.deletePerson(personId);
+                    logger.warn("embedding 注册失败，已回滚 Person 记录: personId={}", personId);
+                } catch (Exception rollbackEx) {
+                    logger.error("回滚 Person 记录失败: personId={}", personId, rollbackEx);
+                }
+                new Alert(Alert.AlertType.ERROR, "人脸特征注册失败，档案已自动撤销。").showAndWait();
+            }
+        } catch (Exception ex) {
+            logger.error("注册人脸失败", ex);
+            new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+        }
     }
 
     /**
@@ -503,16 +568,13 @@ public class FaceCardManager {
         confirm.showAndWait().ifPresent(result -> {
             if (result == ButtonType.YES) {
                 try {
-                    // 先删除人脸特征
+                    // 先删除人脸特征（removeFace 内部已更新 embeddingCache）
                     if (faceRecognitionService != null) {
                         faceRecognitionService.removeFace(person.getId());
                     }
                     // 再删除人员记录
                     faceDataRepository.deletePerson(person.getId());
                     facePersonMap.remove(faceNum);
-                    if (personRegistry != null) {
-                        personRegistry.refreshCache();
-                    }
                     if (onProfileChanged != null) onProfileChanged.run();
                     logger.info("已删除人员档案: personId={}, name={}", person.getId(), person.getName());
                 } catch (Exception ex) {

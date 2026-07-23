@@ -414,9 +414,9 @@ public class AppConfig {
         return getInt("database", "maxPoolSize", 5);
     }
 
-    /** 降级数据库 URL（H2 内存数据库） */
+    /** 降级数据库 URL（H2 文件数据库，数据持久化） */
     public String getDatabaseFallbackUrl() {
-        return getString("database", "fallbackUrl", "jdbc:h2:mem:fatigue;MODE=PostgreSQL");
+        return getString("database", "fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE");
     }
 
     /**

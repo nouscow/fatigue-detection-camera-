@@ -124,8 +124,8 @@ public class DetectionPipeline {
     /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
     private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
 
-    /** 缓存的最近一次人脸 embedding（人脸卡片点击注册时使用） */
-    private Map<Integer, float[]> cachedEmbeddings = new HashMap<>();
+    /** 缓存的最近一次人脸 embedding（人脸卡片点击注册时使用）。volatile 保证摄像头线程写入后 UI 线程立即可见 */
+    private volatile Map<Integer, float[]> cachedEmbeddings = new HashMap<>();
 
     /** 缓存人脸识别时的人脸质量（用于画质波动时失效缓存） */
     private FaceQuality cachedRecognitionQuality = FaceQuality.INVALID;
@@ -303,16 +303,17 @@ public class DetectionPipeline {
                     cachedRecognitionQuality = bestFace.getQuality();
                     recognitionInProgress = true;
 
-                    // 同步准备人脸裁剪数据（快速操作，不涉及 ONNX 推理）
+                    // 深拷贝帧数据：主线程 finally 会 frame.close() 释放原生内存，
+                    // 异步任务必须使用独立的克隆帧，否则 converter.convert() 读到已释放的内存
+                    final Frame frameClone = frame.clone();
                     final List<FaceLandmarks> facesSnapshot = new ArrayList<>(faces);
-                    final Frame frameRef = frame;
 
                     recognitionExecutor.submit(() -> {
                         try {
                             Map<Integer, Person> newIdentities = new HashMap<>();
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();
                             for (int i = 0; i < facesSnapshot.size(); i++) {
-                                float[] embedding = extractFaceEmbedding(frameRef, facesSnapshot.get(i));
+                                float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
                                     newEmbeddings.put(i, embedding);
                                 }
@@ -325,6 +326,7 @@ public class DetectionPipeline {
                         } catch (Exception e) {
                             logger.error("异步人脸识别异常", e);
                         } finally {
+                            frameClone.close(); // 释放克隆帧的原生内存
                             recognitionInProgress = false;
                         }
                     });
@@ -667,14 +669,18 @@ public class DetectionPipeline {
      *
      * <p>
      * 在注册/删除人员后调用，确保 UI 立即反映变更。
+     * 同时清除异步缓存，防止下一帧仍读到旧的识别结果。
      * </p>
      */
     public void invalidateRecognitionCache() {
-        faceRecognitionFrameCount = RECOGNITION_INTERVAL_UNIDENTIFIED;
+        faceRecognitionFrameCount = RECOGNITION_INTERVAL_UNIDENTIFIED; // 立即触发（下一帧 count+1 >= interval）
         cachedFaceIdentities.clear();
         cachedRecognitionQuality = FaceQuality.INVALID;
         consecutiveSameIdentity = 0;
         currentRecognitionInterval = RECOGNITION_INTERVAL_UNIDENTIFIED;
+        // 清除异步缓存，防止下一帧 processFrame 读到注册前的旧结果
+        asyncFaceIdentities.set(new HashMap<>());
+        asyncEmbeddings.set(new HashMap<>());
     }
 
     /**

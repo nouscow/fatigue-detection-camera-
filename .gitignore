@@ -67,6 +67,7 @@ Thumbs.db
 
 # Runtime artifacts
 screenshots/
+data/
 
 # Model files (too large for git, download per models/README.md)
 models/*.tflite

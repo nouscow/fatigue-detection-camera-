@@ -207,13 +207,13 @@ public class DatabaseManager {
     }
 
     /**
-     * 创建 H2 内存数据源（降级方案）。
+     * 创建 H2 文件数据源（降级方案，数据持久化到本地文件）。
      */
     private HikariDataSource createH2DataSource(AppConfig config) {
         HikariConfig hikari = new HikariConfig();
         String fallbackUrl = config.getDatabaseFallbackUrl();
         if (fallbackUrl == null || fallbackUrl.isEmpty()) {
-            fallbackUrl = "jdbc:h2:mem:fatigue;MODE=PostgreSQL";
+            fallbackUrl = "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE";
         }
         hikari.setJdbcUrl(fallbackUrl);
         hikari.setUsername("sa");

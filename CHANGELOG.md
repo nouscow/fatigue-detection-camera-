@@ -4,6 +4,29 @@
 
 ---
 
+## 2026-07-23 — Bug 修复：注册显示、数据持久化、历史会话、查重
+
+分支：`feature/optimization-detection-recognition`
+
+### 修复项
+
+| # | 问题 | 改动文件 | 说明 |
+|---|------|----------|------|
+| 1 | 注册人脸后卡片仍显示"人脸 #1" | `FaceCardManager` | `updateFaceList()` 每帧无条件覆盖 `facePersonMap`，注册后下一帧被空结果冲掉。改为仅识别返回非 null Person 时覆盖，否则保留已有映射 |
+| 2 | 重启应用后所有数据丢失 | `DatabaseManager`, `AppConfig`, `config.json` | H2 降级使用 `jdbc:h2:mem:`（内存模式），改为 `jdbc:h2:file:./data/fatigue;AUTO_SERVER=TRUE` 持久化到本地文件 |
+| 3 | 历史会话统计数据全为 0 | `SessionService` | `endCurrentSession()` 从未计算 max/avg 疲劳指数、眨眼次数、各状态时长。改为在 `bufferCurrentRecord()` 中逐帧累加，结束时写入 Session |
+| 4 | 会话详情图表加载失败无提示 | `SessionDetailDialog` | 后台线程无 try/catch，异常静默死亡。加异常处理 + Canvas 错误提示 |
+| 5 | 注册人脸无查重机制 | `FaceCardManager`, `FaceDataRepository` | 新增工号查重（硬拦截）+ 姓名查重（软确认弹窗），防止重复创建档案 |
+| 6 | 异步识别读已释放的 Frame 内存 | `DetectionPipeline` | 异步任务使用主线程已 close 的 Frame，改为 `frame.clone()` 深拷贝后传入异步任务 |
+| 7 | `bufferCurrentRecord` 异常静默吞没 | `SessionService` | 空 catch 改为 `logger.warn()` |
+
+### 统计
+
+- 修改文件：8 个（`DetectionPipeline`, `FaceCardManager`, `FaceDataRepository`, `DatabaseManager`, `AppConfig`, `config.json`, `SessionService`, `SessionDetailDialog`）
+- 编译通过，249 个测试全部通过
+
+---
+
 ## 2026-07-23 — 检测与人脸识别模块 12 项优化
 
 分支：`feature/optimization-detection-recognition`

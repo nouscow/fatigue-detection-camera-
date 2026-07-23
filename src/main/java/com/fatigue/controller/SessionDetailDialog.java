@@ -97,10 +97,23 @@ public class SessionDetailDialog {
 
         // 异步加载记录并绘制曲线
         dialog.setOnShown(e -> {
-            new Thread(() -> {
-                List<Record> records = repo.getRecordsBySession(session.getId());
-                javafx.application.Platform.runLater(() -> drawFatigueChart(chart, records, session));
-            }).start();
+            Thread loadThread = new Thread(() -> {
+                try {
+                    List<Record> records = repo.getRecordsBySession(session.getId());
+                    javafx.application.Platform.runLater(() -> {
+                        try {
+                            drawFatigueChart(chart, records, session);
+                        } catch (Exception uiEx) {
+                            drawChartError(chart, "图表绘制失败: " + uiEx.getMessage());
+                        }
+                    });
+                } catch (Exception dbEx) {
+                    javafx.application.Platform.runLater(() ->
+                            drawChartError(chart, "加载记录失败: " + dbEx.getMessage()));
+                }
+            }, "session-detail-loader");
+            loadThread.setDaemon(true);
+            loadThread.start();
         });
 
         dialog.showAndWait();
@@ -203,6 +216,21 @@ public class SessionDetailDialog {
 
     private static double clamp(double v) {
         return Math.max(0, Math.min(100, v));
+    }
+
+    /**
+     * 在 Canvas 上显示错误信息
+     */
+    private static void drawChartError(Canvas canvas, String message) {
+        GraphicsContext gc = canvas.getGraphicsContext2D();
+        double w = canvas.getWidth();
+        double h = canvas.getHeight();
+        gc.clearRect(0, 0, w, h);
+        gc.setFill(Color.WHITE);
+        gc.fillRect(0, 0, w, h);
+        gc.setFill(Color.web("#FF8B94"));
+        gc.setFont(javafx.scene.text.Font.font(13));
+        gc.fillText(message != null ? message : "未知错误", w / 2 - 60, h / 2);
     }
 
     /**
