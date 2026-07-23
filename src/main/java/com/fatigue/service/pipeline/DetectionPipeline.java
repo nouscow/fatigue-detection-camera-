@@ -232,7 +232,13 @@ public class DetectionPipeline {
                     cachedFaceIdentities = new HashMap<>();
                     cachedEmbeddings = new HashMap<>();
                     for (int i = 0; i < faces.size(); i++) {
-                        Person p = identifyFace(frame, faces.get(i), i);
+                        // 始终提取并缓存 embedding（供右键"新建档案"使用）
+                        float[] embedding = extractFaceEmbedding(frame, faces.get(i));
+                        if (embedding != null) {
+                            cachedEmbeddings.put(i, embedding);
+                        }
+                        // 匹配识别（含质量校验，仅匹配已注册人员）
+                        Person p = identifyFace(embedding, faces.get(i));
                         cachedFaceIdentities.put(i, p);
                     }
                 }
@@ -369,24 +375,19 @@ public class DetectionPipeline {
     }
 
     /**
-     * 人脸识别：从帧中提取人脸裁剪区域，计算 embedding 并与数据库比对。
+     * 提取人脸 embedding（独立于识别匹配）。
      *
-     * @param frame
-     *            原始帧
-     * @param faceLandmarks
-     *            人脸关键点
-     * @param faceIndex
-     *            人脸索引（用于缓存 embedding）
-     * @return 识别到的人员，未识别返回 null
+     * <p>
+     * 从帧中提取人脸裁剪区域并计算 embedding，不做质量校验，
+     * 确保每次检测到人脸都能缓存 embedding，供右键"新建档案"使用。
+     * </p>
+     *
+     * @param frame         原始帧
+     * @param faceLandmarks 人脸关键点
+     * @return embedding 向量，提取失败返回 null
      */
-    private Person identifyFace(Frame frame, FaceLandmarks faceLandmarks, int faceIndex) {
+    private float[] extractFaceEmbedding(Frame frame, FaceLandmarks faceLandmarks) {
         try {
-            // 0. 五官综合质量校验：确保面部特征足够完整再做识别
-            if (faceRecognition != null && !faceRecognition.validateFaceFeatures(faceLandmarks)) {
-                logger.debug("五官质量校验未通过，跳过本帧识别");
-                return null;
-            }
-
             // 1. 将 Frame 转为 Mat
             Mat bgr = converter.convert(frame);
             if (bgr == null || bgr.empty()) {
@@ -403,6 +404,7 @@ public class DetectionPipeline {
                 // 回退：从关键点计算人脸边界框 → resize
                 int[] bbox = computeFaceBBox(faceLandmarks, bgr.cols(), bgr.rows());
                 if (bbox == null) {
+                    bgr.release();
                     return null;
                 }
                 int x = bbox[0], y = bbox[1], w = bbox[2], h = bbox[3];
@@ -427,17 +429,40 @@ public class DetectionPipeline {
             float[] embedding = faceRecognition.extractEmbedding(faceCrop);
             faceCrop.release();
 
+            return embedding;
+        } catch (Exception e) {
+            logger.error("提取人脸 embedding 失败", e);
+            return null;
+        }
+    }
+
+    /**
+     * 人脸识别匹配：使用已提取的 embedding 与数据库比对。
+     *
+     * <p>
+     * 仅在五官质量校验通过时才执行匹配，避免低质量 embedding 污染识别结果。
+     * </p>
+     *
+     * @param embedding     已提取的 embedding 向量
+     * @param faceLandmarks 人脸关键点（用于质量校验）
+     * @return 识别到的人员，未识别返回 null
+     */
+    private Person identifyFace(float[] embedding, FaceLandmarks faceLandmarks) {
+        try {
             if (embedding == null) {
                 return null;
             }
 
-            // 4.5 缓存 embedding（供人脸卡片点击注册使用）
-            cachedEmbeddings.put(faceIndex, embedding);
+            // 五官综合质量校验：确保面部特征足够完整再做匹配
+            if (faceRecognition != null && !faceRecognition.validateFaceFeatures(faceLandmarks)) {
+                logger.debug("五官质量校验未通过，跳过本帧匹配");
+                return null;
+            }
 
-            // 5. 识别
+            // 识别
             return personRegistry.identify(embedding);
         } catch (Exception e) {
-            logger.error("人脸识别失败", e);
+            logger.error("人脸识别匹配失败", e);
             return null;
         }
     }
