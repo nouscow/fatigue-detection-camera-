@@ -1,6 +1,7 @@
 package com.fatigue.controller;
 
 import com.fatigue.model.FaceLandmarks;
+import com.fatigue.model.FaceQuality;
 import com.fatigue.model.OcclusionHint;
 import com.fatigue.service.EarCalculator;
 import com.fatigue.service.FrameProcessingService;
@@ -117,6 +118,13 @@ public class VideoRenderer {
 
         for (int fi = 0; fi < faces.size(); fi++) {
             FaceLandmarks face = faces.get(fi);
+
+            // 过滤低质量人脸：与 FaceCardManager.updateFaceList() 保持一致
+            // 只绘制 MEDIUM 及以上质量的人脸眼眶，避免绘制与识别列表不同步
+            if (face.getQuality() == FaceQuality.LOW || face.getQuality() == FaceQuality.INVALID) {
+                continue;
+            }
+
             int faceNumber = fi + 1;
 
             double scaleX = landmarkCanvas.getWidth() / face.getImageWidth();
