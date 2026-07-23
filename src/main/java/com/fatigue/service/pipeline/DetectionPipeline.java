@@ -388,6 +388,18 @@ public class DetectionPipeline {
             opencv_imgproc.resize(faceROI, faceCrop, new Size(112, 112));
             faceROI.release();
 
+            // 3.5 亮度补偿：确保人脸识别输入与注册时亮度一致
+            // 手动亮度补偿 + 自动曝光调整值，与 FaceDetectorService 保持一致
+            int manualBrightness = AppConfig.getInstance().getCameraBrightness();
+            int autoExposure = AppConfig.getInstance().getAutoExposureAdjustment();
+            int totalBrightness = manualBrightness + autoExposure;
+            if (totalBrightness != 0) {
+                Mat adjusted = new Mat();
+                faceCrop.convertTo(adjusted, -1, 1.0, (double) totalBrightness);
+                faceCrop.release();
+                faceCrop = adjusted;
+            }
+
             // 4. 提取 embedding
             float[] embedding = faceRecognition.extractEmbedding(faceCrop);
             faceCrop.release();
