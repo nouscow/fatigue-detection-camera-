@@ -6,15 +6,17 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
 /**
- * 项目文件路径解析器 — 统一模型文件、级联文件等资源的查找策略
+ * 项目文件路径解析器 — 统一模型文件、级联文件等资源的查找策略。
  *
  * <p>
- * 查找优先级：
+ * 查找优先级（按顺序尝试，命中即返回）：
  * <ol>
  * <li>相对工作目录直接查找</li>
- * <li>向上遍历父目录查找 pom.xml 确定项目根目录</li>
- * <li>从 classpath 加载（提取到临时文件）</li>
+ * <li>向上遍历父目录查找 pom.xml 确定项目根目录，再在根目录下查找</li>
+ * <li>（V2）模型链接注册表查找：读取 model-links.properties，解析 .lnk 快捷方式指向的实际路径</li>
+ * <li>从 classpath 加载（提取到临时文件，避免中文路径问题）</li>
  * </ol>
+ * </p>
  *
  * <p>
  * 消除 FaceDetectorService 与 FaceRecognitionService 中的重复 resolveProjectFile 逻辑。
@@ -30,19 +32,23 @@ public final class FileResolver {
 
     /**
      * 解析项目资源文件。
+     * <p>
+     * 按四级优先级依次查找：直接路径 → 项目根目录 → 模型链接注册表（V2）→ classpath。
+     * 任一步骤命中即返回，不再继续查找。
+     * </p>
      *
      * @param relativePath
      *            相对路径（如 "models/face_mesh.onnx"）
-     * @return 解析后的 File 对象（不一定存在）
+     * @return 解析后的 File 对象（不一定存在，classpath 步骤会提取临时文件）
      */
     public static File resolve(String relativePath) {
-        // 1. 直接查找
+        // 1. 直接查找：相对路径在当前工作目录下是否可达
         File direct = new File(relativePath);
         if (direct.exists()) {
             return direct;
         }
 
-        // 2. 项目根目录查找
+        // 2. 项目根目录查找：向上遍历直到找到包含 pom.xml 的目录（即 Maven 项目根）
         if (projectRoot == null) {
             File dir = new File(System.getProperty("user.dir"));
             for (int i = 0; i < 10 && dir != null; i++) {
@@ -61,7 +67,19 @@ public final class FileResolver {
             }
         }
 
-        // 3. classpath 加载（提取到临时文件）
+        // 3. V2: 模型链接注册表查找 — 读取 model-links.properties，解析 .lnk 快捷方式指向的实际路径
+        if (relativePath.startsWith("models/")) {
+            String filename = relativePath.substring("models/".length());
+            String linkedPath = ModelFileManager.resolveLinkedPath(filename);
+            if (linkedPath != null) {
+                File linkedFile = new File(linkedPath);
+                if (linkedFile.exists()) {
+                    return linkedFile;
+                }
+            }
+        }
+
+        // 4. classpath 加载：从 JAR 或 classes 目录提取到临时文件（解决中文路径导致 OpenCV/ONNX 加载失败的问题）
         String resourcePath = "/" + relativePath.replace("\\", "/");
         try (InputStream is = FileResolver.class.getResourceAsStream(resourcePath)) {
             if (is != null) {
@@ -78,7 +96,11 @@ public final class FileResolver {
     }
 
     /**
-     * 检查路径是否为纯 ASCII（用于判断是否需要复制到临时目录，避免中文路径问题）。
+     * 检查路径是否为纯 ASCII（用于判断是否需要复制到临时目录）。
+     * <p>
+     * OpenCV CascadeClassifier 和 ONNX Runtime 的本地库在包含中文等非 ASCII 字符的路径下
+     * 可能加载失败，此时需先将文件复制到 {@code java.io.tmpdir}（通常为纯 ASCII 路径）再加载。
+     * </p>
      */
     public static boolean isAsciiPath(String path) {
         for (int i = 0; i < path.length(); i++) {
