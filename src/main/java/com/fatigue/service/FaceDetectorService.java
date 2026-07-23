@@ -341,8 +341,8 @@ public class FaceDetectorService {
 
         FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
 
-        // 质量评估
-        FaceQuality quality = assessQuality(mappedPoints, imgW, imgH, isEdgeClipped, clipRatio);
+        // 质量评估（含图像画质检查：模糊度 + 对比度）
+        FaceQuality quality = assessQuality(resized, mappedPoints, imgW, imgH, isEdgeClipped, clipRatio);
         face.setQuality(quality);
 
         return face;
@@ -354,6 +354,7 @@ public class FaceDetectorService {
      * <p>
      * 验证层级（按优先级递降）：
      * <ol>
+     * <li>图像画质：模糊度（Laplacian方差）和对比度（灰度标准差）检查</li>
      * <li>整体展开度：面部关键点 X/Y spread 是否足够大</li>
      * <li>眼部展开度：双眼 spread 是否足够（双眼都 &lt; 0.005 → INVALID）</li>
      * <li>双眼对称性：左右眼 spread 比值是否合理</li>
@@ -364,7 +365,25 @@ public class FaceDetectorService {
      * <li>EAR-轮廓一致性：EAR 8点与轮廓16点的空间一致性</li>
      * </ol>
      */
-    private FaceQuality assessQuality(List<Point> points, int imgW, int imgH, boolean isEdgeClipped, double clipRatio) {
+    private FaceQuality assessQuality(Mat faceImage, List<Point> points, int imgW, int imgH,
+            boolean isEdgeClipped, double clipRatio) {
+        // P0: 图像画质检查 — 模糊度（Laplacian方差）和对比度（灰度标准差）
+        // 模糊或低对比度的人脸会导致关键点不可靠，直接影响 EAR 计算和人脸识别精度
+        if (faceImage != null && !faceImage.empty()) {
+            double sharpness = computeImageSharpness(faceImage);
+            double contrast = computeImageContrast(faceImage);
+            // 模糊阈值：Laplacian方差 < 50 视为模糊（经验值，正常人脸 > 100）
+            if (sharpness < 50.0) {
+                logger.debug("人脸图像模糊(sharpness={})", String.format("%.1f", sharpness));
+                return FaceQuality.LOW;
+            }
+            // 低对比度阈值：灰度标准差 < 20 视为低对比度（正常人脸 > 40）
+            if (contrast < 20.0) {
+                logger.debug("人脸图像低对比度(contrast={})", String.format("%.1f", contrast));
+                return FaceQuality.LOW;
+            }
+        }
+
         double[] spread = LandmarkValidator.computeFaceSpread(points);
         double spreadX = spread[0];
         double spreadY = spread[1];
@@ -780,6 +799,68 @@ public class FaceDetectorService {
     }
 
     // ========== 私有辅助方法 ==========
+
+    /**
+     * 计算图像清晰度（Laplacian方差）。
+     *
+     * <p>
+     * 原理：对灰度图应用 Laplacian 算子，计算输出方差。
+     * 方差越大表示边缘越丰富（清晰），方差越小表示图像越模糊。
+     * 经验阈值：正常人脸 > 100，模糊人脸 < 50。
+     * </p>
+     *
+     * @param image
+     *            BGR 格式的人脸图像
+     * @return Laplacian 方差值，越大越清晰
+     */
+    private double computeImageSharpness(Mat image) {
+        Mat gray = new Mat();
+        opencv_imgproc.cvtColor(image, gray, opencv_imgproc.COLOR_BGR2GRAY);
+
+        Mat laplacian = new Mat();
+        opencv_imgproc.Laplacian(gray, laplacian, opencv_core.CV_64F);
+
+        Scalar mean = opencv_core.mean(laplacian);
+        Mat sqDiff = new Mat();
+        opencv_core.subtract(laplacian, mean, sqDiff);
+        opencv_core.multiply(sqDiff, sqDiff, sqDiff);
+        Scalar variance = opencv_core.mean(sqDiff);
+
+        gray.release();
+        laplacian.release();
+        sqDiff.release();
+
+        return variance.get(0);
+    }
+
+    /**
+     * 计算图像对比度（灰度标准差）。
+     *
+     * <p>
+     * 原理：灰度标准差反映像素值分布的离散程度。
+     * 标准差越大表示对比度越高，越小表示图像灰蒙蒙（低对比度）。
+     * 经验阈值：正常人脸 > 40，低对比度人脸 < 20。
+     * </p>
+     *
+     * @param image
+     *            BGR 格式的人脸图像
+     * @return 灰度标准差值，越大对比度越高
+     */
+    private double computeImageContrast(Mat image) {
+        Mat gray = new Mat();
+        opencv_imgproc.cvtColor(image, gray, opencv_imgproc.COLOR_BGR2GRAY);
+
+        Scalar mean = opencv_core.mean(gray);
+        Mat sqDiff = new Mat();
+        opencv_core.subtract(gray, mean, sqDiff);
+        opencv_core.multiply(sqDiff, sqDiff, sqDiff);
+        Scalar variance = opencv_core.mean(sqDiff);
+
+        gray.release();
+        sqDiff.release();
+
+        return Math.sqrt(variance.get(0));
+    }
 
     private void loadHaarCascades() {
         File cascadeFile = FileResolver.resolve("models/haarcascade_frontalface_default.xml");
