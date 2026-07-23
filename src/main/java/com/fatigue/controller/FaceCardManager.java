@@ -16,11 +16,13 @@ import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.SeparatorMenuItem;
 import javafx.scene.control.TextField;
-import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -83,6 +85,9 @@ public class FaceCardManager {
 
     /** 每张脸的疲劳指数缓存 */
     private final Map<Integer, Double> faceFatigueIndices = new HashMap<>();
+
+    /** 每张脸对应的人员身份（右键菜单判断已建档/未建档） */
+    private final Map<Integer, Person> facePersonMap = new HashMap<>();
 
     /** 空状态提示标签 */
     private Label emptyStateLabel;
@@ -203,6 +208,7 @@ public class FaceCardManager {
         });
         faceEarHistories.keySet().removeIf(k -> k > faceCount);
         faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
+        facePersonMap.keySet().removeIf(k -> k > faceCount);
 
         if (faceListPane.getChildren().isEmpty() && !faceCardHolders.isEmpty()) {
             for (int i = 1; i <= faceCount; i++) {
@@ -266,6 +272,7 @@ public class FaceCardManager {
             }
 
             Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            facePersonMap.put(faceNum, person);
             holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);
             holder.stateLabel.setText(faceState.getLabel());
             holder.progressBar.setProgress(faceFatigueIndex / 100.0);
@@ -303,6 +310,7 @@ public class FaceCardManager {
         faceEarHistories.clear();
         faceFatigueIndices.clear();
         faceCardHolders.clear();
+        facePersonMap.clear();
         if (faceListPane != null) {
             faceListPane.getChildren().clear();
         }
@@ -321,15 +329,24 @@ public class FaceCardManager {
         VBox card = new VBox(8);
         card.getStyleClass().addAll("face-card", "face-card-normal");
 
-        // 左键点击：新建档案并注册人脸（依赖注入后才可用）
-        card.addEventHandler(MouseEvent.MOUSE_CLICKED, event -> {
-            if (event.getClickCount() == 1 && faceRecognitionService != null
-                    && faceDataRepository != null && personRegistry != null
-                    && embeddingProvider != null) {
-                showRegisterDialog(faceNum - 1);
-            }
+        // 右键上下文菜单：便捷人脸管理
+        ContextMenu contextMenu = new ContextMenu();
+        MenuItem createItem = new MenuItem("新建档案");
+        MenuItem deleteItem = new MenuItem("删除");
+
+        createItem.setOnAction(e -> handleCreateProfile(faceNum));
+        deleteItem.setOnAction(e -> handleDeleteFace(faceNum));
+
+        contextMenu.getItems().addAll(createItem, new SeparatorMenuItem(), deleteItem);
+        card.setOnContextMenuRequested(event -> {
+            Person person = facePersonMap.get(faceNum);
+            boolean identified = (person != null);
+            createItem.setDisable(identified || faceRecognitionService == null);
+            deleteItem.setDisable(!identified || faceDataRepository == null);
+            createItem.setText(identified ? "已建档: " + person.getName() : "新建档案");
+            contextMenu.show(card, event.getScreenX(), event.getScreenY());
+            event.consume();
         });
-        card.setStyle(card.getStyle() + "-fx-cursor: hand;");
 
         HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
@@ -372,16 +389,17 @@ public class FaceCardManager {
     }
 
     /**
-     * 弹出新建档案对话框并注册人脸。
+     * 右键菜单 — 新建档案并注册人脸。
      *
      * <p>
      * 流程：获取缓存的 embedding → 弹出姓名/工号输入框 → 创建 Person →
      * 注册 embedding → 刷新缓存。
      * </p>
      *
-     * @param faceIndex 人脸索引（从 0 开始，与 faceNum - 1 对应）
+     * @param faceNum 人脸编号（从 1 开始）
      */
-    private void showRegisterDialog(int faceIndex) {
+    private void handleCreateProfile(int faceNum) {
+        int faceIndex = faceNum - 1;
         // 1. 获取该人脸的最新 embedding
         float[] embedding = embeddingProvider.apply(faceIndex);
         if (embedding == null) {
@@ -451,6 +469,48 @@ public class FaceCardManager {
             } catch (Exception ex) {
                 logger.error("注册人脸失败", ex);
                 new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+            }
+        });
+    }
+
+    /**
+     * 右键菜单 — 删除人员档案。
+     *
+     * <p>
+     * 确认后删除该人员的人脸特征和数据库记录。
+     * </p>
+     *
+     * @param faceNum 人脸编号（从 1 开始）
+     */
+    private void handleDeleteFace(int faceNum) {
+        Person person = facePersonMap.get(faceNum);
+        if (person == null || faceDataRepository == null) {
+            return;
+        }
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                String.format("确定要删除「%s」的档案及人脸数据吗？\n此操作不可撤销。", person.getName()),
+                ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("删除确认");
+        confirm.setHeaderText(null);
+        confirm.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.YES) {
+                try {
+                    // 先删除人脸特征
+                    if (faceRecognitionService != null) {
+                        faceRecognitionService.removeFace(person.getId());
+                    }
+                    // 再删除人员记录
+                    faceDataRepository.deletePerson(person.getId());
+                    facePersonMap.remove(faceNum);
+                    if (personRegistry != null) {
+                        personRegistry.refreshCache();
+                    }
+                    logger.info("已删除人员档案: personId={}, name={}", person.getId(), person.getName());
+                } catch (Exception ex) {
+                    logger.error("删除档案失败", ex);
+                    new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
+                }
             }
         });
     }
