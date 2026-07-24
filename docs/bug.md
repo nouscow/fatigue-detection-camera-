@@ -239,3 +239,60 @@ for (int[] box : faces) {
 | B5-3 | 识别功能 | 识别已注册人员 | 识别成功 | ☑ |
 
 ---
+
+## 十、Bug 6：SettingsDialog 保存后 MediaPipe 推理崩溃（模型路径混淆）
+
+### Bug 描述
+
+打开 SettingsDialog 点击"保存"后，终端立即报错：
+```
+[ERROR] 推理失败: Got invalid dimensions for input: input.1 for the following indices index: 1 Got: 256 Expected: 3
+```
+- 人脸关键点完全丢失（0 个关键点）
+- 疲劳检测停止工作
+- 对应用例：任何一次 Settings 保存操作
+
+### 根因分析
+
+`MediaPipeFaceMeshModel.load()` 原先调用 `AppConfig.getModelPath()` 获取模型路径，而 `config.json` 中 `model.path = "D:\...\scrfd_500m.onnx"`（绝对路径指向 SCRFD 模型）。
+
+流程：
+1. `SettingsDialog` 保存 → 触发 `FaceDetectorService.reloadModel()`
+2. `reloadModel()` 调用 `MediaPipeFaceMeshModel.getInstance().load()`
+3. `load()` 调用 `AppConfig.getModelPath()` → 返回 SCRFD 路径
+4. `OnnxRuntime` 加载 SCRFD 模型（输入 3×640×640）到 MediaPipe 位（期望输入 3×256×256）
+5. 推理时维度不匹配 → `ORT_INVALID_ARGUMENT` 崩溃
+
+### 修复改动
+
+**MediaPipeFaceMeshModel.java — `load()` 方法**：改为始终使用内部 `MODEL_PATH` 常量，不再读取 `config.json` 的 `model.path`：
+
+```java
+// 修复前
+private String modelPath;
+public synchronized void load() { modelPath = AppConfig.getModelPath(); ... }
+
+// 修复后
+private static final String MODEL_PATH = "models/face_mesh.onnx";
+public synchronized void load() { this.modelPath = MODEL_PATH; ... }
+```
+
+### 修复效果
+
+| 指标 | 修复前 | 修复后 |
+|------|--------|--------|
+| Settings 保存后 | 立即崩溃，0 关键点 | 478 关键点，正常工作 |
+| 模型加载路径 | `config.json` → SCRFD 路径 | 固定 `models/face_mesh.onnx` |
+| reloadModel() 行为 | 加载错误模型 | 正确加载 FaceMesh 模型 |
+
+### 验证结果
+
+| 序号 | 测试项 | 预期结果 | 实际结果 | 通过 |
+|:---:|--------|----------|----------|:---:|
+| B6-1 | 首次启动 | 478 关键点 | 478 关键点 | ☑ |
+| B6-2 | Settings 保存后 | 478 关键点，无崩溃 | 478 关键点，无错误 | ☑ |
+| B6-3 | 人脸识别 | 匹配已注册用户 | 未匹配（需重新注册）¹ |
+
+> ¹ 已注册 embedding 是在错误模型下生成的，修复后需重新注册人脸。
+
+---

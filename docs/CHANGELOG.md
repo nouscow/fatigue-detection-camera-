@@ -42,6 +42,39 @@ SCRFD 500M 模型检测到的区域全部是 6-10px 的垃圾框（远小于真�
 
 ---
 
+## 2026-07-24 — fix(detector): Settings 保存后 MediaPipe 推理崩溃修复（模型路径混淆）
+
+分支：`fix/face-recognition-restart`
+
+### 问题背景
+
+打开 SettingsDialog 点击"保存"后，`reloadModel()` 触发 `MediaPipeFaceMeshModel.load()`，该方法原本调用 `AppConfig.getModelPath()` 获取模型路径。`config.json` 中 `model.path` 指向 SCRFD 模型（绝对路径），导致：
+- OnnxRuntime 加载 SCRFD 模型（输入 3×640×640）到 MediaPipe 位（期望 3×256×256）
+- 推理时维度不匹配 → `ORT_INVALID_ARGUMENT` 崩溃
+- 478 关键点全部丢失，疲劳检测停止
+
+### 修复方案
+
+`MediaPipeFaceMeshModel.load()` 改为始终使用内部常量 `MODEL_PATH = "models/face_mesh.onnx"`，不再读取 `config.json` 的 `model.path`。
+
+### 修复效果
+
+| 指标 | 修复前 | 修复后 |
+|------|--------|--------|
+| Settings 保存后 | 立即崩溃，0 关键点 | 478 关键点，正常工作 |
+| 模型加载路径 | `config.json` → SCRFD 路径 | 固定 `models/face_mesh.onnx` |
+| reloadModel() 行为 | 加载错误模型 | 正确加载 FaceMesh 模型 |
+
+### 改动文件
+
+| 文件 | 改动 |
+|------|------|
+| `MediaPipeFaceMeshModel.java` | `load()` 使用固定 `MODEL_PATH`，不再读取 `AppConfig` |
+
+> ⚠️ 旧注册 embedding 在错误模型下生成，修复后需重新注册人脸。
+
+---
+
 ## 2026-07-24 — feat(detector): SCRFD 下载完成后热重载免重启
 
 分支：`fix/face-recognition-restart`（待提交）

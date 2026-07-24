@@ -55,16 +55,11 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
     @Override
     public boolean load() {
-        String configPath = AppConfig.getInstance().getModelPath();
-        File modelFile = FileResolver.resolve(configPath);
+        // 关键点引擎始终使用 FaceMesh 模型，不受 config.json 中 model.path（SCRFD）影响
+        File modelFile = FileResolver.resolve(MODEL_PATH);
         if (!modelFile.exists()) {
-            // 回退到默认路径（防止用户 config.json 中误配了 SCRFD 路径）
-            modelFile = FileResolver.resolve(MODEL_PATH);
-            if (!modelFile.exists()) {
-                logger.error("模型文件未找到: {}", modelFile.getAbsolutePath());
-                return false;
-            }
-            logger.warn("配置路径 {} 不存在，回退到默认路径 {}", configPath, MODEL_PATH);
+            logger.error("FaceMesh 模型文件未找到: {}", modelFile.getAbsolutePath());
+            return false;
         }
 
         try {
