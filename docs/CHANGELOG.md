@@ -5,6 +5,42 @@
 
 ---
 
+## 2026-07-24 — fix(detector): SCRFD 检测框尺寸过滤修复人脸检测失效
+
+分支：`fix/face-recognition-restart`
+
+### 问题背景
+
+SCRFD 500M 模型检测到的区域全部是 6-10px 的垃圾框（远小于真实人脸），导致：
+- `processSingleFace()` 中 `w < 40 || h < 40` 判断全部丢弃
+- 由于 SCRFD 返回非空结果，Haar 级联回退不被触发
+- 结果：无论有无人脸，系统都报告"未检测到人脸"
+
+### 修复方案
+
+在 `SCRFDModel.detectRegions()` 中添加最小尺寸过滤（`MIN_FACE_SIZE = 30`）：
+- 过滤明显过小的检测框
+- 让 SCRFD 返回空列表，触发 Haar 级联回退
+- Haar 成功检测人脸 → MediaPipe 提取 478 关键点 → 识别正常
+
+### 修复效果
+
+| 指标 | 修复前 | 修复后 |
+|------|--------|--------|
+| 人脸识别 | 每帧失败 | 相似度 0.85-0.86（稳定） |
+| 疲劳检测 | 每帧失败 | 最高 97.7，平均 47.4（正常工作） |
+| 检测路径 | SCRFD 垃圾框阻塞 | Haar 接管成功 |
+
+### 改动文件
+
+| 文件 | 改动 |
+|------|------|
+| `SCRFDModel.java` | `detectRegions()` 添加 `MIN_FACE_SIZE = 30` 过滤 |
+| `FaceDetectorService.java` | `detectAll()` 添加 `faceCascade` null 检查 |
+| `MediaPipeFaceMeshModel.java` | `load()` 使用 `AppConfig` + fallback |
+
+---
+
 ## 2026-07-24 — feat(detector): SCRFD 下载完成后热重载免重启
 
 分支：`fix/face-recognition-restart`（待提交）

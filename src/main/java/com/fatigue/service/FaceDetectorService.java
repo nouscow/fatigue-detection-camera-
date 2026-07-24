@@ -241,14 +241,19 @@ public class FaceDetectorService {
             if (modelRects != null && !modelRects.isEmpty()) {
                 // 深度检测模型（SCRFD 等）已提供检测结果
                 allRects.addAll(modelRects);
-                logger.debug("使用 {} 检测到 {} 张人脸", detectionModel.getName(), allRects.size());
+                logger.info("[诊断] {} 检测到 {} 个区域", detectionModel.getName(), allRects.size());
             } else {
+                logger.info("[诊断] {} 未检测到区域，回退 Haar 级联", detectionModel.getName());
                 // 回退到 Haar 级联
                 RectVector frontalFaces = new RectVector();
                 RectVector profileFaces = new RectVector();
 
                 // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
-                faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
+                if (faceCascade != null && !faceCascade.empty()) {
+                    faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
+                } else {
+                    logger.warn("Haar 正脸级联未加载，跳过 Haar 检测");
+                }
 
                 // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
                 if (profileCascade != null && !profileCascade.empty()) {
@@ -387,8 +392,10 @@ public class FaceDetectorService {
         int w = Math.min(imgW - x, fw + expandX * 2);
         int h = Math.min(imgH - y, fh + expandY * 2);
 
-        if (w < 40 || h < 40)
+        if (w < 40 || h < 40) {
+            logger.info("[诊断] 区域过小被丢弃: 原始={}x{}, 扩展后={}x{}", fw, fh, w, h);
             return null;
+        }
 
         // 检测边缘裁剪：扩展后的裁剪区域是否触碰画面边界
         boolean isEdgeClipped = (x == 0 || y == 0 || x + w == imgW || y + h == imgH);
@@ -410,8 +417,10 @@ public class FaceDetectorService {
         List<Point> mappedPoints = landmarkModel.inferLandmarks(resized, x, y, w, h, imgW, imgH);
 
         if (mappedPoints.isEmpty()) {
+            logger.info("[诊断] 关键点推理返回空（区域: x={},y={},w={},h={})", x, y, w, h);
             return null;
         }
+        logger.info("[诊断] 关键点数量={}, 质量评估中", mappedPoints.size());
 
         FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
 

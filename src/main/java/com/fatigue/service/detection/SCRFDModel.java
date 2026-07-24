@@ -51,7 +51,7 @@ public class SCRFDModel implements FaceDetectionModel {
     private static final int INPUT_SIZE = 640;
 
     /** 置信度阈值 */
-    private static final float CONF_THRESHOLD = 0.5f;
+    private static final float CONF_THRESHOLD = 0.6f;
 
     /** NMS IoU 阈值 */
     private static final float NMS_IOU_THRESHOLD = 0.4f;
@@ -180,8 +180,21 @@ public class SCRFDModel implements FaceDetectionModel {
             // 4. NMS 去重
             List<int[]> faces = nms(candidates);
 
-            logger.debug("SCRFD 检测到 {} 张人脸", faces.size());
-            return faces;
+            // 5. 过滤明显过小的误检框（SCRFD 500M 会产生大量 6-10px 垃圾框）
+            List<int[]> filtered = new ArrayList<>();
+            final int MIN_FACE_SIZE = 30;
+            for (int[] box : faces) {
+                int w = box[2] - box[0];
+                int h = box[3] - box[1];
+                if (w >= MIN_FACE_SIZE && h >= MIN_FACE_SIZE) {
+                    filtered.add(box);
+                } else {
+                    logger.debug("SCRFD 过滤过小检测框: {}x{}", w, h);
+                }
+            }
+
+            logger.debug("SCRFD 检测到 {} 张人脸（过滤前 {} 张）", filtered.size(), faces.size());
+            return filtered;
 
         } catch (Exception e) {
             logger.error("SCRFD 检测失败", e);

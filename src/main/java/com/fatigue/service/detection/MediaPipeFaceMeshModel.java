@@ -55,11 +55,16 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
     @Override
     public boolean load() {
-        String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = FileResolver.resolve(modelRelPath);
+        String configPath = AppConfig.getInstance().getModelPath();
+        File modelFile = FileResolver.resolve(configPath);
         if (!modelFile.exists()) {
-            logger.error("模型文件未找到: {}", modelFile.getAbsolutePath());
-            return false;
+            // 回退到默认路径（防止用户 config.json 中误配了 SCRFD 路径）
+            modelFile = FileResolver.resolve(MODEL_PATH);
+            if (!modelFile.exists()) {
+                logger.error("模型文件未找到: {}", modelFile.getAbsolutePath());
+                return false;
+            }
+            logger.warn("配置路径 {} 不存在，回退到默认路径 {}", configPath, MODEL_PATH);
         }
 
         try {
@@ -109,6 +114,13 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             result.close();
 
             if (rawPoints.isEmpty() || !LandmarkValidator.hasFace(rawPoints)) {
+                if (!rawPoints.isEmpty()) {
+                    double[] spread = com.fatigue.util.LandmarkValidator.computeFaceSpread(rawPoints);
+                    logger.info("[诊断] hasFace 拒绝: 点数={}, spreadX={}, spreadY={}",
+                            rawPoints.size(),
+                            String.format("%.4f", spread[0]),
+                            String.format("%.4f", spread[1]));
+                }
                 return new ArrayList<>();
             }
 
