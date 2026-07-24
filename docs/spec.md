@@ -17,54 +17,64 @@
 
 | 技术 | 说明 | 版本 |
 |------|------|------|
-| Java | 主开发语言 | 17+ |
-| JavaFX | UI 框架 | 21 |
-| OpenCV | 图像处理与人脸检测 | 4.8.0 |
-| ONNX Runtime | ArcFace 模型推理 | 1.15.0 |
-| MediaPipe | 面部特征点检测（含虹膜） | 0.10.9 |
-| SLF4J + Logback | 日志框架 | 2.0.9 / 1.4.11 |
-| Jackson | JSON 序列化 | 2.15.3 |
-| SQLite (sqlite-jdbc) | 本地数据库 | 3.43.0 |
-| Maven | 构建工具 | 3.9.6 |
+| Java | 主开发语言 | 17 (LTS) |
+| JavaFX | UI 框架 | 17.0.6 |
+| JavaCV (bytedeco，内含 OpenCV) | 图像处理 / 摄像头采集 | 1.5.10 |
+| ONNX Runtime | Face Mesh + ArcFace 推理 | 1.17.0 |
+| Gson | JSON 配置序列化 | 2.11.0 |
+| PostgreSQL + H2 | 主数据库 + 文件库降级 | 42.7.3 / 2.2.224 |
+| HikariCP | 数据库连接池 | 5.1.0 |
+| SLF4J + Logback | 日志框架 | 2.0.13 / 1.5.6 |
+| Maven | 构建工具 | 3.9.6（内置 Wrapper） |
 
 ### 1.3 Maven 核心依赖
 
 ```xml
 <dependencies>
     <dependency>
-        <groupId>org.openpnp</groupId>
-        <artifactId>opencv</artifactId>
-        <version>4.8.0-0</version>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-controls</artifactId>
+        <version>17.0.6</version>
+    </dependency>
+    <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>javacv-platform</artifactId>
+        <version>1.5.10</version>
     </dependency>
     <dependency>
         <groupId>com.microsoft.onnxruntime</groupId>
         <artifactId>onnxruntime</artifactId>
-        <version>1.15.0</version>
+        <version>1.17.0</version>
     </dependency>
     <dependency>
-        <groupId>com.google.mediapipe</groupId>
-        <artifactId>mediapipe</artifactId>
-        <version>0.10.9</version>
+        <groupId>com.google.code.gson</groupId>
+        <artifactId>gson</artifactId>
+        <version>2.11.0</version>
     </dependency>
     <dependency>
-        <groupId>com.fasterxml.jackson.core</groupId>
-        <artifactId>jackson-databind</artifactId>
-        <version>2.15.3</version>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <version>42.7.3</version>
     </dependency>
     <dependency>
-        <groupId>org.xerial</groupId>
-        <artifactId>sqlite-jdbc</artifactId>
-        <version>3.43.0</version>
+        <groupId>com.zaxxer</groupId>
+        <artifactId>HikariCP</artifactId>
+        <version>5.1.0</version>
+    </dependency>
+    <dependency>
+        <groupId>com.h2database</groupId>
+        <artifactId>h2</artifactId>
+        <version>2.2.224</version>
     </dependency>
     <dependency>
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
-        <version>2.0.9</version>
+        <version>2.0.13</version>
     </dependency>
     <dependency>
         <groupId>ch.qos.logback</groupId>
         <artifactId>logback-classic</artifactId>
-        <version>1.4.11</version>
+        <version>1.5.6</version>
     </dependency>
 </dependencies>
 ```
@@ -464,6 +474,8 @@ L2 归一化 → 512 维嵌入向量
   }
 }
 ```
+
+> 注：以上为配置样例。实际运行时由 `AppConfig.generateDefaultConfig()` 自动生成 `config.json`（已被 `.gitignore` 忽略），字段分组可能与样例略有差异（如采用 `camera` / `model` / `window` / `face` 等分组），以首次运行生成的文件为准。`database.fallbackUrl` 为 H2 文件库（`MODE=PostgreSQL`），已移除 `AUTO_SERVER=TRUE`。
 
 ### 5.2 参数说明
 
