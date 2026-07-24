@@ -429,7 +429,7 @@ L2 归一化 → 512 维嵌入向量
   },
   "recognition": {
     "enabled": true,
-    "modelPath": "models/arcface_r100.onnx",
+    "modelPath": "models/arcface.onnx",
     "threshold": 0.65,
     "minSamples": 3,
     "maxSamples": 10,
@@ -576,10 +576,12 @@ fatigue-detection/
 ├── docs/
 │   └── spec.md
 ├── models/
-│   ├── face_detection.opencv_dnn
-│   ├── face_landmark_68.dat
-│   ├── face_landmark_68.dat.txt
-│   └── arcface_r100.onnx
+│   ├── face_mesh.onnx                       # MediaPipe Face Mesh（478 关键点，检测+关键点，主模型）
+│   ├── arcface.onnx                         # ArcFace 人脸识别（512 维嵌入，~130MB）
+│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（区域检测兜底）
+│   └── haarcascade_profileface.xml          # OpenCV Haar 侧脸级联（区域检测兜底）
+│   # 注：scrfd_500m.onnx 对应的 SCRFDModel 虽实现 FaceDetectionModel 接口，
+│   # 但 FaceDetectorService 默认注入 MediaPipeFaceMeshModel，SCRFD 当前不在运行路径上（可选/未启用）。
 ├── resources/
 │   ├── sounds/
 │   │   ├── alert.wav
