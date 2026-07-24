@@ -576,12 +576,13 @@ fatigue-detection/
 ├── docs/
 │   └── spec.md
 ├── models/
-│   ├── face_mesh.onnx                       # MediaPipe Face Mesh（478 关键点，检测+关键点，主模型）
+│   ├── scrfd_500m.onnx                      # SCRFD 500M 端到端人脸检测（主区域检测器，~2.5MB，启动必下载）
+│   ├── face_mesh.onnx                       # MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
 │   ├── arcface.onnx                         # ArcFace 人脸识别（512 维嵌入，~130MB）
-│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（区域检测兜底）
+│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（SCRFD 不可用时的区域检测兜底）
 │   └── haarcascade_profileface.xml          # OpenCV Haar 侧脸级联（区域检测兜底）
-│   # 注：scrfd_500m.onnx 对应的 SCRFDModel 虽实现 FaceDetectionModel 接口，
-│   # 但 FaceDetectorService 默认注入 MediaPipeFaceMeshModel，SCRFD 当前不在运行路径上（可选/未启用）。
+│   # 注：SCRFDModel 已接入运行路径——FaceDetectorService 默认以 SCRFD 做区域检测，
+│   # 关键点由 MediaPipe Face Mesh 提供；SCRFD 加载失败自动回退 MediaPipe + Haar。
 ├── resources/
 │   ├── sounds/
 │   │   ├── alert.wav

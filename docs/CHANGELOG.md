@@ -80,7 +80,8 @@
 
 ### 注意事项
 
-- SCRFD 需要下载 `models/scrfd_500m.onnx` 才能启用，否则自动回退 Haar
+- SCRFD 500M 已接入为主区域检测器：`models/scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo）；加载失败时自动回退到 MediaPipe + Haar 组合，系统始终可用
+- 关键点仍由 MediaPipe Face Mesh（478 点）提供，EAR 计算依赖该引擎
 - MobileFaceNet 需要下载 `models/mobilefacenet.onnx`，否则自动回退 ArcFace
 - 切换模型后需重新注册人脸（embedding 维度不兼容）
 - `person_embeddings` 子表在数据库初始化时自动创建，无需手动 migration

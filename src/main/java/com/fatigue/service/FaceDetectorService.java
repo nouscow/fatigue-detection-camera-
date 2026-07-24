@@ -30,10 +30,18 @@ import java.util.List;
  * <p>
  * 职责：
  * <ul>
- * <li>协调 FaceDetectionModel（可插拔检测引擎）+ Haar 级联 + 质量评估</li>
- * <li>Haar 级联定位人脸区域，FaceDetectionModel 推理关键点</li>
+ * <li>主区域检测器：SCRFD 500M（ONNX 端到端人脸检测，支持大角度、精度远超 Haar）</li>
+ * <li>关键点引擎：MediaPipe FaceMesh（478 点，供 EAR 计算与质量评估，SCRFD 仅出区域）</li>
+ * <li>后备：SCRFD 不可用（模型缺失/下载失败/加载失败）时，自动回退到 MediaPipe + Haar 级联组合</li>
  * <li>时序平滑、NMS 去重、质量评估等编排逻辑</li>
  * </ul>
+ *
+ * <p>
+ * 设计要点：区域检测与关键点推理解耦为两个可插拔模型。
+ * 区域检测器 {@code detectionModel} 优先用 SCRFD（{@code supportsRegionDetection()=true}）；
+ * 关键点引擎 {@code landmarkModel} 始终为 MediaPipe，因为 EAR/质量评估依赖其 478 点。
+ * 当 SCRFD 加载失败时 {@code detectionModel} 回退为 {@code landmarkModel}（此时走 Haar 区域检测）。
+ * </p>
  *
  * <p>
  * OCP 保证：换用 YOLO-Face → 创建 YoloFaceModel implements FaceDetectionModel，
@@ -41,15 +49,18 @@ import java.util.List;
  * </p>
  *
  * <p>
- * 从原 FaceDetector 重构，ONNX 推理逻辑已下沉到 MediaPipeFaceMeshModel。
+ * 从原 FaceDetector 重构，ONNX 推理逻辑已下沉到各 FaceDetectionModel 实现。
  * </p>
  */
 public class FaceDetectorService {
 
     private static final Logger logger = LoggerFactory.getLogger(FaceDetectorService.class);
 
-    /** 可插拔的人脸检测模型（OCP 扩展点） */
+    /** 可插拔的人脸检测模型（OCP 扩展点）— 负责区域检测（SCRFD 端到端，或 MediaPipe 走 Haar 后备） */
     private FaceDetectionModel detectionModel;
+
+    /** 关键点引擎 — 始终为 MediaPipe FaceMesh，提供 478 点供 EAR 计算与质量评估使用 */
+    private FaceDetectionModel landmarkModel;
 
     /** Haar 级联人脸检测器（用于 detectAll 多人脸检测） */
     private CascadeClassifier faceCascade;
@@ -89,42 +100,79 @@ public class FaceDetectorService {
     private static final int SHARPNESS_REFERENCE_SAMPLES = 30;
 
     /**
-     * 构造函数 — 使用默认的 MediaPipeFaceMeshModel。
+     * 默认构造函数 — SCRFD 作为主区域检测器，MediaPipe FaceMesh 作为关键点引擎。
+     *
+     * <p>
+     * SCRFD 不可用时会自动回退到 MediaPipe + Haar 组合（见 {@link #init()}）。
+     * </p>
      */
     public FaceDetectorService() {
-        this(new com.fatigue.service.detection.MediaPipeFaceMeshModel());
+        this(new com.fatigue.service.detection.SCRFDModel(),
+                new com.fatigue.service.detection.MediaPipeFaceMeshModel());
     }
 
     /**
-     * 构造函数 — 注入可插拔的检测模型（OCP 扩展点）。
+     * 构造函数 — 注入可插拔的区域检测器（OCP 扩展点），关键点引擎默认使用 MediaPipe FaceMesh。
      *
      * <p>
-     * 换用其他检测模型只需传入不同的 FaceDetectionModel 实现。
+     * 换用其他区域检测模型（如 YOLO-Face）只需传入不同的 FaceDetectionModel 实现。
      * </p>
      *
      * @param detectionModel
-     *            人脸检测模型
+     *            区域检测器（负责 detectRegions）
      */
     public FaceDetectorService(FaceDetectionModel detectionModel) {
-        this.detectionModel = detectionModel;
+        this(detectionModel, new com.fatigue.service.detection.MediaPipeFaceMeshModel());
     }
 
     /**
-     * 初始化人脸关键点模型。
+     * 构造函数 — 同时注入区域检测器与关键点引擎（OCP 扩展点）。
+     *
+     * @param detectionModel
+     *            区域检测器（负责 detectRegions）
+     * @param landmarkModel
+     *            关键点引擎（负责 inferLandmarks，提供 EAR 所需的 478 点）
+     */
+    public FaceDetectorService(FaceDetectionModel detectionModel, FaceDetectionModel landmarkModel) {
+        this.detectionModel = detectionModel;
+        this.landmarkModel = landmarkModel;
+    }
+
+    /**
+     * 初始化人脸检测服务。
+     *
+     * <p>
+     * 加载顺序：
+     * <ol>
+     * <li>始终加载关键点引擎（MediaPipe FaceMesh，EAR 需要 478 点）</li>
+     * <li>加载主区域检测器（SCRFD）；若失败，{@code detectionModel} 回退为关键点引擎（走 Haar 区域检测）</li>
+     * <li>加载 Haar 级联（作为后备区域检测器）</li>
+     * </ol>
+     * </p>
      */
     public void init() {
-        logger.info("初始化 ({})...", detectionModel.getName());
-
-        // Step 1: 加载可插拔模型
-        if (!detectionModel.load()) {
-            logger.error("模型加载失败");
-            return;
+        // Step 1: 始终加载关键点引擎（EAR 计算与质量评估依赖 MediaPipe 478 点）
+        if (!landmarkModel.load()) {
+            logger.error("关键点引擎 ({}) 加载失败", landmarkModel.getName());
+        } else {
+            logger.info("关键点引擎初始化完成: {}", landmarkModel.getName());
         }
 
-        logger.info("模型初始化完成");
+        // Step 2: 加载主区域检测器（SCRFD）
+        logger.info("初始化区域检测器 ({})...", detectionModel.getName());
+        if (!detectionModel.load()) {
+            logger.warn("主区域检测器 ({}) 加载失败，回退到 MediaPipe + Haar 组合",
+                    detectionModel.getName());
+            detectionModel = landmarkModel;
+        } else {
+            logger.info("区域检测器初始化完成: {}", detectionModel.getName());
+        }
 
-        // Step 2: 加载 Haar 级联
+        // Step 3: 加载 Haar 级联（后备区域检测）
         loadHaarCascades();
+
+        logger.info("人脸检测服务初始化完成（区域检测={}, 关键点={}）",
+                detectionModel.getName(), landmarkModel.getName());
     }
 
     /**
@@ -357,8 +405,8 @@ public class FaceDetectorService {
         opencv_imgproc.resize(faceROI, resized, inputSize);
         faceROI.release();
 
-        // OCP: 通过可插拔模型推理关键点
-        List<Point> mappedPoints = detectionModel.inferLandmarks(resized, x, y, w, h, imgW, imgH);
+        // OCP: 通过关键点引擎推理 478 点（EAR 计算依赖此结果）
+        List<Point> mappedPoints = landmarkModel.inferLandmarks(resized, x, y, w, h, imgW, imgH);
 
         if (mappedPoints.isEmpty()) {
             return null;
@@ -789,9 +837,12 @@ public class FaceDetectorService {
      */
     public void release() {
         try {
-            // 释放可插拔模型
+            // 释放区域检测器与关键点引擎（二者可能指向同一实例，避免重复释放）
             if (detectionModel != null) {
                 detectionModel.release();
+            }
+            if (landmarkModel != null && landmarkModel != detectionModel) {
+                landmarkModel.release();
             }
             if (faceCascade != null) {
                 faceCascade.close();
@@ -808,24 +859,38 @@ public class FaceDetectorService {
     }
 
     /**
-     * 运行时切换模型。
+     * 运行时重新加载模型。
+     *
+     * <p>
+     * 重新加载关键点引擎与主区域检测器；若主区域检测器加载失败则回退到关键点引擎（Haar 区域检测）。
+     * </p>
      */
     public boolean reloadModel() {
         logger.info("重新加载模型...");
 
-        // 释放旧模型
+        // 释放旧模型（两者可能同一实例，避免重复释放）
         if (detectionModel != null) {
             detectionModel.release();
         }
-
-        // 重新加载
-        if (detectionModel.load()) {
-            logger.info("模型切换完成");
-            return true;
-        } else {
-            logger.error("新模型加载失败");
-            return false;
+        if (landmarkModel != null && landmarkModel != detectionModel) {
+            landmarkModel.release();
         }
+
+        // 重新加载关键点引擎
+        if (!landmarkModel.load()) {
+            logger.error("关键点引擎重新加载失败");
+        }
+
+        // 重新加载主区域检测器
+        if (!detectionModel.load()) {
+            logger.warn("主区域检测器重新加载失败，回退到 MediaPipe + Haar 组合");
+            detectionModel = landmarkModel;
+        }
+
+        loadHaarCascades();
+        logger.info("模型重新加载完成（区域检测={}, 关键点={}）",
+                detectionModel.getName(), landmarkModel.getName());
+        return true;
     }
 
     // ========== 私有辅助方法 ==========
