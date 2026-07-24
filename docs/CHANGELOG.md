@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-07-24 — feat(detector): SCRFD 下载完成后热重载免重启
+
+分支：`fix/face-recognition-restart`（待提交）
+
+### 变更项
+
+| # | 问题 | 改动文件 | 说明 |
+|---|------|----------|------|
+| 1 | 首次启动 SCRFD 尚未下载完时回退 Haar，需重启才用上主检测器 | `FaceDetectorService`,`ModelFileManager`,`MainController`,`Launcher` | 新增 `ModelFileManager.addInitializationCompleteCallback()`；`FaceDetectorService.reloadDetectionModelIfNeeded()` 在 SCRFD 下载完成后原子热重载为主区域检测器（`detectAll` 加 `synchronized` 防 use-after-release）；`MainController` 注册回调；`Launcher` 注释补 SCRFD |
+
+---
+
 ## 2026-07-24 — fix(recognition): 人脸识别二次启动失效根因核实与修复落地
 
 分支：`fix/face-recognition-restart`（已提交）

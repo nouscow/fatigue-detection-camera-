@@ -217,6 +217,7 @@ public class ModelFileManager {
             downloadMissingModels();
         }
         printModelStatus();
+        initFuture.complete(null);
     }
 
     /**
@@ -273,6 +274,22 @@ public class ModelFileManager {
      */
     public void shutdown() {
         downloadExecutor.shutdownNow();
+    }
+
+    /**
+     * 注册模型初始化（下载）完成后的回调。
+     *
+     * <p>若初始化（网络检测 + 缺失模型下载）已完成，回调将在下载线程池中尽快执行；
+     * 若尚未完成，则在完成时自动触发。用于在模型异步下载完成后执行后续动作
+     * （如 {@code FaceDetectorService} 热重载为主区域检测器），无需重启应用。</p>
+     *
+     * @param callback 初始化完成后要执行的动作（在下载线程执行，如需更新 UI 请自行调度到 FX 线程）
+     */
+    public void addInitializationCompleteCallback(Runnable callback) {
+        if (callback == null) {
+            return;
+        }
+        initFuture.thenRunAsync(callback, downloadExecutor);
     }
 
     // ========== 内部方法 ==========

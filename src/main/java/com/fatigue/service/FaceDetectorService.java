@@ -5,6 +5,7 @@ import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.service.detection.FaceDetectionModel;
+import com.fatigue.service.detection.SCRFDModel;
 import com.fatigue.util.FileResolver;
 import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.javacv.Frame;
@@ -194,7 +195,7 @@ public class FaceDetectorService {
      *            摄像头原始帧
      * @return 所有检测到的人脸关键点列表，未检测到时返回空列表
      */
-    public List<FaceLandmarks> detectAll(Frame frame) {
+    public synchronized List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
 
         if (detectionModel == null) {
@@ -890,6 +891,47 @@ public class FaceDetectorService {
         loadHaarCascades();
         logger.info("模型重新加载完成（区域检测={}, 关键点={}）",
                 detectionModel.getName(), landmarkModel.getName());
+        return true;
+    }
+
+    /**
+     * 模型下载完成后热重载区域检测器（SCRFD）。
+     * <p>
+     * 仅当当前区域检测器不支持区域检测（即 init 时 SCRFD 尚未下载完成、已回退到
+     * MediaPipe + Haar 组合）时，尝试重新加载 SCRFD；成功则原子替换为新检测器，
+     * 失败则保持回退。若当前已是 SCRFD（{@code supportsRegionDetection()=true}）则直接跳过。
+     * 由 {@code ModelFileManager} 的初始化完成回调触发（在下载线程执行，本方法自带同步）。
+     * </p>
+     *
+     * @return 是否成功热重载为主检测器
+     */
+    public synchronized boolean reloadDetectionModelIfNeeded() {
+        if (detectionModel != null && detectionModel.supportsRegionDetection()) {
+            logger.debug("区域检测器已为 {}，无需热重载", detectionModel.getName());
+            return false;
+        }
+        logger.info("尝试热重载 SCRFD 区域检测器（下载完成后升级）...");
+        SCRFDModel candidate = new SCRFDModel();
+        if (!candidate.load()) {
+            try {
+                candidate.release();
+            } catch (Exception ignored) {
+                // 释放失败忽略
+            }
+            logger.warn("SCRFD 热重载失败（模型文件可能仍未就绪），保持回退检测器");
+            return false;
+        }
+        // 先加载成功，再原子替换，最后释放旧检测器（避免检测线程 use-after-release）
+        FaceDetectionModel old = this.detectionModel;
+        this.detectionModel = candidate;
+        if (old != null && old != landmarkModel && old != candidate) {
+            try {
+                old.release();
+            } catch (Exception e) {
+                logger.warn("释放旧区域检测器失败", e);
+            }
+        }
+        logger.info("SCRFD 热重载成功，区域检测器升级为 {}", candidate.getName());
         return true;
     }
 

@@ -233,7 +233,7 @@ double earTh = config.getEarThreshold();
 
 - **P1 人脸识别二次启动失效**：根因为识别路径"静默跳过"（`validateFaceFeatures` 过严 / `embedding` 提取失败，且旧代码无 INFO 日志），已通过方案 A–E 修复并合入分支 `fix/face-recognition-restart`，待可编译环境回归 `mvn test` 与 PR 评审。详见 [docs/diagnosis-face-recognition-restart.md](docs/diagnosis-face-recognition-restart.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 - **H2 `AUTO_SERVER` 锁风险消除**：数据库降级 URL 已移除 `AUTO_SERVER=TRUE`（见上节 `database.fallbackUrl`）。
-- **SCRFD 500M 接入为主区域检测器**：`SCRFDModel` 实现 `FaceDetectionModel` 接口，`FaceDetectorService` 默认以 SCRFD 做区域检测，关键点仍由 MediaPipe Face Mesh（478 点）提供；`scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo），加载失败时自动回退 MediaPipe + Haar 级联，系统始终可用。详见 [docs/系统设计说明书_疲劳监测系统.md](docs/系统设计说明书_疲劳监测系统.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+- **SCRFD 500M 接入为主区域检测器**：`SCRFDModel` 实现 `FaceDetectionModel` 接口，`FaceDetectorService` 默认以 SCRFD 做区域检测，关键点仍由 MediaPipe Face Mesh（478 点）提供；`scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo），加载失败时自动回退 MediaPipe + Haar 级联，系统始终可用；若启动时模型尚未下载完（已回退 Haar），下载完成后 `FaceDetectorService` 会自动热重载为主检测器，**无需重启**。详见 [docs/系统设计说明书_疲劳监测系统.md](docs/系统设计说明书_疲劳监测系统.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## 目录结构
 
