@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-07-24 — fix(recognition): 人脸识别二次启动失效根因核实与修复落地
+
+分支：`fix/face-recognition-restart`（已提交）
+
+### 修复项
+
+| # | 问题 | 改动文件 | 说明 |
+|---|------|----------|------|
+| 1 | 异步识别结果"静默跳过"无法排查 | `DetectionPipeline` | 异步提交 / `identifyFace` 的 embedding==null 与 `validateFaceFeatures` 拒绝改 INFO 日志（原仅 DEBUG） |
+| 2 | 仰视/俯视姿态识别被整体静默拒绝（P1 直接原因候选） | `FaceRecognitionService` | `validateFaceFeatures` 由 3/4 放宽为 2/4 + 至少一眼通过 D6 位置校验，与 EAR 门禁对齐；新增 `eyePositionValid` |
+| 3 | 停止再开残留旧人名 | `DetectionPipeline` | `reset()` 清除 `asyncFaceIdentities`/`asyncEmbeddings` |
+| 4 | 首次无识别 Pipeline 的 Executor 泄漏 | `DetectionPipeline`,`MainController` | 新增 `shutdown()`，重建前回收 |
+| 5 | H2 `AUTO_SERVER` 二次启动锁/子进程残留风险 | `DatabaseManager`,`AppConfig`,`config.json` | 去除 `AUTO_SERVER=TRUE`（单用户桌面无需跨进程）；修正文档误写"内存数据库"→"文件数据库" |
+
+> 说明：初版诊断报告的"异步未消费 / OrtSession 并发"假设经源码核实不成立；真实根因是识别路径静默跳过（日志缺失）。详见 `docs/diagnosis-face-recognition-restart.md`。
+
+---
+
 ## 2026-07-23 — Bug 修复：注册显示、数据持久化、历史会话、查重
 
 分支：`feature/optimization-detection-recognition`

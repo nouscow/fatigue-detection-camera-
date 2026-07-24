@@ -453,6 +453,14 @@ L2 归一化 → 512 维嵌入向量
     "minimizeToTray": true,
     "startMinimized": false,
     "showAgentPanel": false
+  },
+  "database": {
+    "enabled": true,
+    "url": "jdbc:postgresql://localhost:5432/fatigue",
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL"
   }
 }
 ```
