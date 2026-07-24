@@ -274,7 +274,7 @@ opencv_project/
 
 | 文档 | 说明 |
 |------|------|
-| [docs/spec.md](docs/spec.md) | 技术规范 v2.1 |
+| [docs/spec.md](docs/spec.md) | 技术规范 v3 |
 | [docs/PLAN.md](docs/PLAN.md) | 迭代计划 + 团队分工 + 贡献指南 |
 | [docs/task.md](docs/task.md) | 任务清单与进度追踪 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更日志 |
