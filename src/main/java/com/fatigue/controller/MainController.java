@@ -205,6 +205,9 @@ public class MainController implements Initializable {
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
+    /** 最新一帧检测到的人脸列表（volatile 保证跨线程可见性，供 onRedTrigger 回调使用） */
+    private volatile List<FaceLandmarks> latestFaces = Collections.emptyList();
+
     /** 水下波纹动画 */
     private Timeline waveTimeline;
     private Canvas waveCanvas;
@@ -258,9 +261,7 @@ public class MainController implements Initializable {
             }
             // 调用云端智能体获取建议
             if (agentClient != null && agentClient.isEnabled()) {
-                List<FaceLandmarks> currentFaces = demoMode
-                        ? demoService.processFrame().getFaces()
-                        : Collections.emptyList();
+                List<FaceLandmarks> currentFaces = latestFaces;
                 if (!currentFaces.isEmpty()) {
                     double avgEar = earCalculator.calculateAverageEar(currentFaces.get(0));
                     double fatigueIndex = faceCardManager.getFaceFatigueIndex(1);
@@ -492,6 +493,7 @@ public class MainController implements Initializable {
             // OCP: 通过 ServiceRegistry 重置所有可重置服务
             serviceRegistry.resetAll();
             faceCardManager.reset();
+            latestFaces = Collections.emptyList();
             fpsFrameCount = 0;
             lastFpsTime = System.currentTimeMillis();
             long savedMonitorStartTime = monitorStartTime; // 保存用于会话结束统计
@@ -762,6 +764,7 @@ public class MainController implements Initializable {
             if (demoMode) {
                 DemoService.DemoResult demoResult = demoService.processFrame();
                 List<FaceLandmarks> faces = demoResult.getFaces();
+                latestFaces = faces; // 更新最新人脸列表供 onRedTrigger 使用
                 boolean faceDetected = demoResult.isFaceDetected();
                 FaceLandmarks primaryFace = demoResult.getPrimaryFace();
                 FatigueState state = demoResult.getFatigueState();
@@ -834,6 +837,7 @@ public class MainController implements Initializable {
 
             // 从 FrameProcessingResult 提取数据供后续使用
             List<FaceLandmarks> faces = result.getFaces();
+            latestFaces = faces; // 更新最新人脸列表供 onRedTrigger 使用
             boolean faceDetected = result.isFaceDetected();
             FaceLandmarks primaryFace = result.getPrimaryFace();
             FatigueState state = result.getFatigueState();

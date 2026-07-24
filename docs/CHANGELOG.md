@@ -4,51 +4,95 @@
 > 每次提交代码前请在此追加一条记录。
 
 ---
+## 2026-07-24 · v3 方案拟定
 
-## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
+**参与人**：designer 樊
 
-**参与人**：coder 李（QoderWork 辅助）
+### 内容
 
-### 功能概述
-
-创建 V2 版本 MSI 安装包（`FatigueDetection-2.0.0.msi`），支持在目标电脑上自动搜索已有模型文件并创建 .lnk 快捷方式链接，避免重复下载。
-
-### 核心改动
-
-| 文件 | 改动说明 |
-|------|---------|
-| `ModelFileManager.java` | 新增系统级模型搜索（`searchSystemForModels()`）、.lnk 快捷方式创建（PowerShell WScript.Shell COM）、模型链接注册表（`model-links.properties`） |
-| `FileResolver.java` | 新增第 3 步链接注册表查找：`models/` 前缀路径先查 `model-links.properties` 解析实际位置 |
-| `build-v2-msi.bat` | jpackage MSI 构建脚本 |
-
-### 模型搜索策略
-
-- 搜索范围：`user.dir`、`user.home`、AppData、Downloads、Documents、Desktop、各盘符常见子目录
-- 递归深度限制 4 层，跳过 `target/node_modules/.git/$RECYCLE.BIN/Windows` 等无关目录
-- 找到模型后在 `models/` 目录创建 .lnk 快捷方式，并将路径写入 `model-links.properties`
-- 搜索无结果时回退到网络下载（原有逻辑不变）
-
-### 文件解析链
-
-直接路径 → 项目根目录 → **模型链接注册表（新增）** → classpath 提取
-
-### 构建产物
-
-- `dist/v2-msi/FatigueDetection-2.0.0.msi`（252 MB）
-- 使用 jpackage + WiX 3.14 生成，含开始菜单快捷方式、桌面快捷方式、自定义安装路径
+拟定 v3 版本方案。
 
 ---
 
-## 2026-07-21 · 答辩冲刺 — docs全面同步v2 + 话术定版 + 代码注释 90%+
+## 2026-07-23 · Bug 修复：注册显示、数据持久化、历史会话、查重
 
-**参与人**：designer 樊（opencode 辅助），coder李。
+**参与人**：coder 李
 
+分支：`feature/optimization-detection-recognition`
+
+### 修复项
+
+| # | 问题 | 改动文件 | 说明 |
+|---|------|----------|------|
+| 1 | 注册人脸后卡片仍显示"人脸 #1" | `FaceCardManager` | `updateFaceList()` 每帧无条件覆盖 `facePersonMap`，注册后下一帧被空结果冲掉。改为仅识别返回非 null Person 时覆盖，否则保留已有映射 |
+| 2 | 重启应用后所有数据丢失 | `DatabaseManager`, `AppConfig`, `config.json` | H2 降级使用 `jdbc:h2:mem:`（内存模式），改为 `jdbc:h2:file:./data/fatigue;AUTO_SERVER=TRUE` 持久化到本地文件 |
+| 3 | 历史会话统计数据全为 0 | `SessionService` | `endCurrentSession()` 从未计算 max/avg 疲劳指数、眨眼次数、各状态时长。改为在 `bufferCurrentRecord()` 中逐帧累加，结束时写入 Session |
+| 4 | 会话详情图表加载失败无提示 | `SessionDetailDialog` | 后台线程无 try/catch，异常静默死亡。加异常处理 + Canvas 错误提示 |
+| 5 | 注册人脸无查重机制 | `FaceCardManager`, `FaceDataRepository` | 新增工号查重（硬拦截）+ 姓名查重（软确认弹窗），防止重复创建档案 |
+| 6 | 异步识别读已释放的 Frame 内存 | `DetectionPipeline` | 异步任务使用主线程已 close 的 Frame，改为 `frame.clone()` 深拷贝后传入异步任务 |
+| 7 | `bufferCurrentRecord` 异常静默吞没 | `SessionService` | 空 catch 改为 `logger.warn()` |
+
+### 统计
+
+- 修改文件：8 个（`DetectionPipeline`, `FaceCardManager`, `FaceDataRepository`, `DatabaseManager`, `AppConfig`, `config.json`, `SessionService`, `SessionDetailDialog`）
+- 编译通过，249 个测试全部通过
+
+---
+
+## 2026-07-23 · 检测与人脸识别模块 12 项优化
+
+**参与人**：coder 李
+
+分支：`feature/optimization-detection-recognition`
+
+### 检测模块
+
+| # | 优化项 | 改动文件 | 说明 |
+|---|--------|----------|------|
+| 1 | ONNX Runtime 推理配置升级 | `MediaPipeFaceMeshModel`, `FaceRecognitionService` | `BASIC_OPT` → `ALL_OPT`，启用 `intraOpNumThreads` |
+| 3 | 视线估计头部姿态补偿 | `DetectionPipeline` | gaze 叠加 yaw/pitch 补偿（k=0.4） |
+| 5 | 自适应 MAR 打哈欠阈值 | `MouthFeatureCalculator` | 基线校准 + `max(0.35, baseline*3.0)`，比例判定 |
+| 6 | EAR 阈值机制精简 | `EarCalculator`, `EarCalculatorTest` | 删除 `earRangeHistory`/`updateEarRange`/`getAdaptiveThreshold`，仅保留 baseline 策略 |
+| 7 | 自适应质量评估阈值 | `FaceDetectorService` | sharpness 自适应参考，symmetry/pitch 放宽 |
+| 10 | SCRFD 替换 Haar | `SCRFDModel`(新), `FaceDetectionModel`, `FaceDetectorService` | 新建 SCRFDModel 实现 OCP 接口，detectAll 优先用深度检测，Haar 后备 |
+
+### 识别模块
+
+| # | 优化项 | 改动文件 | 说明 |
+|---|--------|----------|------|
+| 2 | 余弦相似度早停 | `FaceRecognitionService` | 相似度 > 0.90 时立即返回 |
+| 4 | 自适应识别频率调度 | `DetectionPipeline` | 未识别 3帧/次，稳定后 30帧/次，bbox 突变立即触发 |
+| 8 | Pipeline 异步化 | `DetectionPipeline` | ArcFace 识别放入 ExecutorService，主线程不阻塞 |
+| 9 | 多角度特征注册 | `schema.sql`, `FaceDataRepository`, `FaceRecognitionService`, `PersonRegistry` | 新增 `person_embeddings` 子表，每人可存多角度 embedding |
+| 11 | 轻量模型支持 | `FaceRecognitionService` | 优先加载 MobileFaceNet（128维），回退 ArcFace（512维），自动检测维度 |
+
+### 统计
+
+- 新增文件：`SCRFDModel.java`（~380行）
+- 修改文件：14 个
+- 新增代码：+752 行，删除：-319 行
+- 编译通过，249 个测试全部通过
+
+### 注意事项
+
+- SCRFD 需要下载 `models/scrfd_500m.onnx` 才能启用，否则自动回退 Haar
+- MobileFaceNet 需要下载 `models/mobilefacenet.onnx`，否则自动回退 ArcFace
+- 切换模型后需重新注册人脸（embedding 维度不兼容）
+- `person_embeddings` 子表在数据库初始化时自动创建，无需手动 migration
+
+---
+
+## 2026-07-21 · 答辩冲刺 — docs 全面同步 v2 + 话术定版 + 代码注释 90%+
+
+**参与人**：designer 樊（opencode 辅助），coder 李。
 
 - 功能冻结，不再新增业务功能
 - doc 全部 14 个文件同步至 v2 状态（spec/系统设计/用户手册/答辩PPT/计划/报告等）
 - 答辩话术定版，Q&A 预案扩充（全 7 条）
 - 任务重排：D14 重新打包测试 / 配置检查 / 代码注释
 - 代码注释覆盖率目标 90%+
+
+---
 
 ## 2026-07-20 · 拓展功能实现：MAR/头部姿态/虹膜追踪 + 辅助信号增强眼眶绘制（designer-fan-bug-fix 分支）
 
@@ -151,7 +195,62 @@ mvnw test      → 254 tests PASSED (All tests passed)
 
 ---
 
+## 2026-07-20 · 个人档案 UI 修复
 
+**参与人**：designer 樊
+
+### 修复内容
+
+| # | 问题 | 修复 | 文件 |
+|---|------|------|------|
+| 1 | `sessionHintLabel` 创建后未添加到 UI，导致会话列表提示不可见 | 添加到 `sessionsTabContent` 容器 | `ProfilePanel.java:209` |
+| 2 | 导出 CSV 时未选中人员静默返回，无用户提示 | 添加 WARNING Alert 提示用户先选中人员 | `ProfilePanel.java:514-519` |
+| 3 | 创建人员弹窗未应用 `settings-dialog` CSS 类，与设置面板风格不一致 | 添加 `settings-dialog` CSS 类 | `ProfilePanel.java:326` |
+| 4 | 会话详情弹窗未应用 `settings-dialog` CSS 类 | 添加 `settings-dialog` CSS 类 | `SessionDetailDialog.java:34` |
+
+### 验证
+
+```
+254 tests PASSED, BUILD SUCCESS
+```
+
+---
+
+## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 功能概述
+
+创建 V2 版本 MSI 安装包（`FatigueDetection-2.0.0.msi`），支持在目标电脑上自动搜索已有模型文件并创建 .lnk 快捷方式链接，避免重复下载。
+
+### 核心改动
+
+| 文件 | 改动说明 |
+|------|---------|
+| `ModelFileManager.java` | 新增系统级模型搜索（`searchSystemForModels()`）、.lnk 快捷方式创建（PowerShell WScript.Shell COM）、模型链接注册表（`model-links.properties`） |
+| `FileResolver.java` | 新增第 3 步链接注册表查找：`models/` 前缀路径先查 `model-links.properties` 解析实际位置 |
+| `build-v2-msi.bat` | jpackage MSI 构建脚本 |
+
+### 模型搜索策略
+
+- 搜索范围：`user.dir`、`user.home`、AppData、Downloads、Documents、Desktop、各盘符常见子目录
+- 递归深度限制 4 层，跳过 `target/node_modules/.git/$RECYCLE.BIN/Windows` 等无关目录
+- 找到模型后在 `models/` 目录创建 .lnk 快捷方式，并将路径写入 `model-links.properties`
+- 搜索无结果时回退到网络下载（原有逻辑不变）
+
+### 文件解析链
+
+直接路径 → 项目根目录 → **模型链接注册表（新增）** → classpath 提取
+
+### 构建产物
+
+- `dist/v2-msi/FatigueDetection-2.0.0.msi`（252 MB）
+- 使用 jpackage + WiX 3.14 生成，含开始菜单快捷方式、桌面快捷方式、自定义安装路径
+
+---
+
+## 2026-07-19 · 审计日志系统：AuditLogger + 20 种事件类型
 
 **参与人**：designer 樊（opencode 辅助）
 
@@ -242,6 +341,9 @@ mvnw compile → BUILD SUCCESS (0 errors)
 
 - PMD 设置 `failOnViolation=false`，首次接入不阻塞构建，后续逐步修复违规项
 - 三个工具均绑定到 Maven 插件但不绑定构建生命周期，需手动执行对应 goal
+
+---
+
 ## 2026-07-19 · 端到端回归测试验证
 
 **参与人**：designer 樊（测试执行）
@@ -317,6 +419,8 @@ mvnw compile → BUILD SUCCESS (0 errors)
 ### 验证
 
 - 254 个测试全部通过，BUILD SUCCESS
+
+---
 
 ## 2026-07-18 · 全局异常处理：ErrorCode + BusinessException + try-finally 帧释放
 
@@ -534,6 +638,9 @@ mvnw test    → ALL PASS
 ### 状态
 
 ⏳ 待 coder 李 修复（已分配至 PLAN.md D7 阻塞项）
+
+---
+
 ## 2026-07-16 · 个人档案名称显示在摄像头识别结果列表（feat）
 
 **参与人**：designer 樊（QoderWork 辅助）
@@ -621,6 +728,9 @@ D6 阶段曾在 `EarCalculator` 加入三项位置校验（`checkEyeNoseRelation
 - **数据库/人脸识别为可选模块**：`initDatabaseAndRecognition()` 用 try-catch 包裹，初始化失败不影响核心监测功能
 - **Session 自动关联**：首次识别到人员时，自动将当前 Session 的 personId 更新为该人员
 - **人脸注册流程**：FileChooser 选择照片 → OpenCV imread → 中心正方形裁剪 → ArcFace 提取 512 维 embedding → PersonRegistry.registerFace() 写入数据库
+
+---
+
 ## 2026-07-16 · 修复闭眼检测失效 — 伪闭眼 EAR 注入 + 遮挡提示优先级修正
 
 **参与人**：coder 李（QoderWork 辅助）
@@ -661,6 +771,34 @@ mvnw compile    → BUILD SUCCESS (41 source files)
 
 ---
 
+## 2026-07-16 · 下载 ArcFace 模型 + 修复 NHWC/NCHW 输入格式不匹配
+
+**参与人**：QoderWork 辅助
+
+### 完成内容
+
+| 项目 | 说明 |
+|------|------|
+| 模型下载 | `models/arcface.onnx`（~130MB），来源 HuggingFace garavv/arcface-onnx（hf-mirror.com 镜像） |
+| 模型验证 | Python onnx 库验证输入 `[0, 112, 112, 3]` NHWC，输出 `[0, 512]`，符合预期 |
+| Bug 修复 | `FaceRecognitionService.java` 原代码使用 NCHW `[1, 3, 112, 112]` 输入，但模型实际期望 NHWC `[1, 112, 112, 3]` |
+
+### NHWC/NCHW 修复详情
+
+| 文件 | 变更 |
+|------|------|
+| `FaceRecognitionService.java` | `matToCHW()` → `matToNHWC()`：数据布局从通道优先改为逐像素 RGB 交错；tensor shape 从 `{1,3,112,112}` 改为 `{1,112,112,3}` |
+| `FaceRecognitionService.java` | `warmup()` 中 dummy tensor shape 同步修正为 NHWC |
+| `models/README.md` | arcface.onnx 输入格式从 NCHW 修正为 NHWC，文件大小从 ~63MB 修正为 ~130MB |
+
+### 编译验证
+
+```
+mvnw compile → 0 errors
+```
+
+---
+
 ## 2026-07-15 · 实现人脸识别核心模块（D11-D13）
 
 **参与人**：designer 樊
@@ -697,34 +835,6 @@ mvnw compile    → BUILD SUCCESS (41 source files)
 - [x] ✅ 下载 ArcFace 模型文件（`models/arcface.onnx`）
 - [ ] 设置面板「人脸库管理」UI（D14）
 - [ ] 识别到的人 → 自动关联历史记录（D13 联动）
-
----
-
-## 2026-07-16 · 下载 ArcFace 模型 + 修复 NHWC/NCHW 输入格式不匹配
-
-**参与人**：QoderWork 辅助
-
-### 完成内容
-
-| 项目 | 说明 |
-|------|------|
-| 模型下载 | `models/arcface.onnx`（~130MB），来源 HuggingFace garavv/arcface-onnx（hf-mirror.com 镜像） |
-| 模型验证 | Python onnx 库验证输入 `[0, 112, 112, 3]` NHWC，输出 `[0, 512]`，符合预期 |
-| Bug 修复 | `FaceRecognitionService.java` 原代码使用 NCHW `[1, 3, 112, 112]` 输入，但模型实际期望 NHWC `[1, 112, 112, 3]` |
-
-### NHWC/NCHW 修复详情
-
-| 文件 | 变更 |
-|------|------|
-| `FaceRecognitionService.java` | `matToCHW()` → `matToNHWC()`：数据布局从通道优先改为逐像素 RGB 交错；tensor shape 从 `{1,3,112,112}` 改为 `{1,112,112,3}` |
-| `FaceRecognitionService.java` | `warmup()` 中 dummy tensor shape 同步修正为 NHWC |
-| `models/README.md` | arcface.onnx 输入格式从 NCHW 修正为 NHWC，文件大小从 ~63MB 修正为 ~130MB |
-
-### 编译验证
-
-```
-mvnw compile → 0 errors
-```
 
 ---
 
@@ -802,6 +912,9 @@ mvnw compile → 0 errors
 |------|----------|
 | PLAN.md | D10 数据库基础设施标记已完成（含容器启动验证） |
 | task.md | 新增"PostgreSQL 容器启动验证"任务标记为已完成 |
+
+---
+
 ## 2026-07-14 · D7 回归测试：发现问题与修复建议
 
 **参与人**：designer 樊
@@ -1550,27 +1663,6 @@ mvn javafx:run  → 应用启动成功，关闭正常
 
 ---
 
-## 2026-07-20 · 个人档案 UI 修复
-
-**参与人**：designer 樊
-
-### 修复内容
-
-| # | 问题 | 修复 | 文件 |
-|---|------|------|------|
-| 1 | `sessionHintLabel` 创建后未添加到 UI，导致会话列表提示不可见 | 添加到 `sessionsTabContent` 容器 | `ProfilePanel.java:209` |
-| 2 | 导出 CSV 时未选中人员静默返回，无用户提示 | 添加 WARNING Alert 提示用户先选中人员 | `ProfilePanel.java:514-519` |
-| 3 | 创建人员弹窗未应用 `settings-dialog` CSS 类，与设置面板风格不一致 | 添加 `settings-dialog` CSS 类 | `ProfilePanel.java:326` |
-| 4 | 会话详情弹窗未应用 `settings-dialog` CSS 类 | 添加 `settings-dialog` CSS 类 | `SessionDetailDialog.java:34` |
-
-### 验证
-
-```
-254 tests PASSED, BUILD SUCCESS
-```
-
----
-
 ## 2026-07-08 · 项目初始化
 
 **参与人**：designer 樊、coder 李（QoderWork 辅助搭建）
@@ -1642,4 +1734,25 @@ mvn test                → 4 tests, 0 failures
 ---
 
 > **格式说明**：每次提交代码后，在此文件顶部（"---" 下方）追加新记录。
-> 格式：`## 日期 · 标题`，然后列出完成事项、技术决策、待办更新。
+>
+> 标准格式：
+> ```markdown
+> ---
+> ## YYYY-MM-DD · 标题（分支名，可选）
+>
+> **参与人**：角色 姓名（辅助工具，可选）
+>
+> ### 背景
+> ...
+>
+> ### 完成内容 / 核心改动 / 修复详情
+> ...
+>
+> ### 编译验证
+> ...
+> ```
+>
+> 注意事项：
+> - 每条记录之间必须用 `---` 分隔
+> - 日期使用 `YYYY-MM-DD` 格式，标题使用中文间隔号 `·`
+> - 同一天有多条记录时，标题需包含区分性描述
