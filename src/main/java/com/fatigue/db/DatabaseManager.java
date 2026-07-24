@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
  * 数据库管理器 - HikariCP 连接池初始化与生命周期管理
  *
  * <p>
- * 支持 PostgreSQL 主数据库和 H2 内存数据库降级方案。 当 PostgreSQL 连接失败时，自动降级到 H2 内存数据库。
+ * 支持 PostgreSQL 主数据库和 H2 文件数据库降级方案。 当 PostgreSQL 连接失败时，自动降级到 H2 文件数据库。
  * </p>
  *
  * <p>
@@ -46,7 +46,7 @@ public class DatabaseManager {
     }
 
     /**
-     * 初始化数据库连接池。 优先使用 PostgreSQL，失败时降级到 H2 内存数据库。
+     * 初始化数据库连接池。 优先使用 PostgreSQL，失败时降级到 H2 文件数据库。
      */
     public synchronized void init() {
         if (initialized) {
@@ -74,7 +74,7 @@ public class DatabaseManager {
             logger.info("数据库初始化完成 (PostgreSQL)");
         } catch (Exception e) {
             logger.error("PostgreSQL 连接失败", e);
-            logger.info("尝试降级到 H2 内存数据库...");
+            logger.info("尝试降级到 H2 文件数据库...");
             initialized = false;
 
             try {
@@ -84,7 +84,7 @@ public class DatabaseManager {
                 }
                 dataSource = createH2DataSource(config);
                 try (Connection conn = dataSource.getConnection()) {
-                    logger.info("H2 内存数据库连接成功");
+                    logger.info("H2 文件数据库连接成功");
                 }
                 initialized = true; // 先标记
                 usingFallback = true;
@@ -213,7 +213,7 @@ public class DatabaseManager {
         HikariConfig hikari = new HikariConfig();
         String fallbackUrl = config.getDatabaseFallbackUrl();
         if (fallbackUrl == null || fallbackUrl.isEmpty()) {
-            fallbackUrl = "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE";
+            fallbackUrl = "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL";
         }
         hikari.setJdbcUrl(fallbackUrl);
         hikari.setUsername("sa");

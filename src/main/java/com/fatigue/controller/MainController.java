@@ -457,6 +457,11 @@ public class MainController implements Initializable {
                 faceRecognitionService = null;
             }
 
+            // 回收首次构造（无识别）的 Pipeline 的识别线程池，避免 Executor 泄漏（方案D）
+            if (detectionPipeline != null) {
+                detectionPipeline.shutdown();
+            }
+
             // 重建 DetectionPipeline，注入人脸识别服务
             detectionPipeline = new DetectionPipeline(faceDetectorService, earCalculator, fatigueJudge,
                     autoExposureService, faceRecognitionService, personRegistry);

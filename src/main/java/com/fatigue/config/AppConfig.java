@@ -418,7 +418,7 @@ public class AppConfig {
 
     /** 降级数据库 URL（H2 文件数据库，数据持久化） */
     public String getDatabaseFallbackUrl() {
-        return getString("database", "fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE");
+        return getString("database", "fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL");
     }
 
     /**
@@ -580,7 +580,7 @@ public class AppConfig {
         database.addProperty("user", "fatigue");
         database.addProperty("password", "fatigue123");
         database.addProperty("maxPoolSize", 5);
-        database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE");
+        database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL");
         root.add("database", database);
 
         config = root;

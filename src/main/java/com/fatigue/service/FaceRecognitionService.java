@@ -653,7 +653,50 @@ public class FaceRecognitionService {
         }
 
         // 至少 3/4 个特征区域通过
-        return passCount >= 3;
+        // 放宽（方案B）：当特征区域仅 2/4 通过，但至少一只眼通过 D6 位置校验时仍允许识别，
+        // 使识别门禁与 EarCalculator 的 EAR 门禁一致，避免仰视/俯视等姿态被整体静默拒绝（P1 根因）
+        boolean leftEyePosOk = eyePositionValid(landmarks, landmarks.getLeftEyePoints(),
+                com.fatigue.model.FaceLandmarks.LEFT_EYE_INDICES);
+        boolean rightEyePosOk = eyePositionValid(landmarks, landmarks.getRightEyePoints(),
+                com.fatigue.model.FaceLandmarks.RIGHT_EYE_INDICES);
+
+        if (passCount >= 3) {
+            return true;
+        }
+        if (passCount >= 2 && (leftEyePosOk || rightEyePosOk)) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 眼部 D6 位置校验（与 EarCalculator 一致）：关键点展开度足够、未落在鼻部区域、
+     * 左右眼位置正确、眼-鼻垂直关系合理。用于放宽识别门禁，避免 EAR 已判定可用的人脸
+     * 因识别侧的独立质量校验而被静默跳过。
+     *
+     * @param landmarks 人脸关键点
+     * @param eyePoints 单眼关键点数组
+     * @param eyeIndices 单眼关键点索引
+     * @return true 表示该眼位置可靠，可放心比对
+     */
+    private boolean eyePositionValid(com.fatigue.model.FaceLandmarks landmarks,
+            com.fatigue.model.FaceLandmarks.Point[] eyePoints, int[] eyeIndices) {
+        if (eyePoints == null || eyePoints.length < 2) {
+            return false;
+        }
+        if (computePointSpread(eyePoints) <= 0.005) {
+            return false; // 关键点坍塌
+        }
+        if (landmarks.isInNoseRegion(eyeIndices)) {
+            return false;
+        }
+        if (!landmarks.checkLeftRightEyePosition(eyeIndices)) {
+            return false;
+        }
+        if (!landmarks.checkEyeNoseRelationship(eyeIndices)) {
+            return false;
+        }
+        return true;
     }
 
     /**
