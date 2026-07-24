@@ -1,17 +1,29 @@
 package com.fatigue.controller;
 
 import com.fatigue.config.AppConfig;
+import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.model.FatigueState;
 import com.fatigue.service.EarCalculator;
+import com.fatigue.service.FaceRecognitionService;
 import com.fatigue.service.FrameProcessingService;
 import com.fatigue.service.FatigueJudge;
+import com.fatigue.service.PersonRegistry;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ContextMenu;
+import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
+import javafx.scene.control.MenuItem;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.SeparatorMenuItem;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
@@ -22,6 +34,10 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.function.Function;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 多脸监测卡片列表管理器 - 独立的 UI 组件
@@ -42,6 +58,8 @@ import java.util.Queue;
  * </ul>
  */
 public class FaceCardManager {
+
+    private static final Logger logger = LoggerFactory.getLogger(FaceCardManager.class);
 
     /**
      * 卡片工厂接口 - 支持自定义卡片 UI 布局。
@@ -68,6 +86,9 @@ public class FaceCardManager {
     /** 每张脸的疲劳指数缓存 */
     private final Map<Integer, Double> faceFatigueIndices = new HashMap<>();
 
+    /** 每张脸对应的人员身份（右键菜单判断已建档/未建档） */
+    private final Map<Integer, Person> facePersonMap = new HashMap<>();
+
     /** 空状态提示标签 */
     private Label emptyStateLabel;
 
@@ -75,12 +96,54 @@ public class FaceCardManager {
     private double currentSmoothedEar = 0.0;
     private boolean currentEarValid = false;
 
+    // ========== 人脸卡片点击注册依赖（可选，由 MainController 注入） ==========
+
+    /** 人脸识别服务 — 用于注册 embedding */
+    private FaceRecognitionService faceRecognitionService;
+
+    /** 人员数据仓库 — 用于新增 Person 记录 */
+    private FaceDataRepository faceDataRepository;
+
+    /** 人员注册管理 — 用于关联 embedding 与 Person */
+    private PersonRegistry personRegistry;
+
+    /** embedding 提供者 — 从人脸索引获取最新的 embedding（通常由 DetectionPipeline 提供） */
+    private Function<Integer, float[]> embeddingProvider;
+
+    /** 注册/删除档案后触发的回调（使识别缓存失效，强制下一帧重新识别） */
+    private Runnable onProfileChanged;
+
     public FaceCardManager(VBox faceListPane, EarCalculator earCalculator, FatigueJudge fatigueJudge,
             FrameProcessingService frameProcessingService) {
         this.faceListPane = faceListPane;
         this.earCalculator = earCalculator;
         this.fatigueJudge = fatigueJudge;
         this.frameProcessingService = frameProcessingService;
+    }
+
+    /**
+     * 注入人脸注册相关依赖（可选）。
+     *
+     * <p>
+     * 注入后，右键点击人脸卡片可新建档案/删除。
+     * 未注入时右键菜单选项为禁用状态。
+     * </p>
+     *
+     * @param recognitionService 人脸识别服务
+     * @param repository         人员数据仓库
+     * @param registry           人员注册管理
+     * @param embeddingProvider  从人脸索引获取最新 embedding 的函数
+     * @param onProfileChanged   注册/删除档案后的回调（用于使识别缓存失效）
+     */
+    public void setRegistrationDeps(FaceRecognitionService recognitionService,
+            FaceDataRepository repository, PersonRegistry registry,
+            Function<Integer, float[]> embeddingProvider,
+            Runnable onProfileChanged) {
+        this.faceRecognitionService = recognitionService;
+        this.faceDataRepository = repository;
+        this.personRegistry = registry;
+        this.embeddingProvider = embeddingProvider;
+        this.onProfileChanged = onProfileChanged;
     }
 
     /**
@@ -151,6 +214,7 @@ public class FaceCardManager {
         });
         faceEarHistories.keySet().removeIf(k -> k > faceCount);
         faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
+        facePersonMap.keySet().removeIf(k -> k > faceCount);
 
         if (faceListPane.getChildren().isEmpty() && !faceCardHolders.isEmpty()) {
             for (int i = 1; i <= faceCount; i++) {
@@ -183,7 +247,7 @@ public class FaceCardManager {
                 boolean faceEarValid = (avgEar >= 0);
 
                 Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
-                double earThreshold = earCalculator.getAdaptiveThreshold(AppConfig.getInstance().getEarThreshold());
+                double earThreshold = earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold());
                 if (faceEarValid) {
                     history.add(avgEar < earThreshold);
                     while (history.size() > windowSize) {
@@ -214,6 +278,13 @@ public class FaceCardManager {
             }
 
             Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            if (person != null) {
+                // 识别到了人员，更新缓存
+                facePersonMap.put(faceNum, person);
+            } else {
+                // 识别未返回结果：保留已有的 facePersonMap 映射（如注册时手动设置的）
+                person = facePersonMap.get(faceNum);
+            }
             holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);
             holder.stateLabel.setText(faceState.getLabel());
             holder.progressBar.setProgress(faceFatigueIndex / 100.0);
@@ -251,6 +322,7 @@ public class FaceCardManager {
         faceEarHistories.clear();
         faceFatigueIndices.clear();
         faceCardHolders.clear();
+        facePersonMap.clear();
         if (faceListPane != null) {
             faceListPane.getChildren().clear();
         }
@@ -268,6 +340,25 @@ public class FaceCardManager {
     private FaceCardHolder createDefaultFaceCard(int faceNum) {
         VBox card = new VBox(8);
         card.getStyleClass().addAll("face-card", "face-card-normal");
+
+        // 右键上下文菜单：便捷人脸管理
+        ContextMenu contextMenu = new ContextMenu();
+        MenuItem createItem = new MenuItem("新建档案");
+        MenuItem deleteItem = new MenuItem("删除");
+
+        createItem.setOnAction(e -> handleCreateProfile(faceNum));
+        deleteItem.setOnAction(e -> handleDeleteFace(faceNum));
+
+        contextMenu.getItems().addAll(createItem, new SeparatorMenuItem(), deleteItem);
+        card.setOnContextMenuRequested(event -> {
+            Person person = facePersonMap.get(faceNum);
+            boolean identified = (person != null);
+            createItem.setDisable(identified || faceRecognitionService == null);
+            deleteItem.setDisable(!identified || faceDataRepository == null);
+            createItem.setText(identified ? "已建档: " + person.getName() : "新建档案");
+            contextMenu.show(card, event.getScreenX(), event.getScreenY());
+            event.consume();
+        });
 
         HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
@@ -307,6 +398,191 @@ public class FaceCardManager {
 
         card.getChildren().addAll(header, progressBox, earLabel);
         return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel);
+    }
+
+    /**
+     * 右键菜单 — 新建档案并注册人脸。
+     *
+     * <p>
+     * 流程：获取缓存的 embedding → 弹出姓名/工号输入框 → 创建 Person →
+     * 注册 embedding → 刷新缓存。
+     * </p>
+     *
+     * @param faceNum 人脸编号（从 1 开始）
+     */
+    private void handleCreateProfile(int faceNum) {
+        int faceIndex = faceNum - 1;
+        // 1. 获取该人脸的最新 embedding
+        float[] embedding = embeddingProvider.apply(faceIndex);
+        if (embedding == null) {
+            new Alert(Alert.AlertType.WARNING, "暂无人脸特征数据，请等待识别完成后再试。").showAndWait();
+            return;
+        }
+
+        // 2. 弹出输入对话框
+        Dialog<String[]> dialog = new Dialog<>();
+        dialog.setTitle("新建人员档案");
+        dialog.setHeaderText("为人脸 #" + (faceIndex + 1) + " 创建档案");
+
+        ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
+        dialog.getDialogPane().getButtonTypes().addAll(okBtn, cancelBtn);
+
+        GridPane grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(10);
+        grid.setPadding(new Insets(16));
+
+        TextField nameField = new TextField();
+        nameField.setPromptText("必填");
+        nameField.setPrefWidth(200);
+        TextField eidField = new TextField();
+        eidField.setPromptText("可选");
+        eidField.setPrefWidth(200);
+
+        grid.add(new Label("姓名:"), 0, 0);
+        grid.add(nameField, 1, 0);
+        grid.add(new Label("工号:"), 0, 1);
+        grid.add(eidField, 1, 1);
+
+        dialog.getDialogPane().setContent(grid);
+        dialog.setResultConverter(btn -> {
+            if (btn == okBtn) {
+                String name = nameField.getText().trim();
+                if (name.isEmpty()) return null;
+                return new String[]{name, eidField.getText().trim()};
+            }
+            return null;
+        });
+
+        dialog.showAndWait().ifPresent(result -> {
+            try {
+                String name = result[0];
+                String eid = result[1];
+
+                // 3. 查重校验
+                // 3a. 工号查重：工号必须唯一
+                if (!eid.isEmpty()) {
+                    Person existingEid = faceDataRepository.findPersonByEmployeeId(eid);
+                    if (existingEid != null) {
+                        new Alert(Alert.AlertType.WARNING,
+                                String.format("工号「%s」已存在，对应人员: %s (ID=%d)。\n请使用不同工号或留空。",
+                                        eid, existingEid.getName(), existingEid.getId())).showAndWait();
+                        return;
+                    }
+                }
+
+                // 3b. 姓名查重：提示确认（允许同名不同人）
+                List<Person> sameNameList = faceDataRepository.findPersonsByName(name);
+                if (!sameNameList.isEmpty()) {
+                    StringBuilder sb = new StringBuilder();
+                    sb.append(String.format("已存在 %d 个同名人员:\n", sameNameList.size()));
+                    for (Person p : sameNameList) {
+                        sb.append(String.format("  · %s (ID=%d, 工号=%s)\n",
+                                p.getName(), p.getId(),
+                                p.getEmployeeId() != null ? p.getEmployeeId() : "无"));
+                    }
+                    sb.append("\n是否仍要新建档案？");
+
+                    Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, sb.toString(),
+                            ButtonType.YES, ButtonType.NO);
+                    confirm.setHeaderText("姓名重复");
+                    confirm.showAndWait().ifPresent(btn -> {
+                        if (btn != ButtonType.YES) {
+                            return;
+                        }
+                        // 用户确认继续，执行注册
+                        doRegister(name, eid, embedding, faceNum, faceIndex);
+                    });
+                    return;
+                }
+
+                // 无重复，直接注册
+                doRegister(name, eid, embedding, faceNum, faceIndex);
+            } catch (Exception ex) {
+                logger.error("注册人脸失败", ex);
+                new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+            }
+        });
+    }
+
+    /**
+     * 执行注册：创建 Person 记录 + 注册 embedding。
+     *
+     * <p>由 {@link #handleCreateProfile(int)} 在查重通过后调用。</p>
+     */
+    private void doRegister(String name, String eid, float[] embedding, int faceNum, int faceIndex) {
+        try {
+            Person person = new Person(name, eid.isEmpty() ? null : eid, null);
+            long personId = faceDataRepository.insertPerson(person);
+            if (personId <= 0) {
+                new Alert(Alert.AlertType.ERROR, "新建档案失败，请重试。").showAndWait();
+                return;
+            }
+
+            boolean registered = faceRecognitionService.registerFace(personId, embedding);
+            if (registered) {
+                if (onProfileChanged != null) onProfileChanged.run();
+
+                person.setId(personId);
+                facePersonMap.put(faceNum, person);
+
+                logger.info("人脸注册成功: personId={}, name={}", personId, name);
+                new Alert(Alert.AlertType.INFORMATION,
+                        String.format("已成功创建「%s」的档案并注册人脸。", name)).showAndWait();
+            } else {
+                try {
+                    faceDataRepository.deletePerson(personId);
+                    logger.warn("embedding 注册失败，已回滚 Person 记录: personId={}", personId);
+                } catch (Exception rollbackEx) {
+                    logger.error("回滚 Person 记录失败: personId={}", personId, rollbackEx);
+                }
+                new Alert(Alert.AlertType.ERROR, "人脸特征注册失败，档案已自动撤销。").showAndWait();
+            }
+        } catch (Exception ex) {
+            logger.error("注册人脸失败", ex);
+            new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
+        }
+    }
+
+    /**
+     * 右键菜单 — 删除人员档案。
+     *
+     * <p>
+     * 确认后删除该人员的人脸特征和数据库记录。
+     * </p>
+     *
+     * @param faceNum 人脸编号（从 1 开始）
+     */
+    private void handleDeleteFace(int faceNum) {
+        Person person = facePersonMap.get(faceNum);
+        if (person == null || faceDataRepository == null) {
+            return;
+        }
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                String.format("确定要删除「%s」的档案及人脸数据吗？\n此操作不可撤销。", person.getName()),
+                ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("删除确认");
+        confirm.setHeaderText(null);
+        confirm.showAndWait().ifPresent(result -> {
+            if (result == ButtonType.YES) {
+                try {
+                    // 先删除人脸特征（removeFace 内部已更新 embeddingCache）
+                    if (faceRecognitionService != null) {
+                        faceRecognitionService.removeFace(person.getId());
+                    }
+                    // 再删除人员记录
+                    faceDataRepository.deletePerson(person.getId());
+                    facePersonMap.remove(faceNum);
+                    if (onProfileChanged != null) onProfileChanged.run();
+                    logger.info("已删除人员档案: personId={}, name={}", person.getId(), person.getName());
+                } catch (Exception ex) {
+                    logger.error("删除档案失败", ex);
+                    new Alert(Alert.AlertType.ERROR, "删除失败: " + ex.getMessage()).showAndWait();
+                }
+            }
+        });
     }
 
     private String getEmptyStateMessage() {

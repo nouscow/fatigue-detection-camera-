@@ -157,6 +157,17 @@ public class DatabaseManager {
                 }
             }
             logger.info("数据库表结构初始化完成");
+
+            // 尝试创建 employee_id 部分唯一索引（PostgreSQL 特性，H2 不支持）
+            try {
+                stmt.execute(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS idx_persons_employee_id "
+                                + "ON persons(employee_id) "
+                                + "WHERE employee_id IS NOT NULL AND employee_id <> ''");
+                logger.info("employee_id 部分唯一索引已创建");
+            } catch (SQLException indexEx) {
+                logger.debug("跳过部分唯一索引（H2 不支持）: {}", indexEx.getMessage());
+            }
         } catch (SQLException e) {
             logger.error("建表失败", e);
         }
@@ -196,13 +207,13 @@ public class DatabaseManager {
     }
 
     /**
-     * 创建 H2 内存数据源（降级方案）。
+     * 创建 H2 文件数据源（降级方案，数据持久化到本地文件）。
      */
     private HikariDataSource createH2DataSource(AppConfig config) {
         HikariConfig hikari = new HikariConfig();
         String fallbackUrl = config.getDatabaseFallbackUrl();
         if (fallbackUrl == null || fallbackUrl.isEmpty()) {
-            fallbackUrl = "jdbc:h2:mem:fatigue;MODE=PostgreSQL";
+            fallbackUrl = "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE";
         }
         hikari.setJdbcUrl(fallbackUrl);
         hikari.setUsername("sa");

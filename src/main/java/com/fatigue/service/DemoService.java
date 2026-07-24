@@ -76,10 +76,9 @@ public class DemoService {
 
             // 自适应校准
             earCalculator.updateBaseline(rawEar);
-            earCalculator.updateEarRange(rawEar);
 
             // 疲劳判定
-            double adaptiveThreshold = earCalculator.getAdaptiveThreshold(AppConfig.getInstance().getEarThreshold());
+            double adaptiveThreshold = earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold());
             fatigueJudge.update(rawEar, adaptiveThreshold, 1.0);
         } else {
             fatigueJudge.onNoFaceDetected();

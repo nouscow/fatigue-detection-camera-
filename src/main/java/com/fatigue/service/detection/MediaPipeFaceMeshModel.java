@@ -65,7 +65,8 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
         try {
             ortEnv = OrtEnvironment.getEnvironment();
             OrtSession.SessionOptions opts = new OrtSession.SessionOptions();
-            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT);
+            opts.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
+            opts.setIntraOpNumThreads(Math.max(1, Runtime.getRuntime().availableProcessors() / 2));
             session = ortEnv.createSession(modelFile.getAbsolutePath(), opts);
             inputName = session.getInputNames().iterator().next();
             warmup();

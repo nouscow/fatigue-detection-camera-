@@ -93,6 +93,38 @@ public class PersonRegistry {
     }
 
     /**
+     * 为已注册人员添加额外角度的特征向量。
+     *
+     * <p>
+     * 用于多角度注册流程：在初始注册后，引导用户在不同角度
+     * （左转、右转、微低头、微仰头）各采集一个 embedding，
+     * 提升大角度场景下的识别率。
+     * </p>
+     *
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            特征向量
+     * @param angleLabel
+     *            角度标签（FRONT/LEFT/RIGHT/UP/DOWN）
+     * @return 是否注册成功
+     */
+    public boolean addEmbedding(long personId, float[] embedding, String angleLabel) {
+        return recognitionService.registerFace(personId, embedding, angleLabel);
+    }
+
+    /**
+     * 获取指定人员已注册的特征向量数量。
+     *
+     * @param personId
+     *            人员 ID
+     * @return 特征向量数量
+     */
+    public int getEmbeddingCount(long personId) {
+        return recognitionService.getEmbeddingCount(personId);
+    }
+
+    /**
      * 记录未注册的人脸（用于后续提示用户命名）。
      *
      * @param trackingId

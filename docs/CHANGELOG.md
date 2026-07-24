@@ -5,9 +5,44 @@
 
 ---
 
+## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 功能概述
+
+创建 V2 版本 MSI 安装包（`FatigueDetection-2.0.0.msi`），支持在目标电脑上自动搜索已有模型文件并创建 .lnk 快捷方式链接，避免重复下载。
+
+### 核心改动
+
+| 文件 | 改动说明 |
+|------|---------|
+| `ModelFileManager.java` | 新增系统级模型搜索（`searchSystemForModels()`）、.lnk 快捷方式创建（PowerShell WScript.Shell COM）、模型链接注册表（`model-links.properties`） |
+| `FileResolver.java` | 新增第 3 步链接注册表查找：`models/` 前缀路径先查 `model-links.properties` 解析实际位置 |
+| `build-v2-msi.bat` | jpackage MSI 构建脚本 |
+
+### 模型搜索策略
+
+- 搜索范围：`user.dir`、`user.home`、AppData、Downloads、Documents、Desktop、各盘符常见子目录
+- 递归深度限制 4 层，跳过 `target/node_modules/.git/$RECYCLE.BIN/Windows` 等无关目录
+- 找到模型后在 `models/` 目录创建 .lnk 快捷方式，并将路径写入 `model-links.properties`
+- 搜索无结果时回退到网络下载（原有逻辑不变）
+
+### 文件解析链
+
+直接路径 → 项目根目录 → **模型链接注册表（新增）** → classpath 提取
+
+### 构建产物
+
+- `dist/v2-msi/FatigueDetection-2.0.0.msi`（252 MB）
+- 使用 jpackage + WiX 3.14 生成，含开始菜单快捷方式、桌面快捷方式、自定义安装路径
+
+---
+
 ## 2026-07-21 · 答辩冲刺 — docs全面同步v2 + 话术定版 + 代码注释 90%+
 
-**参与人**：designer 樊（opencode 辅助）
+**参与人**：designer 樊（opencode 辅助），coder李。
+
 
 - 功能冻结，不再新增业务功能
 - doc 全部 14 个文件同步至 v2 状态（spec/系统设计/用户手册/答辩PPT/计划/报告等）

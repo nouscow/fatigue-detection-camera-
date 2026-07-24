@@ -48,6 +48,18 @@ public class SessionService {
     /** 上一次识别到的人（避免重复日志） */
     private Person lastIdentifiedPerson;
 
+    // ========== 会话统计累加器 ==========
+    private double accMaxFatigueIndex = 0.0;
+    private double accSumFatigueIndex = 0.0;
+    private long accRecordCount = 0;
+    private long accRedFrames = 0;
+    private long accYellowFrames = 0;
+    private long accNormalFrames = 0;
+    private long accTotalFaces = 0;
+    private long accNoFaceFrames = 0;
+    private boolean accPrevEarInvalid = false;
+    private int accBlinkCount = 0;
+
     /**
      * 构造会话服务。
      *
@@ -92,6 +104,18 @@ public class SessionService {
         if (faceDataRepository == null)
             return;
         try {
+            // 重置统计累加器
+            accMaxFatigueIndex = 0.0;
+            accSumFatigueIndex = 0.0;
+            accRecordCount = 0;
+            accRedFrames = 0;
+            accYellowFrames = 0;
+            accNormalFrames = 0;
+            accTotalFaces = 0;
+            accNoFaceFrames = 0;
+            accPrevEarInvalid = false;
+            accBlinkCount = 0;
+
             currentSession = new Session();
             if (lastIdentifiedPerson != null) {
                 currentSession.setPersonId(lastIdentifiedPerson.getId());
@@ -132,8 +156,25 @@ public class SessionService {
             currentSession.setEndTime(java.time.LocalDateTime.now());
             currentSession.setFinalState(currentState.name());
 
+            // 写入累加的统计数据
+            currentSession.setMaxFatigueIndex(accMaxFatigueIndex);
+            currentSession.setAvgFatigueIndex(accRecordCount > 0 ? accSumFatigueIndex / accRecordCount : 0.0);
+            currentSession.setTotalBlinkCount(accBlinkCount);
+            currentSession.setTotalFaceDetections(accTotalFaces);
+            currentSession.setNoFaceFrameCount(accNoFaceFrames);
+
+            // 按帧数比例分配各状态时长
+            if (accRecordCount > 0 && elapsed > 0) {
+                currentSession.setRedDurationSeconds(elapsed * accRedFrames / accRecordCount);
+                currentSession.setYellowDurationSeconds(elapsed * accYellowFrames / accRecordCount);
+                currentSession.setNormalDurationSeconds(elapsed * accNormalFrames / accRecordCount);
+            }
+
             faceDataRepository.endSession(currentSession);
-            logger.info("会话已结束: sessionId={}, 时长={}s", currentSession.getId(), elapsed);
+            logger.info("会话已结束: sessionId={}, 时长={}s, 最高疲劳={}, 平均疲劳={}",
+                    currentSession.getId(), elapsed,
+                    String.format("%.1f", accMaxFatigueIndex),
+                    String.format("%.1f", accRecordCount > 0 ? accSumFatigueIndex / accRecordCount : 0.0));
             AuditLogger.getInstance().log(AuditEvent.SESSION_END, "sessionId=" + currentSession.getId() + ", duration=" + elapsed + "s");
             currentSession = null;
             recordFlushCounter = 0;
@@ -156,6 +197,32 @@ public class SessionService {
                     result.getBestFaceQuality().name(), result.getConfidence());
             faceDataRepository.bufferRecord(record);
 
+            // 累加会话统计
+            double fi = result.getFatigueIndex();
+            accMaxFatigueIndex = Math.max(accMaxFatigueIndex, fi);
+            accSumFatigueIndex += fi;
+            accRecordCount++;
+
+            int faceCount = result.getDetectedFaces().size();
+            accTotalFaces += faceCount;
+            if (faceCount == 0) {
+                accNoFaceFrames++;
+            }
+
+            String stateName = result.getFatigueState().name();
+            switch (stateName) {
+                case "RED" -> accRedFrames++;
+                case "YELLOW" -> accYellowFrames++;
+                default -> accNormalFrames++;
+            }
+
+            // 简易眨眼检测：EAR 从有效变为无效视为一次眨眼事件
+            boolean earInvalid = !result.isEarValid();
+            if (earInvalid && !accPrevEarInvalid) {
+                accBlinkCount++;
+            }
+            accPrevEarInvalid = earInvalid;
+
             // 定期刷新
             recordFlushCounter++;
             if (recordFlushCounter >= RECORD_FLUSH_INTERVAL) {
@@ -163,7 +230,7 @@ public class SessionService {
                 recordFlushCounter = 0;
             }
         } catch (Exception e) {
-            // 静默失败，不影响主流程
+            logger.warn("缓冲帧记录失败", e);
         }
     }
 
@@ -199,6 +266,16 @@ public class SessionService {
         currentSession = null;
         recordFlushCounter = 0;
         lastIdentifiedPerson = null;
+        accMaxFatigueIndex = 0.0;
+        accSumFatigueIndex = 0.0;
+        accRecordCount = 0;
+        accRedFrames = 0;
+        accYellowFrames = 0;
+        accNormalFrames = 0;
+        accTotalFaces = 0;
+        accNoFaceFrames = 0;
+        accPrevEarInvalid = false;
+        accBlinkCount = 0;
     }
 
     // ========== Getters ==========

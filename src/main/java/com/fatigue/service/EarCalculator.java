@@ -313,79 +313,9 @@ public class EarCalculator {
         lastValidEar = -1;
     }
 
-    // ========== 自适应 EAR 阈值（基于 EAR 范围） ==========
-
-    /** 最近 N 帧的有效 EAR 值（用于计算 EAR 范围和自适应阈值） */
-    private final java.util.Deque<Double> earRangeHistory = new java.util.ArrayDeque<>();
-
-    /** EAR 范围追踪窗口大小 */
-    private static final int EAR_RANGE_WINDOW = 40;
-
-    /**
-     * 记录一帧的有效 EAR 值到范围追踪队列。
-     *
-     * <p>
-     * 仅当 EAR 有效（>= 0）时调用。保留最近 60 帧用于计算自适应阈值。
-     * </p>
-     *
-     * @param ear
-     *            当前帧的有效 EAR 值
-     */
-    public void updateEarRange(double ear) {
-        if (ear < 0)
-            return;
-        earRangeHistory.addLast(ear);
-        while (earRangeHistory.size() > EAR_RANGE_WINDOW) {
-            earRangeHistory.pollFirst();
-        }
-    }
-
-    /**
-     * 获取自适应 EAR 闭眼阈值。
-     *
-     * <p>
-     * 根据最近 60 帧的 EAR 范围自动计算阈值： threshold = minEar + 0.4 × (maxEar - minEar)。 无论用户的
-     * EAR 绝对值是多少（0.1 还是 0.5）， 都能正确区分睁眼和闭眼状态。
-     * </p>
-     *
-     * <p>
-     * 如果采样不足（< 20 帧），回退到基线校准阈值。
-     * </p>
-     *
-     * @param fallbackThreshold
-     *            回退默认阈值
-     * @return 自适应闭眼阈值
-     */
-    public double getAdaptiveThreshold(double fallbackThreshold) {
-        if (earRangeHistory.size() < 20) {
-            // 采样不足，回退到基线校准
-            return getCalibratedThreshold(fallbackThreshold);
-        }
-
-        double min = Double.MAX_VALUE, max = Double.MIN_VALUE;
-        for (double v : earRangeHistory) {
-            if (v < min)
-                min = v;
-            if (v > max)
-                max = v;
-        }
-
-        double range = max - min;
-        if (range < 0.01) {
-            // EAR 值几乎没有变化，使用基线校准
-            return getCalibratedThreshold(fallbackThreshold);
-        }
-
-        // 阈值设在 EAR 范围的 50% 位置（中点）
-        // 戴眼镜时 EAR 范围被压缩，40% 太靠近闭眼端导致不灵敏
-        double threshold = min + 0.5 * range;
-
-        // 安全边界
-        threshold = Math.max(threshold, 0.03);
-        threshold = Math.min(threshold, 0.35);
-
-        return threshold;
-    }
+    // ========== 自适应 EAR 阈值（已简化） ==========
+    // 统一使用基线校准策略，删除了 earRangeHistory 和 getAdaptiveThreshold()
+    // 原三套阈值机制（calibrated/adaptive/range）合并为单一基线策略
 
     /**
      * 更新自适应 EAR 基线。
@@ -428,7 +358,8 @@ public class EarCalculator {
      * 获取自适应校准后的闭眼阈值。
      *
      * <p>
-     * 基于基线 EAR 的比例来判定闭眼：当 EAR 降到基线的 65% 以下时视为闭眼。 如果基线尚未校准完成，返回用户设定的绝对阈值作为后备。
+     * 基于基线 EAR 的比例来判定闭眼：当 EAR 降到基线的 80% 以下时视为闭眼。
+     * 如果基线尚未校准完成，返回用户设定的绝对阈值作为后备。
      * </p>
      *
      * @param fallbackThreshold
@@ -437,54 +368,12 @@ public class EarCalculator {
      */
     public double getCalibratedThreshold(double fallbackThreshold) {
         if (!baselineReady) {
-            // 采样不足，尝试使用EAR范围自适应
-            if (earRangeHistory.size() >= 20) {
-                double adaptiveThreshold = getAdaptiveThresholdFromRange(fallbackThreshold);
-                if (adaptiveThreshold > 0) {
-                    return adaptiveThreshold;
-                }
-            }
             return fallbackThreshold;
         }
         // 闭眼时 EAR 通常降到睁眼的 50%–80%，取 80% 作为判定线以提高灵敏度
         double calibrated = baselineEar * 0.80;
         // 取绝对阈值和比例阈值的较大值，避免过于敏感
         return Math.max(calibrated, fallbackThreshold * 0.8);
-    }
-
-    /**
-     * 基于EAR范围计算自适应阈值。
-     *
-     * @param fallbackThreshold
-     *            回退默认阈值
-     * @return 自适应阈值，采样不足时返回-1
-     */
-    private double getAdaptiveThresholdFromRange(double fallbackThreshold) {
-        if (earRangeHistory.size() < 20) {
-            return -1;
-        }
-
-        double min = Double.MAX_VALUE, max = Double.MIN_VALUE;
-        for (double v : earRangeHistory) {
-            if (v < min)
-                min = v;
-            if (v > max)
-                max = v;
-        }
-
-        double range = max - min;
-        if (range < 0.01) {
-            return -1;
-        }
-
-        // 阈值设在 EAR 范围的 50% 位置（中点）
-        double threshold = min + 0.5 * range;
-
-        // 安全边界
-        threshold = Math.max(threshold, 0.03);
-        threshold = Math.min(threshold, 0.35);
-
-        return threshold;
     }
 
     /**
@@ -508,7 +397,6 @@ public class EarCalculator {
         baselineEar = 0.0;
         baselineReady = false;
         baselineSamples = 0;
-        earRangeHistory.clear();
         logger.debug("EAR 基线已重置");
     }
 

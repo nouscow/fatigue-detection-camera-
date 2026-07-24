@@ -12,7 +12,7 @@ public class Person {
     private String employeeId;
     private String department;
     private String notes;
-    /** 人脸特征向量（512维 float32，序列化为 byte[] 存储在 BLOB 列） */
+    /** 人脸特征向量（ArcFace=512维/MobileFaceNet=128维 float32，序列化为 byte[] 存储） */
     private byte[] embedding;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

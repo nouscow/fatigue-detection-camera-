@@ -735,6 +735,24 @@ public class FaceLandmarks {
     }
 
     /**
+     * 计算指定索引数组对应关键点的质心（像素坐标）。
+     *
+     * <p>
+     * 与 {@link #computeCentroid(int[])} 不同，此方法将归一化坐标乘以
+     * imageWidth / imageHeight 转为像素坐标，用于人脸对齐（alignFace）等
+     * 需要像素级精度的场景。
+     * </p>
+     *
+     * @param indices
+     *            关键点索引数组
+     * @return 像素坐标质心；索引无效或无有效关键点时回退到画面中心
+     */
+    public Point computeCentroidPixel(int[] indices) {
+        Point norm = computeCentroid(indices);
+        return new Point(norm.x() * imageWidth, norm.y() * imageHeight);
+    }
+
+    /**
      * 计算嘴部中心 Y 坐标（归一化）。
      *
      * <p>

@@ -71,7 +71,8 @@ public class FaceDataRepository {
         try (Connection conn = dbManager.getConnection();
                 PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, person.getName());
-            ps.setString(2, person.getEmployeeId());
+            String eid = person.getEmployeeId();
+            ps.setString(2, (eid == null || eid.isBlank()) ? null : eid.trim());
             ps.setString(3, person.getDepartment());
             ps.setString(4, person.getNotes());
             ps.executeUpdate();
@@ -125,13 +126,61 @@ public class FaceDataRepository {
     }
 
     /**
+     * 按姓名精确查询人员（用于查重）。
+     *
+     * @param name 姓名
+     * @return 匹配的人员列表（可能存在同名）
+     */
+    public List<Person> findPersonsByName(String name) {
+        List<Person> list = new ArrayList<>();
+        String sql = "SELECT * FROM persons WHERE name = ? ORDER BY id";
+        try (Connection conn = dbManager.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapPerson(rs));
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("findPersonsByName 失败", e);
+        }
+        return list;
+    }
+
+    /**
+     * 按工号精确查询人员（用于查重）。
+     *
+     * @param employeeId 工号
+     * @return 匹配的人员，不存在返回 null
+     */
+    public Person findPersonByEmployeeId(String employeeId) {
+        if (employeeId == null || employeeId.isBlank())
+            return null;
+        String sql = "SELECT * FROM persons WHERE employee_id = ? ORDER BY id LIMIT 1";
+        try (Connection conn = dbManager.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, employeeId.trim());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return mapPerson(rs);
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("findPersonByEmployeeId 失败", e);
+        }
+        return null;
+    }
+
+    /**
      * 更新人员信息。
      */
     public boolean updatePerson(Person person) {
         String sql = "UPDATE persons SET name=?, employee_id=?, department=?, notes=?, updated_at=CURRENT_TIMESTAMP WHERE id=?";
         try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, person.getName());
-            ps.setString(2, person.getEmployeeId());
+            String eid = person.getEmployeeId();
+            ps.setString(2, (eid == null || eid.isBlank()) ? null : eid.trim());
             ps.setString(3, person.getDepartment());
             ps.setString(4, person.getNotes());
             ps.setLong(5, person.getId());
@@ -143,13 +192,27 @@ public class FaceDataRepository {
     }
 
     /**
-     * 删除人员（级联删除关联的 sessions 和 records）。
+     * 删除人员（级联删除关联的 person_embeddings、sessions 和 records）。
+     *
+     * <p>
+     * 先显式清理 person_embeddings 子表（schema 中虽有 ON DELETE CASCADE，
+     * 但 H2 兼容模式下可能不生效），再删除 persons 主表记录。
+     * </p>
      */
     public boolean deletePerson(long id) {
-        String sql = "DELETE FROM persons WHERE id = ?";
-        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setLong(1, id);
-            return ps.executeUpdate() > 0;
+        try (Connection conn = dbManager.getConnection()) {
+            // 先清理 person_embeddings 子表（CASCADE 兜底）
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM person_embeddings WHERE person_id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            // 再删除 persons 主表
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM persons WHERE id = ?")) {
+                ps.setLong(1, id);
+                return ps.executeUpdate() > 0;
+            }
         } catch (SQLException e) {
             logger.error("deletePerson 失败", e);
         }
@@ -162,7 +225,7 @@ public class FaceDataRepository {
      * @param personId
      *            人员 ID
      * @param embedding
-     *            512维 float32 特征向量序列化为 byte[]
+     *            特征向量序列化为 byte[]（维度取决于模型：ArcFace=512, MobileFaceNet=128）
      * @return 是否更新成功
      */
     public boolean updateEmbedding(long personId, byte[] embedding) {
@@ -191,6 +254,102 @@ public class FaceDataRepository {
             }
         } catch (SQLException e) {
             logger.error("getAllPersonsWithEmbedding 失败", e);
+        }
+        return list;
+    }
+
+    // ========== person_embeddings 多角度特征 ==========
+
+    /**
+     * 向 person_embeddings 表插入一条特征向量。
+     *
+     * @param personId
+     *            人员 ID
+     * @param embedding
+     *            特征向量 byte[]
+     * @param angleLabel
+     *            角度标签（FRONT/LEFT/RIGHT/UP/DOWN，可为 null）
+     * @return 自增主键 ID，失败返回 -1
+     */
+    public long insertEmbedding(long personId, byte[] embedding, String angleLabel) {
+        String sql = "INSERT INTO person_embeddings (person_id, embedding, angle_label) VALUES (?, ?, ?)";
+        try (Connection conn = dbManager.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setLong(1, personId);
+            ps.setBytes(2, embedding);
+            ps.setString(3, angleLabel);
+            ps.executeUpdate();
+            try (ResultSet rs = ps.getGeneratedKeys()) {
+                if (rs.next()) {
+                    return rs.getLong(1);
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("insertEmbedding 失败", e);
+        }
+        return -1;
+    }
+
+    /**
+     * 查询指定人员的所有特征向量。
+     *
+     * @param personId
+     *            人员 ID
+     * @return 特征向量 byte[] 列表
+     */
+    public List<byte[]> getEmbeddingsByPerson(long personId) {
+        List<byte[]> list = new ArrayList<>();
+        String sql = "SELECT embedding FROM person_embeddings WHERE person_id = ? ORDER BY created_at";
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, personId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    byte[] emb = rs.getBytes("embedding");
+                    if (emb != null) {
+                        list.add(emb);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("getEmbeddingsByPerson 失败", e);
+        }
+        return list;
+    }
+
+    /**
+     * 删除指定人员的所有附加特征向量。
+     *
+     * @param personId
+     *            人员 ID
+     * @return 删除的条数
+     */
+    public int deleteEmbeddingsByPerson(long personId) {
+        String sql = "DELETE FROM person_embeddings WHERE person_id = ?";
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, personId);
+            return ps.executeUpdate();
+        } catch (SQLException e) {
+            logger.error("deleteEmbeddingsByPerson 失败", e);
+        }
+        return 0;
+    }
+
+    /**
+     * 查询所有有附加特征的人员 ID（去重）。
+     *
+     * @return 有附加 embedding 的 personId 列表
+     */
+    public List<Long> getAllPersonIdsWithEmbeddings() {
+        List<Long> list = new ArrayList<>();
+        String sql = "SELECT DISTINCT person_id FROM person_embeddings ORDER BY person_id";
+        try (Connection conn = dbManager.getConnection();
+                PreparedStatement ps = conn.prepareStatement(sql);
+                ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                list.add(rs.getLong("person_id"));
+            }
+        } catch (SQLException e) {
+            logger.error("getAllPersonIdsWithEmbeddings 失败", e);
         }
         return list;
     }
