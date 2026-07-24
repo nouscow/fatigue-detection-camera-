@@ -64,8 +64,8 @@ workspace "疲劳监测摄像头" "基于人脸特征的疲劳检测系统架构
         postgresql = softwareSystem "PostgreSQL 16" "持久化数据库, 存储人脸数据、会话记录、配置" "Database" {
             postgresContainer = container "PostgreSQL" "Docker 容器, 端口 5432" "PostgreSQL 16"
         }
-        h2 = softwareSystem "H2 Database" "内存数据库, 当 PostgreSQL 不可用时自动降级" "Database" {
-            h2Container = container "H2 In-Memory" "嵌入式内存数据库" "H2"
+        h2 = softwareSystem "H2 Database" "文件数据库, 当 PostgreSQL 不可用时自动降级（本地持久化）" "Database" {
+            h2Container = container "H2 File" "嵌入式文件数据库（本地持久化）" "H2"
         }
         onnxModels = softwareSystem "ONNX Runtime" "机器学习推理引擎" "ML" {
             faceMeshModel = container "face_mesh.onnx" "MediaPipe Face Mesh 模型, 478 关键点" "Model"

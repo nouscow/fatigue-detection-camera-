@@ -15,7 +15,7 @@
 | 生成代码必须通过编译和类型检查 | ⚠️ 未验证 | 本机环境仅有 `maven-wrapper.properties`，无 `maven-wrapper.jar`，且 `~/.m2` 未缓存 `onnxruntime` 等依赖，`mvnw compile` 实际无法跑通。已改用静态引用检查（grep 确认 `eyePositionValid`、`shutdown()`、`AUTO_SERVER` 移除、`asyncFaceIdentities.set` 引用一致、无断链）。该限制已在 `diagnosis-face-recognition-restart.md` §9 明示。**属环境限制，非代码错误，但严格意义上「编译通过」未获实证。** |
 | 新增公共方法必须包含 Javadoc | ✅ 合规 | `DetectionPipeline.shutdown()` 为 public 方法，已加 Javadoc（`DetectionPipeline.java:720-722`）。`FaceRecognitionService.eyePositionValid()` 为 private 方法，按标准本可不写，但同样补了 Javadoc（`FaceRecognitionService.java:678-681`），超出要求。 |
 | 算法相关代码必须附带公式说明 | ✅ 合规 | 方案 B 未引入新算法公式，仅放宽五官门控（`passCount>=3` 或 `passCount>=2 且眼位可靠`）；其几何判定复用既有 `isInNoseRegion` / `checkLeftRightEyePosition` / `checkEyeNoseRelationship` / `computePointSpread`，判定逻辑均有行内注释。 |
-| 配置项变更必须同步更新 config.json 和本文档 | ⚠️ 部分合规 | `config.json` 已同步：`fallbackUrl`（line 47）移除 `AUTO_SERVER`，保留 `MODE=PostgreSQL`。**但 spec.md §5.1 的 config.json 样例根本没有 `database` 块 / `database.fallbackUrl` 字段**——数据库配置是后加功能，spec.md 从未收录。因此「本文档」无可同步之处，属 spec.md 自身文档债务（见第四节）。 |
+| 配置项变更必须同步更新 config.json 和本文档 | ⚠️ 部分合规 | `config.json` 已同步：`fallbackUrl`（line 47）移除 `AUTO_SERVER`，保留 `MODE=PostgreSQL`。**但 spec.md §5.1 的 config.json 样例根本没有 `database` 块 / `database.fallbackUrl` 字段**——数据库配置是后加功能，spec.md 从未收录。因此「本文档」无可同步之处，属 spec.md 自身文档债务（见第四节）。（注：2026-07-24 已据本审计在 spec.md §5.1 补入 database 配置块，该债务已消除。） |
 | 模型文件不纳入版本控制 | ✅ 合规 | 未改动模型纳入策略；`arcface.onnx` 本就由 `.gitignore` 排除。 |
 
 ## 二、§9.4 代码风格

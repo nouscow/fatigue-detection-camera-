@@ -759,7 +759,7 @@ fatigue-detection/
 
 | 风险 | 影响 | 缓解措施 |
 |------|------|----------|
-| OpenCV JNI 版本不兼容 | 无法启动 | 锁定 opencv 4.8.0-0，CI 固定测试 |
+| OpenCV JNI 版本不兼容 | 无法启动 | 锁定 JavaCV 1.5.10（bytedeco 内置 OpenCV），CI 固定测试 |
 | MediaPipe 模型文件缺失 | 虹膜检测失败 | 启动时校验模型完整性，降级为无虹膜模式 |
 | 内存泄漏（JavaFX + OpenCV Mat） | OOM | 使用 try-with-resources，定期调用 Mat.release() |
 | 摄像头被其他程序占用 | 无法初始化 | 提供摄像头释放和重试机制 |

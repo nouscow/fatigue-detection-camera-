@@ -85,7 +85,7 @@
 
 - [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
 - [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
-- [x] ✅ H2 内存数据库降级方案（designer 樊，D8/07-15）
+- [x] ✅ H2 文件数据库降级方案（designer 樊，D8/07-15）
 - [x] ✅ PostgreSQL 容器启动验证（designer 樊，D8/07-15）
 - [x] ✅ 表结构设计 persons/sessions/records（coder 李，D8/07-15）
 - [x] ✅ FaceDataRepository DAO（coder 李，D9/07-16）
