@@ -22,7 +22,7 @@ workspace "疲劳监测摄像头" "基于人脸特征的疲劳检测系统架构
                 // --- Components: Service Layer ---
                 cameraService = component "CameraService" "摄像头服务, 通过 JavaCV/OpenCV 采集 12fps 视频帧" "FrameSource"
                 videoFileService = component "VideoFileService" "视频文件服务, 支持离线视频回放演示" "FrameSource"
-                faceDetectorService = component "FaceDetectorService" "人脸检测服务, 使用 MediaPipe Face Mesh (ONNX) 检测 478 个关键点" "Detection"
+                faceDetectorService = component "FaceDetectorService" "人脸检测服务, 以 SCRFD 500M (ONNX) 做主区域检测, MediaPipe Face Mesh (ONNX) 提供 478 关键点, SCRFD 不可用时回退 Haar 级联" "Detection"
                 earCalculator = component "EarCalculator" "EAR 计算器, 基于眼部关键点计算眼睛纵横比" "Feature"
                 mouthFeatureCalculator = component "MouthFeatureCalculator" "MAR 计算器, 基于嘴部关键点计算嘴巴纵横比" "Feature"
                 headPoseEstimator = component "HeadPoseEstimator" "头部姿态估计器, 估算 yaw/pitch/roll 三轴角度" "Feature"
@@ -68,7 +68,8 @@ workspace "疲劳监测摄像头" "基于人脸特征的疲劳检测系统架构
             h2Container = container "H2 File" "嵌入式文件数据库（本地持久化）" "H2"
         }
         onnxModels = softwareSystem "ONNX Runtime" "机器学习推理引擎" "ML" {
-            faceMeshModel = container "face_mesh.onnx" "MediaPipe Face Mesh 模型, 478 关键点" "Model"
+            scrfdModel = container "scrfd_500m.onnx" "SCRFD 500M 端到端人脸检测模型, 主区域检测器 (WIDER FACE Easy 95.2%)" "Model"
+            faceMeshModel = container "face_mesh.onnx" "MediaPipe Face Mesh 模型, 478 关键点 (关键点引擎)" "Model"
             arcfaceModel = container "arcface.onnx" "ArcFace 人脸识别模型, 512 维嵌入" "Model"
         }
         javacv = softwareSystem "JavaCV / OpenCV" "视频采集与图像处理" "CV" {

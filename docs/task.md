@@ -263,7 +263,7 @@
 | 模块 | 状态 | 说明 |
 |------|------|------|
 | 核心监测管线 | ✅ 已完成 | 摄像头→ONNX检测→EAR计算→疲劳判定→UI更新 |
-| 多人脸检测 | ✅ 已完成 | Haar级联+ONNX逐脸推理+编号标注+卡片列表 |
+| 多人脸检测 | ✅ 已完成 | SCRFD 500M 主区域检测 + MediaPipe 逐脸 478 关键点（SCRFD 回退 Haar 级联）+ 编号标注 + 卡片列表 |
 | 人脸识别 | ✅ 已完成 | ArcFace ONNX+PersonRegistry+姓名联动 |
 | 云端智能体 | ✅ 已完成 | AgentClient+OpenAiCompatibleProvider+异步调用 |
 | 数据库存储 | ✅ 已完成 | PostgreSQL+H2降级+DAO+批量写入 |
