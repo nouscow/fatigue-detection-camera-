@@ -353,7 +353,8 @@ public class AppConfig {
 
     /** 获取智能体 API Endpoint */
     public String getAgentEndpoint() {
-        return getString("agent", "endpoint", "https://api.openai.com/v1/chat/completions");
+        String val = getString("agent", "endpoint", "https://api.openai.com/v1/chat/completions");
+        return val.isEmpty() ? "https://api.openai.com/v1/chat/completions" : val;
     }
 
     /** 设置智能体 API Endpoint */
@@ -379,7 +380,8 @@ public class AppConfig {
 
     /** 获取智能体模型名称 */
     public String getAgentModel() {
-        return getString("agent", "model", "gpt-3.5-turbo");
+        String val = getString("agent", "model", "gpt-3.5-turbo");
+        return val.isEmpty() ? "gpt-3.5-turbo" : val;
     }
 
     /** 设置智能体模型名称 */
@@ -578,7 +580,7 @@ public class AppConfig {
         database.addProperty("user", "fatigue");
         database.addProperty("password", "fatigue123");
         database.addProperty("maxPoolSize", 5);
-        database.addProperty("fallbackUrl", "jdbc:h2:mem:fatigue;MODE=PostgreSQL");
+        database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE");
         root.add("database", database);
 
         config = root;

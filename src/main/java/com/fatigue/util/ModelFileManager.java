@@ -82,6 +82,9 @@ public class ModelFileManager {
     /** 下载进度监听器，用于向 UI 层回报下载进度 */
     private ProgressListener progressListener;
 
+    /** 异步初始化完成标志，其他线程可通过它等待下载完成 */
+    private final CompletableFuture<Void> initFuture = new CompletableFuture<>();
+
     // ========== 下载源 URL（仅使用 HTTPS，拒绝 HTTP，避免中间人攻击） ==========
     private static final String FACE_MESH_URL_GITHUB = "https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases/download/v1.0/face_mesh.onnx";
     private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
@@ -157,22 +160,47 @@ public class ModelFileManager {
 
         // 3. 异步：检测网络 → 下载仍缺失的模型 → 输出状态报告 → 触发回调
         CompletableFuture.runAsync(() -> {
-            boolean online = isNetworkAvailable();
-            logger.info("网络状态: {}", online ? "在线" : "离线");
+            try {
+                boolean online = isNetworkAvailable();
+                logger.info("网络状态: {}", online ? "在线" : "离线");
 
-            if (online) {
-                downloadMissingModels();
-            } else {
-                logger.info("离线模式，跳过模型下载");
-            }
+                if (online) {
+                    downloadMissingModels();
+                } else {
+                    logger.info("离线模式，跳过模型下载");
+                }
 
-            // 4. 打印模型状态报告
-            printModelStatus();
+                // 4. 打印模型状态报告
+                printModelStatus();
 
-            if (callback != null) {
-                callback.run();
+                if (callback != null) {
+                    callback.run();
+                }
+            } finally {
+                initFuture.complete(null);
             }
         }, downloadExecutor);
+    }
+
+    /**
+     * 阻塞等待异步初始化（模型下载）完成。
+     * <p>
+     * 用于需要确保模型就绪后才能继续的场景（如人脸识别服务初始化）。
+     * 超时后返回 false，调用方可决定是否降级或重试。
+     * </p>
+     *
+     * @param timeout  最大等待时间
+     * @param unit     时间单位
+     * @return 是否在超时前完成
+     */
+    public boolean waitForInitialization(long timeout, java.util.concurrent.TimeUnit unit) {
+        try {
+            initFuture.get(timeout, unit);
+            return true;
+        } catch (Exception e) {
+            logger.warn("等待模型初始化超时（{} {}）", timeout, unit);
+            return false;
+        }
     }
 
     /**
@@ -666,10 +694,23 @@ public class ModelFileManager {
 
         private static final int CONNECT_TIMEOUT = 10_000;
         private static final int READ_TIMEOUT = 30_000;
+        private static final int MAX_REDIRECTS = 5;
+        /** 下载文件大小校验阈值：实际大小不得低于预期大小的此比例 */
+        private static final double SIZE_VALIDATION_RATIO = 0.5;
 
         @Override
         public boolean download(String urlStr, File targetFile, long expectedSize, ProgressListener listener)
                 throws IOException {
+            return download(urlStr, targetFile, expectedSize, listener, 0);
+        }
+
+        private boolean download(String urlStr, File targetFile, long expectedSize,
+                                 ProgressListener listener, int redirectCount) throws IOException {
+            if (redirectCount > MAX_REDIRECTS) {
+                logger.error("重定向次数超过上限({}): {}", MAX_REDIRECTS, urlStr);
+                return false;
+            }
+
             File tempFile = new File(targetFile.getParent(), targetFile.getName() + ".tmp");
             HttpURLConnection conn = null;
             try {
@@ -681,12 +722,12 @@ public class ModelFileManager {
                 conn.setInstanceFollowRedirects(true);
 
                 int responseCode = conn.getResponseCode();
-                // 处理 3xx 重定向
+                // 处理 3xx 重定向（带深度限制）
                 if (responseCode >= 300 && responseCode < 400) {
                     String location = conn.getHeaderField("Location");
                     if (location != null) {
                         conn.disconnect();
-                        return download(location, targetFile, expectedSize, listener);
+                        return download(location, targetFile, expectedSize, listener, redirectCount + 1);
                     }
                 }
 
@@ -695,16 +736,22 @@ public class ModelFileManager {
                     return false;
                 }
 
-                long totalBytes = conn.getContentLengthLong();
-                if (totalBytes <= 0) {
-                    totalBytes = expectedSize;
-                }
+                long contentLength = conn.getContentLengthLong();
+                long totalBytes = contentLength > 0 ? contentLength : expectedSize;
 
                 try (InputStream is = conn.getInputStream()) {
                     long copied = Files.copy(is, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
                     if (listener != null) {
                         listener.onComplete(targetFile.getName(), copied);
                     }
+                }
+
+                // 文件大小校验：防止截断下载或错误页面被当作有效模型
+                if (expectedSize > 0 && tempFile.length() < expectedSize * SIZE_VALIDATION_RATIO) {
+                    logger.error("下载文件过小: {} (实际 {} 字节, 预期 ~{} 字节), 视为失败",
+                            targetFile.getName(), tempFile.length(), expectedSize);
+                    tempFile.delete();
+                    return false;
                 }
 
                 // 下载完成后原子性重命名：tmp → 目标文件，避免半写文件被误读

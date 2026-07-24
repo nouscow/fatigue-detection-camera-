@@ -42,14 +42,24 @@ public class Launcher {
     /** 单例锁端口号（仅绑定 localhost，不暴露到外网） */
     private static final int SINGLETON_PORT = 52801;
 
+    /** 单例锁 Socket（必须保持引用，否则会被 GC 回收导致端口释放） */
+    private static ServerSocket singletonLockSocket;
+
+    /** 模型文件管理器实例（供 MainController 等待异步下载完成） */
+    private static ModelFileManager modelFileManager;
+
+    public static ModelFileManager getModelFileManager() {
+        return modelFileManager;
+    }
+
     public static void main(String[] args) {
         // 0. 单例检查：通过绑定本地端口确保同一系统只运行一个实例
         try {
-            ServerSocket lockSocket = new ServerSocket(SINGLETON_PORT, 0,
+            singletonLockSocket = new ServerSocket(SINGLETON_PORT, 0,
                     java.net.InetAddress.getByName("127.0.0.1"));
-            // 不关闭 — 进程结束时自动释放
+            // 保持引用不关闭 — 进程结束时自动释放
         } catch (IOException e) {
-            logger.warn("检测到已有实例在运行，退出");
+            logger.warn("检测到已有实例在运行（端口 {} 被占用），退出", SINGLETON_PORT);
             javax.swing.JOptionPane.showMessageDialog(null,
                     "疲劳监测系统已在运行中，请勿重复启动。",
                     "提示", javax.swing.JOptionPane.WARNING_MESSAGE);
@@ -66,7 +76,7 @@ public class Launcher {
         // - 检测网络连通性
         // - 网络可用时自动下载 face_mesh.onnx / arcface.onnx / haarcascade XML
         // - 网络不可用时跳过，应用降级运行（检测功能不可用，但不崩溃）
-        ModelFileManager modelFileManager = new ModelFileManager();
+        modelFileManager = new ModelFileManager();
         modelFileManager.initialize(() -> {
             logger.info("模型初始化完成");
         });

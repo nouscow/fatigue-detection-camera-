@@ -1,5 +1,6 @@
 package com.fatigue.controller;
 
+import com.fatigue.Launcher;
 import com.fatigue.config.AppConfig;
 import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FatigueState;
@@ -14,6 +15,7 @@ import com.fatigue.db.AppConfigRepository;
 import com.fatigue.db.FaceDataRepository;
 import com.fatigue.db.entity.Person;
 import com.fatigue.util.FrameConverter;
+import com.fatigue.util.ModelFileManager;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
@@ -432,6 +434,16 @@ public class MainController implements Initializable {
             }
 
             FaceDataRepository faceDataRepository = sessionService.getRepository();
+
+            // 等待异步模型下载完成（最多60秒），避免 arcface.onnx 还在下载时就尝试加载
+            ModelFileManager mfm = Launcher.getModelFileManager();
+            if (mfm != null) {
+                logger.info("等待模型下载完成...");
+                boolean ready = mfm.waitForInitialization(60, java.util.concurrent.TimeUnit.SECONDS);
+                if (!ready) {
+                    logger.warn("模型下载超时，人脸识别可能不可用");
+                }
+            }
 
             // 初始化人脸识别服务
             faceRecognitionService = new FaceRecognitionService(faceDataRepository);
