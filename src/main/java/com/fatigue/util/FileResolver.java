@@ -13,7 +13,6 @@ import java.nio.file.StandardCopyOption;
  * <ol>
  * <li>相对工作目录直接查找</li>
  * <li>向上遍历父目录查找 pom.xml 确定项目根目录，再在根目录下查找</li>
- * <li>（V2）模型链接注册表查找：读取 model-links.properties，解析 .lnk 快捷方式指向的实际路径</li>
  * <li>从 classpath 加载（提取到临时文件，避免中文路径问题）</li>
  * </ol>
  * </p>
@@ -67,19 +66,7 @@ public final class FileResolver {
             }
         }
 
-        // 3. V2: 模型链接注册表查找 — 读取 model-links.properties，解析 .lnk 快捷方式指向的实际路径
-        if (relativePath.startsWith("models/")) {
-            String filename = relativePath.substring("models/".length());
-            String linkedPath = ModelFileManager.resolveLinkedPath(filename);
-            if (linkedPath != null) {
-                File linkedFile = new File(linkedPath);
-                if (linkedFile.exists()) {
-                    return linkedFile;
-                }
-            }
-        }
-
-        // 4. classpath 加载：从 JAR 或 classes 目录提取到临时文件（解决中文路径导致 OpenCV/ONNX 加载失败的问题）
+        // 3. classpath 加载：从 JAR 或 classes 目录提取到临时文件（解决中文路径导致 OpenCV/ONNX 加载失败的问题）
         String resourcePath = "/" + relativePath.replace("\\", "/");
         try (InputStream is = FileResolver.class.getResourceAsStream(resourcePath)) {
             if (is != null) {
@@ -109,5 +96,28 @@ public final class FileResolver {
             }
         }
         return true;
+    }
+
+    /**
+     * 解析项目根目录（包含 pom.xml 的目录）。
+     * <p>
+     * 从当前工作目录向上遍历，找到包含 {@code pom.xml} 的目录作为项目根。
+     * 结果会缓存，后续调用直接返回。
+     * </p>
+     *
+     * @return 项目根目录，未找到时返回 null
+     */
+    public static File resolveProjectRoot() {
+        if (projectRoot == null) {
+            File dir = new File(System.getProperty("user.dir"));
+            for (int i = 0; i < 10 && dir != null; i++) {
+                if (new File(dir, "pom.xml").exists()) {
+                    projectRoot = dir;
+                    break;
+                }
+                dir = dir.getParentFile();
+            }
+        }
+        return projectRoot;
     }
 }

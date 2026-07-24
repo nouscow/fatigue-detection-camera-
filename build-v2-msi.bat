@@ -29,7 +29,7 @@ echo === Step 2: 准备 jpackage 输入目录（仅放入 fat JAR） ===
 set "INPUT_DIR=dist\jpackage-input"
 if exist "%INPUT_DIR%" rmdir /s /q "%INPUT_DIR%"
 mkdir "%INPUT_DIR%"
-copy /Y "target\fatigue-detection-camera-1.0-SNAPSHOT.jar" "%INPUT_DIR%\"
+copy /Y "target\fatigue-detection-camera-3.0-SNAPSHOT.jar" "%INPUT_DIR%\"
 
 echo === Step 3: 调用 jpackage 生成 MSI 安装包 ===
 REM --win-menu: 添加开始菜单快捷方式
@@ -41,7 +41,7 @@ jpackage ^
     --name "FatigueDetection" ^
     --app-version 2.0.0 ^
     --input "%INPUT_DIR%" ^
-    --main-jar "fatigue-detection-camera-1.0-SNAPSHOT.jar" ^
+    --main-jar "fatigue-detection-camera-3.0-SNAPSHOT.jar" ^
     --main-class "com.fatigue.Launcher" ^
     --dest "dist\v2-msi" ^
     --icon "dist\icon.ico" ^

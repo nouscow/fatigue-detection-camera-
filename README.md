@@ -13,14 +13,14 @@
 ## 核心功能
 
 1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
-2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点。
+2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点（人脸区域由 SCRFD 500M 端到端检测器定位）。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），低于阈值且持续若干帧时判定为闭眼事件。
 4. **MAR 哈欠检测** — 嘴部纵横比（MAR），阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复。
 5. **头部姿态估计** — 基于 6 个面部参考点比值估计 yaw/pitch/roll。
 6. **虹膜视线追踪** — 利用 MediaPipe 虹膜关键点计算虹膜中心偏移，输出 gazeX/gazeY ∈ [-1,1]。
 7. **多维度疲劳指数** — 综合 EAR + MAR + 头部姿态 + 虹膜多维度加权计算疲劳等级（清醒/轻度/中度/重度）。
 8. **预警弹窗与声音告警** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音（Handler 链模式，可扩展）。
-9. **多人脸检测与监测列表** — Haar 级联 + ONNX 逐脸推理，卡片式多脸监测区域实时展示。
+9. **多人脸检测与监测列表** — SCRFD 500M 端到端人脸检测（主区域检测器）定位人脸区域，MediaPipe Face Mesh 逐脸提取 478 关键点；SCRFD 不可用时自动回退 Haar 级联 + ONNX 逐脸推理。卡片式多脸监测区域实时展示。
 10. **人脸识别** — ArcFace ONNX 模型提取 512 维 embedding，余弦相似度比对，已识别人脸显示姓名。
 11. **人脸注册与人员管理** — 支持从照片或实时画面注册人脸，设置面板提供人脸库管理 UI。
 12. **遮挡提示** — 区分无人脸、眼部遮挡、画面质量差三种空状态，5 帧防抖机制精准提示。
@@ -69,7 +69,7 @@
 | 开发语言 | Java | 17 (LTS) | 主语言 |
 | GUI 框架 | JavaFX | 17.0.6 | 桌面界面、CSS 美化、FXML 布局 |
 | 计算机视觉 | JavaCV (OpenCV) | 1.5.10 | 摄像头采集、图像处理 |
-| 模型推理 | ONNX Runtime | 1.17.0 | Face Mesh + ArcFace 推理 |
+| 模型推理 | ONNX Runtime | 1.17.0 | SCRFD 人脸检测 + Face Mesh 关键点 + ArcFace 人脸识别推理 |
 | 构建工具 | Maven | 3.8+ | 依赖管理、打包（内置 Wrapper） |
 | 日志框架 | SLF4J + Logback | 2.0.13 / 1.5.6 | 结构化日志、文件归档 |
 | 配置序列化 | Gson | 2.11.0 | config.json 读写 |
@@ -114,16 +114,18 @@ FatigueIndex = w1×EAR_score + w2×MAR_score + w3×HeadPose_score + w4×Iris_sco
 | 操作系统 | Windows 10/11（主要测试） | 理论支持 Linux / macOS |
 | 摄像头 | USB / 内置 | 或使用离线演示模式 |
 | 内存 | ≥ 4 GB | ONNX Runtime 推理较占 CPU |
-| 模型文件 | 见步骤 3 | 必须手动下载 |
+| 模型文件 | 见步骤 3 | 缺失时自动下载（也可手动预置） |
 | 数据库（可选） | PostgreSQL 16 | 不安装时自动降级为 H2 |
 
 ### 2. 安装模型文件
 
-从 `models/README.md` 获取下载地址，将以下文件放入 `models/` 目录：
+从 `models/README.md` 获取下载地址，或将以下文件放入 `models/` 目录。程序启动时 `ModelFileManager` 会自动下载缺失的模型（HTTPS，含主源与备源），**通常无需手动操作**：
 
-- `face_mesh.onnx` — MediaPipe Face Mesh（478 关键点）
-- `arcface.onnx` — ArcFace 人脸识别（512 维 embedding）
-- `haarcascade_frontalface_default.xml` — Haar 级联（多人脸检测）
+- `scrfd_500m.onnx` — **SCRFD 500M 端到端人脸检测（主区域检测器，~2.5MB，启动时必下载）**
+- `face_mesh.onnx` — MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
+- `arcface.onnx` — ArcFace 人脸识别（512 维 embedding，可选）
+- `haarcascade_frontalface_default.xml` — Haar 正脸级联（SCRFD 不可用时的区域检测兜底）
+- `haarcascade_profileface.xml` — Haar 侧脸级联（区域检测兜底）
 
 ### 3. 构建与运行
 
@@ -142,30 +144,34 @@ mvnw.cmd javafx:run         # Windows
 
 ### 4. 配置参数（config.json）
 
+> **`config.json` 由程序自动管理**：该文件已被 `.gitignore` 忽略，**首次运行由 `AppConfig` 自动生成**（含完整的 `database` 配置），无需手动创建。如需自定义，直接编辑已生成的文件即可。
+
 ```json
 {
-  "camera": { "index": 0 },
+  "camera": { "index": 0, "brightness": 0, "autoExposure": true, "source": "camera", "videoPath": "", "videoLoop": true },
   "model": { "path": "models/face_mesh.onnx" },
-  "ear": { "threshold": 0.2, "closedFrames": 8 },
+  "ear": { "threshold": 0.2, "closedFrames": 5 },
+  "window": { "size": 45, "closeBehavior": "exit" },
   "fatigue": { "yellow": 30.0, "red": 60.0 },
-  "mar": { "threshold": 0.40, "consecutiveFrames": 15, "coolDownFrames": 90 },
-  "headpose": { "yawThreshold": 45.0, "pitchThreshold": 30.0, "rollThreshold": 45.0 },
-  "iris": { "enabled": true },
-  "recognition": { "enabled": true, "threshold": 0.60 },
+  "face": { "lostTimeout": 180 },
+  "alarm": { "sound": "audio/beep.wav", "trimStart": -1.0, "trimEnd": -1.0 },
+  "notification": { "enabled": true },
+  "agent": { "enabled": false, "endpoint": "", "model": "" },
   "database": {
+    "enabled": true,
     "url": "jdbc:postgresql://localhost:5432/fatigue",
-    "user": "fatigue_app", "password": "changeme", "poolSize": 5
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL"
   },
-  "agent": {
-    "enabled": false, "provider": "openai", "apiKey": "",
-    "model": "gpt-4o-mini", "baseUrl": "https://api.openai.com/v1"
-  },
-  "ui": { "theme": "lavender", "animations": true },
-  "source": "camera", "videoPath": "", "videoLoop": true,
-  "exposure": { "enabled": true, "targetBrightness": 0.45, "kp": 0.02 }
+  "ui": { "theme": "LAVENDER" }
 }
 ```
 
+> **数据库降级说明**：`database.fallbackUrl` 为 H2 **文件库**（`MODE=PostgreSQL` 兼容模式，数据持久化到本地 `./data/fatigue`），**非内存库**。已移除 `AUTO_SERVER=TRUE`，以避免程序被强杀/崩溃后锁文件与子进程残留，导致二次启动数据库初始化失败。
+> **旧配置迁移**：若你本地已有的 `config.json` 中 `database.fallbackUrl` 仍含 `AUTO_SERVER=TRUE`（早于本次修复的版本），请删除该文件一次，程序会自动重新生成干净配置。
+>
 > 也可通过界面右上角齿轮按钮打开设置面板，运行时修改参数即时生效。
 
 ## 使用示例
@@ -223,6 +229,12 @@ double earTh = config.getEarThreshold();
 | 佩戴眼镜 EAR 不准确 | 已知限制 |
 | 半脸出画眼眶消失 | 已知限制（待增加降级逻辑） |
 
+### 近期修复（开发中，待合并）
+
+- **P1 人脸识别二次启动失效**：根因为识别路径"静默跳过"（`validateFaceFeatures` 过严 / `embedding` 提取失败，且旧代码无 INFO 日志），已通过方案 A–E 修复并合入分支 `fix/face-recognition-restart`，待可编译环境回归 `mvn test` 与 PR 评审。详见 [docs/diagnosis-face-recognition-restart.md](docs/diagnosis-face-recognition-restart.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+- **H2 `AUTO_SERVER` 锁风险消除**：数据库降级 URL 已移除 `AUTO_SERVER=TRUE`（见上节 `database.fallbackUrl`）。
+- **SCRFD 500M 接入为主区域检测器**：`SCRFDModel` 实现 `FaceDetectionModel` 接口，`FaceDetectorService` 默认以 SCRFD 做区域检测，关键点仍由 MediaPipe Face Mesh（478 点）提供；`scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo），加载失败时自动回退 MediaPipe + Haar 级联，系统始终可用；若启动时模型尚未下载完（已回退 Haar），下载完成后 `FaceDetectorService` 会自动热重载为主检测器，**无需重启**。详见 [docs/系统设计说明书_疲劳监测系统.md](docs/系统设计说明书_疲劳监测系统.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+
 ## 目录结构
 
 ```
@@ -264,8 +276,8 @@ opencv_project/
 │   └── logback.xml                       # 日志配置
 ├── src/test/java/com/fatigue/            # 单元测试（12 类，254+ 用例）
 ├── models/                               # ONNX 模型文件
-├── docs/                                 # 项目文档（12 个 md）
-├── config.json                           # 运行时配置
+├── docs/                                 # 项目文档（17 个 md，含合规审计/诊断报告）
+├── config.json                           # 运行时配置（首次运行自动生成，已 gitignore）
 ├── pom.xml                               # Maven 依赖
 └── README.md
 ```
@@ -274,7 +286,7 @@ opencv_project/
 
 | 文档 | 说明 |
 |------|------|
-| [docs/spec.md](docs/spec.md) | 技术规范 v2.1 |
+| [docs/spec.md](docs/spec.md) | 技术规范 v3 |
 | [docs/PLAN.md](docs/PLAN.md) | 迭代计划 + 团队分工 + 贡献指南 |
 | [docs/task.md](docs/task.md) | 任务清单与进度追踪 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更日志 |

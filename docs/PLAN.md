@@ -2,7 +2,7 @@
 
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成 | 🎯 里程碑
 >
-> 最后更新：2026-07-24（v3 计划制定）
+> 最后更新：2026-07-24（v3）
 
 ---
 
@@ -438,7 +438,7 @@
 
 - [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
 - [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
-- [x] ✅ H2 内存数据库降级方案（designer 樊，D8/07-15）
+- [x] ✅ H2 文件数据库降级方案（designer 樊，D8/07-15）
 - [x] ✅ PostgreSQL 容器启动验证（designer 樊，D8/07-15）
 - [x] ✅ 表结构设计 persons/sessions/records（coder 李，D8/07-15）
 - [x] ✅ FaceDataRepository DAO（coder 李，D9/07-16）
@@ -495,7 +495,7 @@
 |------|---------|------|
 | `service.lifecycle` | Lifecycle.java, Resettable.java, ServiceRegistry.java | 服务生命周期管理 |
 | `service.alarm` | AlarmHandler.java, SoundAlarmHandler.java, AlarmService.java | Handler 链模式告警分发 |
-| `service.detection` | FaceDetectionModel.java, MediaPipeFaceMeshModel.java | 人脸检测模型抽象 |
+| `service.detection` | FaceDetectionModel.java, MediaPipeFaceMeshModel.java, SCRFDModel.java | 人脸检测模型抽象（SCRFD 500M 为主区域检测器，MediaPipe Face Mesh 为关键点引擎） |
 | `service.agent` | AgentProviderFactory.java, OpenAiProviderFactory.java, PromptBuilder.java, DefaultPromptBuilder.java | AI 提供者工厂 + 提示词构建 |
 
 **OCP 扩展场景（重构后）：**
@@ -503,7 +503,7 @@
 | 新增功能 | 操作 | 需修改现有代码 |
 |---------|------|--------------|
 | 新增告警渠道（短信/振动/推送） | 创建 `XxxAlarmHandler implements AlarmHandler` | **无** |
-| 换用 YOLO-Face 检测器 | 创建 `YoloFaceModel implements FaceDetectionModel` | **无** |
+| 换用更优检测器（如 YOLO-Face） | 创建 `XxxFaceModel implements FaceDetectionModel` 注入 `FaceDetectorService`（SCRFD 500M 已作为主检测器实现，可随时替换） | **无** |
 | 新增 AI 提供者（本地 LLM） | 创建 `XxxProviderFactory implements AgentProviderFactory` | **无** |
 | 定制提示词策略 | 创建 `XxxPromptBuilder implements PromptBuilder` | **无** |
 
@@ -786,4 +786,4 @@ docs(readme): 补充安装步骤与使用示例
 ---
 
 **编制人**：designer 樊  
-**最后更新**：2026-07-23（v2.1）
+**最后更新**：2026-07-24（v3）

@@ -4,7 +4,7 @@
 >
 > 创建日期：2026-07-16
 >
-> 最后更新：2026-07-19
+> 最后更新：2026-07-24（新增第八节：代码核实根因复盘）
 
 ---
 
@@ -166,6 +166,11 @@
 - **总体结论**: ☐ 通过 / ☑ 不通过
 - **眼睛锁定评估**: ☐ 稳定 / ☑ 存在误检 / ☐ 严重漂移
 - **备注**: Bug 2 半脸出画场景（O5/E12/E13）未通过；Bug 4 30°大角度（A6-A9）直接消失；遮挡场景手掌遮挡和口罩遮鼻子效果不佳
+- **代码核实剩余根因（2026-07-24）**:
+  1. **Bug 1/2/3 的"可见误检"未消除**：D6 校验只保护 EAR 数值计算，未应用到 `alignFace()`（识别对齐）和绘制层，故仰视/俯视跳点仍会在画面上显示、并影响识别对齐质量。
+  2. **Bug 4 根因在检测器层级**：15° 俯仰 bbox 跳变由 `detectAll()` 的 bbox EMA 平滑缓解，但 Haar/SCRFD 在 >15~30° 时 bbox 崩溃属检测器能力边界，EMA 无法恢复，故 A6–A9（30°）直接消失——非 EAR 层可解，需检测器/多模型兜底。
+  3. **半脸出画（O5/E12/E13）属几何缺失**：单眼离框后只剩另一眼 EAR，D6 校验无法"找回"缺失眼，只能触发单眼模式或隐藏；需检测器补全或被遮挡侧明确提示。
+  4. 上述 1–3 均不源于 EAR 算法本身，EAR 计算在 D6 校验下已稳定；问题在"校验未向识别与可视化传播"以及"检测器大角度/遮挡能力边界"。
 
 ---
 
@@ -178,5 +183,10 @@
 | 模型层 | `FaceLandmarks.isInNoseRegion()` | — | — | 鼻翼三点质心 + ±0.03 阈值 | — |
 | 模型层 | `FaceLandmarks.isEyeContourConsistent()` | — | 质心欧氏距离 ≤ 0.05 | — | — |
 | 质量层 | `FaceDetectorService.assessQuality()` | 眼-鼻硬拒绝 INVALID | 完整度自适应容差 | — | 阈值收紧 + 比例校验 + 时序一致性 |
-| EAR 层 | `EarCalculator.calculateAverageEar()` | D6 逐眼校验 | — | 单眼降级路径 | — |
-| 绘制层 | `MainController.drawEyeLandmarks()` | — | 三档轮廓渲染 | — | — |
+| EAR 层 | `EarCalculator.calculateAverageEar()` | D6 逐眼校验 ✅(代码核实生效) | — | 单眼降级路径 ✅ | — |
+| 识别层 | `FaceRecognitionService.alignFace()` | ⚠️未覆盖D6校验 | ⚠️同左 | ⚠️同左 | — |
+| 绘制层 | `MainController.drawEyeLandmarks()` | 三档轮廓渲染；⚠️不应用D6故跳变点仍可见 | 三档轮廓渲染 | — | — |
+
+> **代码核实补充（2026-07-24）**：`EarCalculator.calculateAverageEar()` 中的 D6 逐眼校验（第135–169行：`isInNoseRegion` 鼻孔排除、`checkLeftRightEyePosition` 左右位置、`checkEyeNoseRelationship` 眼-鼻垂直关系、对称性检查）**确已落地并保护 EAR 计算**。但该套校验**仅作用于 EAR 路径**，未传播到两条关键下游：
+> 1. **人脸识别对齐** `alignFace()` 直接用眼部/鼻尖质心做仿射变换，无 D6 校验 → 仰视/俯视关键点跳变时对齐变形，embedding 质量下降（衔接 P1 报告中 `validateFaceFeatures` 过严导致识别被静默跳过的问题）。
+> 2. **可视化绘制** `drawEyeLandmarks()` 仅按质量三档渲染，**不应用 D6 校验** → 用户仍能"看见"跳到鼻孔/额头的关键点（即文档所述"可见误检"）。EAR 算对了，但画面上的误检并未消除。

@@ -56,15 +56,8 @@ public class SCRFDModel implements FaceDetectionModel {
     /** NMS IoU 阈值 */
     private static final float NMS_IOU_THRESHOLD = 0.4f;
 
-    /** SCRFD 锚点步长 */
+    /** SCRFD 锚点步长（三个特征层级） */
     private static final int[] STRIDES = {8, 16, 32};
-
-    /** 锚点基准尺寸（每个步长对应一组 anchor） */
-    private static final float[][] ANCHOR_BASES = {
-            {16f, 64f},   // stride 8
-            {64f, 256f},  // stride 16
-            {256f, 512f}  // stride 32
-    };
 
     /** ONNX Runtime */
     private OrtEnvironment ortEnv;
@@ -256,6 +249,13 @@ public class SCRFDModel implements FaceDetectionModel {
     /**
      * 解析模型输出，执行 anchor decode。
      *
+     * <p>
+     * 适配 yakhyo / InsightFace 风格的 SCRFD_500m ONNX：输出为扁平 2D 张量，
+     * 每个 stride 提供 cls（通道=1，已 Sigmoid 的置信度）、reg（通道=4，距离回归）、
+     * kps（通道=10，5 点关键点）；输出名称是数字节点名，无法靠名称匹配，
+     * 因此按<b>通道数</b>分类。每个特征点位置有 2 个锚点（N = feat² × 2）。
+     * </p>
+     *
      * @param result ONNX 推理结果
      * @param scale  letterbox 缩放比
      * @param origW  原图宽度
@@ -265,21 +265,32 @@ public class SCRFDModel implements FaceDetectionModel {
     private List<float[]> decodeOutputs(OrtSession.Result result, float scale, int origW, int origH) {
         List<float[]> candidates = new ArrayList<>();
 
-        // SCRFD 输出格式：每个 stride 有 score 和 bbox 两个输出
-        // 输出名称通常包含 "score" / "bbox" 或按顺序排列
-        // 通用策略：遍历所有输出，根据 shape 推断类型
-        Map<String, float[][]> outputMap = new LinkedHashMap<>();
+        // 按通道数(C = 最后一维)分类输出：1→score, 4→bbox, 10→kps
+        // 用 N(行数) 作为 key，使 score 与 bbox 按锚点总数配对，与输出顺序解耦
+        Map<Integer, float[][]> scoreByN = new LinkedHashMap<>();
+        Map<Integer, float[][]> bboxByN = new LinkedHashMap<>();
         try {
             for (var entry : result) {
-                String name = entry.getKey();
                 Object value = entry.getValue().getValue();
-                if (value instanceof float[][][]) {
-                    float[][][] arr = (float[][][]) value;
-                    // 展平为 2D: [num_anchors, num_values]
-                    float[][] flat = arr[0];
-                    outputMap.put(name, flat);
-                } else if (value instanceof float[][]) {
-                    outputMap.put(name, (float[][]) value);
+                long[] dims = ((ai.onnxruntime.TensorInfo) entry.getValue().getInfo()).getShape();
+                float[][] flat = to2D(value, dims);
+                if (flat == null || flat.length == 0) {
+                    continue;
+                }
+                int channels = (int) dims[dims.length - 1];
+                switch (channels) {
+                    case 1:
+                        scoreByN.put(flat.length, flat);
+                        break;
+                    case 4:
+                        bboxByN.put(flat.length, flat);
+                        break;
+                    case 10:
+                        // 5 点关键点（双眼/鼻尖/嘴角）。本系统精细关键点由 MediaPipe 提供，
+                        // SCRFD 的 kps 此处不用于 EAR，仅记录以便将来扩展。
+                        break;
+                    default:
+                        logger.debug("忽略未知通道数的输出: C={}", channels);
                 }
             }
         } catch (Exception e) {
@@ -287,95 +298,134 @@ public class SCRFDModel implements FaceDetectionModel {
             return candidates;
         }
 
-        // 按输出名称分类：score 和 bbox
-        // SCRFD 典型输出命名：{stride}_score, {stride}_bbox 或按顺序交替
-        List<float[][]> scoreOutputs = new ArrayList<>();
-        List<float[][]> bboxOutputs = new ArrayList<>();
-
-        for (Map.Entry<String, float[][]> entry : outputMap.entrySet()) {
-            String name = entry.getKey().toLowerCase();
-            float[][] data = entry.getValue();
-            if (name.contains("score") || name.contains("cls") || name.contains("conf")) {
-                scoreOutputs.add(data);
-            } else if (name.contains("bbox") || name.contains("box") || name.contains("reg")) {
-                bboxOutputs.add(data);
-            } else {
-                // 按顺序推断：交替 score/bbox
-                if (scoreOutputs.size() == bboxOutputs.size()) {
-                    scoreOutputs.add(data);
-                } else {
-                    bboxOutputs.add(data);
-                }
+        // 对每个 stride 解码：用 N 定位对应 score / bbox
+        for (Map.Entry<Integer, float[][]> e : scoreByN.entrySet()) {
+            int n = e.getKey();
+            float[][] scores = e.getValue();
+            float[][] bboxes = bboxByN.get(n);
+            if (bboxes == null) {
+                continue;
             }
-        }
 
-        // 如果无法区分，尝试按顺序处理（每两个输出为一组）
-        if (scoreOutputs.isEmpty() && bboxOutputs.isEmpty()) {
-            List<float[][]> allOutputs = new ArrayList<>(outputMap.values());
-            for (int i = 0; i + 1 < allOutputs.size(); i += 2) {
-                scoreOutputs.add(allOutputs.get(i));
-                bboxOutputs.add(allOutputs.get(i + 1));
+            int stride = strideForAnchorCount(n);
+            if (stride <= 0) {
+                logger.warn("无法由锚点总数 {} 推断 stride，跳过该层级", n);
+                continue;
             }
-        }
 
-        // 对每个 stride 解码
-        for (int s = 0; s < Math.min(scoreOutputs.size(), STRIDES.length); s++) {
-            int stride = STRIDES[s];
-            float[][] scores = scoreOutputs.get(s);
-            float[][] bboxes = bboxOutputs.get(s);
+            int feat = INPUT_SIZE / stride;            // 特征图边长
+            int anchorsPerLoc = n / (feat * feat);    // 每位置锚点数（本模型 = 2）
+            if (anchorsPerLoc < 1) {
+                anchorsPerLoc = 1;
+            }
 
-            if (scores == null || bboxes == null) continue;
+            for (int h = 0; h < feat; h++) {
+                for (int w = 0; w < feat; w++) {
+                    for (int a = 0; a < anchorsPerLoc; a++) {
+                        int idx = (h * feat + w) * anchorsPerLoc + a;
+                        if (idx >= scores.length || idx >= bboxes.length) {
+                            break;
+                        }
+                        float score = scores[idx][0];
+                        if (score < CONF_THRESHOLD) {
+                            continue;
+                        }
 
-            int featH = INPUT_SIZE / stride;
-            int featW = INPUT_SIZE / stride;
+                        float[] bbox = bboxes[idx];
+                        if (bbox.length < 4) {
+                            continue;
+                        }
+                        float l = bbox[0], t = bbox[1], r = bbox[2], b = bbox[3];
 
-            for (int h = 0; h < featH && h < scores.length; h++) {
-                for (int w = 0; w < featW; w++) {
-                    // 获取分数（取第一个 anchor 的分数）
-                    float score = 0;
-                    if (w < scores[h].length) {
-                        score = scores[h][w];
-                    }
-                    if (score < CONF_THRESHOLD) continue;
+                        // 锚点中心（letterbox 左上对齐，无偏移）
+                        float cx = (w + 0.5f) * stride;
+                        float cy = (h + 0.5f) * stride;
 
-                    // 计算 anchor 中心
-                    float cx = (w + 0.5f) * stride;
-                    float cy = (h + 0.5f) * stride;
+                        // 距离解码（SCRFD/RetinaFace 风格：直接距离，单位已是输入像素）
+                        float x1 = (cx - l) / scale;
+                        float y1 = (cy - t) / scale;
+                        float x2 = (cx + r) / scale;
+                        float y2 = (cy + b) / scale;
 
-                    // 解码 bbox（SCRFD 输出 [l, t, r, b] 距离）
-                    int bboxIdx = h * featW + w;
-                    float l, t, r, b;
-                    if (bboxIdx < bboxes.length && bboxes[bboxIdx].length >= 4) {
-                        l = bboxes[bboxIdx][0];
-                        t = bboxes[bboxIdx][1];
-                        r = bboxes[bboxIdx][2];
-                        b = bboxes[bboxIdx][3];
-                    } else {
-                        continue;
-                    }
+                        // 裁剪到原图范围
+                        x1 = Math.max(0, Math.min(x1, origW - 1));
+                        y1 = Math.max(0, Math.min(y1, origH - 1));
+                        x2 = Math.max(0, Math.min(x2, origW - 1));
+                        y2 = Math.max(0, Math.min(y2, origH - 1));
 
-                    // 从距离转换为坐标
-                    float x1 = (cx - l) / scale;
-                    float y1 = (cy - t) / scale;
-                    float x2 = (cx + r) / scale;
-                    float y2 = (cy + b) / scale;
-
-                    // 裁剪到原图范围
-                    x1 = Math.max(0, Math.min(x1, origW - 1));
-                    y1 = Math.max(0, Math.min(y1, origH - 1));
-                    x2 = Math.max(0, Math.min(x2, origW - 1));
-                    y2 = Math.max(0, Math.min(y2, origH - 1));
-
-                    float bw = x2 - x1;
-                    float bh = y2 - y1;
-                    if (bw > 0 && bh > 0) {
-                        candidates.add(new float[]{x1, y1, bw, bh, score});
+                        float bw = x2 - x1;
+                        float bh = y2 - y1;
+                        if (bw > 0 && bh > 0) {
+                            candidates.add(new float[]{x1, y1, bw, bh, score});
+                        }
                     }
                 }
             }
         }
 
         return candidates;
+    }
+
+    /**
+     * 将 ONNX 输出值统一转换为 2D 张量 [N][C]。
+     *
+     * <p>
+     * 兼容多种布局：
+     * <ul>
+     * <li>2D [N, C] — 本模型（yakhyo/InsightFace SCRFD_500m）实际形态，直接返回</li>
+     * <li>3D [1, N, C] — 取第 0 维展平</li>
+     * <li>4D [1, C, H, W] — 转置为 [H×W, C]（N = H×W）</li>
+     * </ul>
+     * </p>
+     */
+    private float[][] to2D(Object value, long[] dims) {
+        if (value instanceof float[][]) {
+            return (float[][]) value;
+        }
+        if (value instanceof float[][][]) {
+            float[][][] a = (float[][][]) value;
+            return a.length > 0 ? a[0] : new float[0][0];
+        }
+        if (value instanceof float[][][][]) {
+            // [1, C, H, W] → [H*W, C]
+            float[][][][] a = (float[][][][]) value;
+            if (dims.length != 4) {
+                return new float[0][0];
+            }
+            int c = (int) dims[1];
+            int h = (int) dims[2];
+            int w = (int) dims[3];
+            int n = h * w;
+            float[][] out = new float[n][c];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    for (int k = 0; k < c; k++) {
+                        out[y * w + x][k] = a[0][k][y][x];
+                    }
+                }
+            }
+            return out;
+        }
+        return null;
+    }
+
+    /**
+     * 由锚点总数 N 反推 stride。
+     *
+     * <p>
+     * N = (INPUT_SIZE / stride)² × 每位置锚点数（1 或 2）。
+     * 模型固定为 2 锚点/位置，故 N 必为 feat² 或 feat²×2。
+     * </p>
+     */
+    private int strideForAnchorCount(int n) {
+        for (int stride : STRIDES) {
+            int feat = INPUT_SIZE / stride;
+            int base = feat * feat;
+            if (n == base || n == base * 2 || n == base * 3) {
+                return stride;
+            }
+        }
+        return 0;
     }
 
     /**

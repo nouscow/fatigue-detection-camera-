@@ -244,6 +244,13 @@ public class MainController implements Initializable {
         faceDetectorService = new FaceDetectorService();
         faceDetectorService.init(); // 加载 ONNX 模型和 Haar 级联
 
+        // 2.1 注册模型下载完成回调：若启动时 SCRFD 尚未下载完（已回退 Haar），
+        // 下载完成后自动热重载为主区域检测器，无需重启应用
+        ModelFileManager mfm = Launcher.getModelFileManager();
+        if (mfm != null) {
+            mfm.addInitializationCompleteCallback(() -> faceDetectorService.reloadDetectionModelIfNeeded());
+        }
+
         detectionPipeline = new DetectionPipeline(faceDetectorService, earCalculator, fatigueJudge,
                 autoExposureService);
         frameProcessingService = new FrameProcessingService(detectionPipeline, autoExposureService);
@@ -456,6 +463,11 @@ public class MainController implements Initializable {
             } else {
                 logger.info("ArcFace 模型未就绪，人脸识别不可用");
                 faceRecognitionService = null;
+            }
+
+            // 回收首次构造（无识别）的 Pipeline 的识别线程池，避免 Executor 泄漏（方案D）
+            if (detectionPipeline != null) {
+                detectionPipeline.shutdown();
             }
 
             // 重建 DetectionPipeline，注入人脸识别服务

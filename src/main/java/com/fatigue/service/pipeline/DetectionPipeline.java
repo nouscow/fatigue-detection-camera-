@@ -310,6 +310,7 @@ public class DetectionPipeline {
 
                     recognitionExecutor.submit(() -> {
                         try {
+                            logger.info("异步识别任务开始, faces={}", facesSnapshot.size());
                             Map<Integer, Person> newIdentities = new HashMap<>();
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();
                             for (int i = 0; i < facesSnapshot.size(); i++) {
@@ -560,12 +561,14 @@ public class DetectionPipeline {
     private Person identifyFace(float[] embedding, FaceLandmarks faceLandmarks) {
         try {
             if (embedding == null) {
+                logger.info("识别跳过: embedding 提取失败(null)，本帧不比对");
                 return null;
             }
 
             // 五官综合质量校验：确保面部特征足够完整再做匹配
             if (faceRecognition != null && !faceRecognition.validateFaceFeatures(faceLandmarks)) {
-                logger.debug("五官质量校验未通过，跳过本帧匹配");
+                int pts = faceLandmarks.getAllPoints() != null ? faceLandmarks.getAllPoints().size() : -1;
+                logger.info("识别跳过: 五官质量校验未通过(landmarks.size={})", pts);
                 return null;
             }
 
@@ -653,6 +656,9 @@ public class DetectionPipeline {
         lastBBoxArea = 0;
         lastBBoxCenter = null;
         currentRecognitionInterval = RECOGNITION_INTERVAL_UNIDENTIFIED;
+        // 清除异步识别缓存，防止停止后再开始时读到上一轮旧人名（方案C）
+        asyncFaceIdentities.set(new HashMap<>());
+        asyncEmbeddings.set(new HashMap<>());
     }
 
     /**
@@ -709,6 +715,15 @@ public class DetectionPipeline {
      */
     public PersonRegistry getPersonRegistry() {
         return personRegistry;
+    }
+
+    /**
+     * 释放识别线程池（重建 Pipeline 前调用，避免旧实例 Executor 泄漏，方案D）。
+     */
+    public void shutdown() {
+        if (recognitionExecutor != null && !recognitionExecutor.isShutdown()) {
+            recognitionExecutor.shutdownNow();
+        }
     }
 
     // ========== 自适应调度辅助方法 ==========

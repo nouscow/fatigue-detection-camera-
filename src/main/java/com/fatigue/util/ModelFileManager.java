@@ -4,31 +4,23 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.PathMatcher;
-import java.nio.file.Paths;
-import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.fatigue.util.FileResolver.resolveProjectRoot;
+
 /**
- * 模型文件管理器 — 负责 models 目录初始化、系统级模型搜索与链接、模型文件自动下载。
+ * 模型文件管理器 — 负责 models 目录初始化与模型文件自动下载。
  *
  * <p>
  * 设计模式：
@@ -38,18 +30,12 @@ import java.util.concurrent.Executors;
  * </p>
  *
  * <p>
- * V2 启动流程：
+ * 启动流程：
  * <ol>
  * <li>检查 models/ 目录是否存在，不存在则创建</li>
- * <li>在系统中搜索已有模型文件（用户目录、磁盘常见子目录），找到后创建 .lnk 快捷方式并注册到 model-links.properties</li>
- * <li>检测网络连通性，网络可用时异步下载仍缺失的模型文件；离线时跳过，应用降级运行</li>
+ * <li>检测网络连通性，网络可用时异步下载缺失的模型文件；离线时跳过，应用降级运行</li>
  * <li>输出模型状态报告，触发完成回调</li>
  * </ol>
- * </p>
- *
- * <p>
- * 模型文件解析链路：models/ 目录真实文件 → .lnk 快捷方式 → model-links.properties 注册表 → 网络下载。
- * {@link FileResolver#resolve(String)} 会依次尝试本地查找、项目根目录、链接注册表、classpath。
  * </p>
  *
  * <p>
@@ -62,9 +48,6 @@ public class ModelFileManager {
 
     /** 模型文件目录名 */
     private static final String MODELS_DIR = "models";
-
-    /** 模型链接注册表文件（记录 .lnk 快捷方式指向的实际路径） */
-    private static final String LINKS_FILE = "model-links.properties";
 
     /** 已注册的模型条目注册表：key 为文件名，value 为包含下载源和元数据的 ModelEntry */
     private final Map<String, ModelEntry> models = new LinkedHashMap<>();
@@ -86,9 +69,17 @@ public class ModelFileManager {
     private final CompletableFuture<Void> initFuture = new CompletableFuture<>();
 
     // ========== 下载源 URL（仅使用 HTTPS，拒绝 HTTP，避免中间人攻击） ==========
-    private static final String FACE_MESH_URL_GITHUB = "https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases/download/v1.0/face_mesh.onnx";
+    private static final String FACE_MESH_URL_HF = "https://huggingface.co/hayashiLin/deepfacelivemodels/resolve/main/FaceMesh.onnx";
+    private static final String FACE_MESH_URL_MIRROR = "https://hf-mirror.com/hayashiLin/deepfacelivemodels/resolve/main/FaceMesh.onnx";
     private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
     private static final String ARCFACE_URL_MIRROR = "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
+
+    /** SCRFD 500M 主检测器下载源：yakhyo 发布（与本地 models/scrfd_500m.onnx 同源的 det_500m.onnx） */
+    private static final String SCRFD_URL_PRIMARY =
+            "https://github.com/yakhyo/face-reidentification/releases/download/v0.0.1/det_500m.onnx";
+    /** SCRFD 500M 备用下载源：OpenCV Zoo 官方仓库 */
+    private static final String SCRFD_URL_ZOO =
+            "https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_scrfd/face_detection_scrfd_500m.onnx";
 
     /**
      * 构造模型文件管理器。
@@ -104,14 +95,21 @@ public class ModelFileManager {
     /**
      * 初始化模型条目注册表。
      * <p>
-     * 注册所有已知模型：face_mesh（MediaPipe Face Mesh 478 点）、arcface（人脸识别）、
-     * haarcascade（OpenCV Haar 级联检测器，正脸 + 侧脸）。
+     * 注册所有已知模型：scrfd_500m（SCRFD 端到端人脸检测，<b>主检测器</b>）、
+     * face_mesh（MediaPipe Face Mesh 478 点，供 EAR 使用）、arcface（人脸识别）、
+     * haarcascade（OpenCV Haar 级联检测器，正脸 + 侧脸，SCRFD 后备）。
+     * 当 SCRFD 下载/加载失败时，系统自动回退到 MediaPipe + Haar 组合（见 FaceDetectorService）。
      * expectedSize 用于下载进度估算和完整性校验。
      * </p>
      */
     private void initModelEntries() {
+        // SCRFD 500M — 主区域检测器（注册在最前，状态报告中优先展示）
+        models.put("scrfd_500m.onnx", new ModelEntry("scrfd_500m.onnx",
+                "SCRFD 500M 端到端人脸检测模型（主检测器）",
+                List.of(SCRFD_URL_PRIMARY, SCRFD_URL_ZOO), 2_524_817L // ~2.5MB
+        ));
         models.put("face_mesh.onnx", new ModelEntry("face_mesh.onnx", "MediaPipe Face Mesh 478 关键点检测模型",
-                List.of(FACE_MESH_URL_GITHUB), 5_000_000L // ~5MB
+                List.of(FACE_MESH_URL_HF, FACE_MESH_URL_MIRROR), 2_000_000L // ~2.3MB
         ));
         models.put("arcface.onnx", new ModelEntry("arcface.onnx", "ArcFace ResNet100 人脸识别模型",
                 List.of(ARCFACE_URL_HF, ARCFACE_URL_MIRROR), 130_000_000L // ~130MB
@@ -127,13 +125,12 @@ public class ModelFileManager {
     }
 
     /**
-     * 完整初始化流程（V2）：创建目录 → 系统搜索已有模型 → 异步下载缺失模型。
+     * 完整初始化流程：创建目录 → 异步下载缺失模型。
      *
      * <p>
      * 执行步骤：
      * <ol>
      * <li>确保 models/ 目录存在</li>
-     * <li>在系统中搜索已有模型文件，找到后创建 .lnk 快捷方式（避免重复下载）</li>
      * <li>异步：检测网络 → 下载仍缺失的模型 → 输出状态报告 → 触发回调</li>
      * </ol>
      * </p>
@@ -144,21 +141,20 @@ public class ModelFileManager {
     public void initialize(Runnable callback) {
         logger.info("开始初始化...");
 
-        // 1. 确保 models/ 目录存在（后续下载和 .lnk 创建均依赖此目录）
-        File modelsDir = new File(MODELS_DIR);
+        // 1. 确保 models/ 目录存在（基于项目根目录，不依赖 cwd）
+        File modelsDir = getModelsDir();
         if (!modelsDir.exists()) {
             boolean created = modelsDir.mkdirs();
             if (created) {
                 logger.info("已创建 models 目录: {}", modelsDir.getAbsolutePath());
             } else {
-                logger.error("无法创建 models 目录");
+                logger.error("无法创建 models 目录: {}", modelsDir.getAbsolutePath());
             }
+        } else {
+            logger.info("models 目录已存在: {}", modelsDir.getAbsolutePath());
         }
 
-        // 2. V2: 在系统中搜索已有模型，找到后创建 .lnk 快捷方式（避免重复下载大文件）
-        searchSystemForModels();
-
-        // 3. 异步：检测网络 → 下载仍缺失的模型 → 输出状态报告 → 触发回调
+        // 2. 异步：检测网络 → 下载仍缺失的模型 → 输出状态报告 → 触发回调
         CompletableFuture.runAsync(() -> {
             try {
                 boolean online = isNetworkAvailable();
@@ -170,7 +166,7 @@ public class ModelFileManager {
                     logger.info("离线模式，跳过模型下载");
                 }
 
-                // 4. 打印模型状态报告
+                // 3. 打印模型状态报告
                 printModelStatus();
 
                 if (callback != null) {
@@ -211,26 +207,24 @@ public class ModelFileManager {
      * </p>
      */
     public void initializeSync() {
-        File modelsDir = new File(MODELS_DIR);
+        File modelsDir = getModelsDir();
         if (!modelsDir.exists()) {
             modelsDir.mkdirs();
         }
-
-        // 在系统中搜索已有模型并创建 .lnk 链接
-        searchSystemForModels();
 
         boolean online = isNetworkAvailable();
         if (online) {
             downloadMissingModels();
         }
         printModelStatus();
+        initFuture.complete(null);
     }
 
     /**
      * 检查模型文件是否存在。
      */
     public boolean isModelPresent(String filename) {
-        File file = new File(MODELS_DIR, filename);
+        File file = new File(getModelsDir(), filename);
         return file.exists() && file.length() > 0;
     }
 
@@ -250,7 +244,7 @@ public class ModelFileManager {
             logger.warn("非法文件名（路径穿越）: {}", filename);
             return null;
         }
-        File file = new File(MODELS_DIR, filename);
+        File file = new File(getModelsDir(), filename);
         return file.exists() ? file : null;
     }
 
@@ -258,7 +252,7 @@ public class ModelFileManager {
      * 获取 models 目录的绝对路径。
      */
     public String getModelsDirPath() {
-        return new File(MODELS_DIR).getAbsolutePath();
+        return getModelsDir().getAbsolutePath();
     }
 
     /**
@@ -282,285 +276,20 @@ public class ModelFileManager {
         downloadExecutor.shutdownNow();
     }
 
-    // ========== V2: 系统级模型搜索 + .lnk 快捷方式链接 ==========
-
     /**
-     * V2: 在系统中搜索已有模型文件，找到后在 models/ 目录创建 .lnk 快捷方式。
+     * 注册模型初始化（下载）完成后的回调。
      *
-     * <p>
-     * 搜索策略：遍历常见用户目录和磁盘根目录，递归深度限制 4 层，跳过无关目录。
-     * 使用 .lnk 快捷方式而非复制文件，避免大模型文件（如 arcface ~130MB）的磁盘浪费。
-     * 搜索到的路径同时注册到 model-links.properties，供 {@link FileResolver} 解析。
-     * </p>
-     */
-    private void searchSystemForModels() {
-        File modelsDir = new File(MODELS_DIR);
-        String modelsAbsPath = modelsDir.getAbsolutePath();
-
-        for (Map.Entry<String, ModelEntry> entry : models.entrySet()) {
-            String filename = entry.getValue().filename;
-
-            // 若 models/ 下已有真实文件（非 .lnk），说明已下载或手动放置，无需搜索
-            File existing = new File(modelsDir, filename);
-            if (existing.exists() && existing.length() > 0 && !existing.getName().endsWith(".lnk")) {
-                logger.info("模型已存在（本地），跳过搜索: {}", filename);
-                continue;
-            }
-
-            logger.info("在系统中搜索模型: {}", filename);
-            List<File> searchRoots = buildSearchRoots();
-            File found = null;
-
-            for (File root : searchRoots) {
-                if (!root.exists() || !root.isDirectory()) {
-                    continue;
-                }
-                found = findFileInDir(root, filename, modelsAbsPath, 0, 4);
-                if (found != null) {
-                    break;
-                }
-            }
-
-            if (found != null) {
-                logger.info("找到模型文件: {} -> {}", filename, found.getAbsolutePath());
-                createLnkShortcut(filename, found.getAbsolutePath());
-            } else {
-                logger.info("系统中未找到: {}，将在网络可用时下载", filename);
-            }
-        }
-    }
-
-    /**
-     * 构建搜索根目录列表。
-     * <p>
-     * 按优先级从高到低排列：当前工作目录 → 用户主目录及子目录（Downloads/Documents/Desktop）
-     * → AppData（本地/漫游）→ 各磁盘根目录及常见项目子目录（实训/Program Files 等）。
-     * </p>
-     */
-    private List<File> buildSearchRoots() {
-        List<File> roots = new ArrayList<>();
-
-        // 用户相关目录
-        String userDir = System.getProperty("user.dir");
-        String userHome = System.getProperty("user.home");
-        if (userDir != null) {
-            roots.add(new File(userDir));
-        }
-        if (userHome != null) {
-            roots.add(new File(userHome));
-            roots.add(new File(userHome, "Downloads"));
-            roots.add(new File(userHome, "Documents"));
-            roots.add(new File(userHome, "Desktop"));
-            // AppData
-            String appData = System.getenv("LOCALAPPDATA");
-            if (appData != null) {
-                roots.add(new File(appData));
-            }
-            String appDataRoaming = System.getenv("APPDATA");
-            if (appDataRoaming != null) {
-                roots.add(new File(appDataRoaming));
-            }
-        }
-
-        // 各磁盘根目录下的常见子目录
-        File[] driveRoots = File.listRoots();
-        if (driveRoots != null) {
-            for (File drive : driveRoots) {
-                roots.add(drive);
-                // 常见中文项目目录
-                roots.add(new File(drive, "实训"));
-                roots.add(new File(drive, "Program Files"));
-                roots.add(new File(drive, "Program Files (x86)"));
-                roots.add(new File(drive, "projects"));
-                roots.add(new File(drive, "workspace"));
-            }
-        }
-
-        return roots;
-    }
-
-    /**
-     * 在指定目录中递归查找文件。
+     * <p>若初始化（网络检测 + 缺失模型下载）已完成，回调将在下载线程池中尽快执行；
+     * 若尚未完成，则在完成时自动触发。用于在模型异步下载完成后执行后续动作
+     * （如 {@code FaceDetectorService} 热重载为主区域检测器），无需重启应用。</p>
      *
-     * <p>
-     * 使用 {@link Files#walkFileTree} 实现深度受限的递归搜索。
-     * 通过单元素数组 {@code result[0]} 在匿名内部类中传递找到的结果，
-     * 找到后立即以 {@link FileVisitResult#TERMINATE} 终止遍历。
-     * </p>
-     *
-     * @param rootDir        搜索根目录
-     * @param filename       目标文件名（精确匹配）
-     * @param skipDirAbsPath 需要跳过的目录绝对路径（避免 models 目录自引用）
-     * @param depth          当前递归深度（初始调用传 0）
-     * @param maxDepth       最大递归深度（推荐 4）
-     * @return 找到的文件，或 null
+     * @param callback 初始化完成后要执行的动作（在下载线程执行，如需更新 UI 请自行调度到 FX 线程）
      */
-    private File findFileInDir(File rootDir, String filename, String skipDirAbsPath, int depth, int maxDepth) {
-        if (depth > maxDepth) {
-            return null;
+    public void addInitializationCompleteCallback(Runnable callback) {
+        if (callback == null) {
+            return;
         }
-
-        final String targetName = filename;
-        final String skipPath = skipDirAbsPath;
-        final File[] result = new File[1];
-
-        try {
-            Path rootPath = rootDir.toPath();
-            Files.walkFileTree(rootPath, java.util.EnumSet.of(java.nio.file.FileVisitOption.FOLLOW_LINKS),
-                    maxDepth - depth + 1, new SimpleFileVisitor<Path>() {
-                        @Override
-                        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                            String dirName = dir.getFileName() != null ? dir.getFileName().toString() : "";
-                            // 跳过构建产物、依赖缓存、版本控制、系统目录等无关目录
-                            if ("target".equals(dirName) || "node_modules".equals(dirName)
-                                    || ".git".equals(dirName) || "$RECYCLE.BIN".equals(dirName)
-                                    || "Windows".equals(dirName) || ".qoderworkcn".equals(dirName)) {
-                                return FileVisitResult.SKIP_SUBTREE;
-                            }
-                            // 跳过 models 目录自身，防止将已创建的 .lnk 误识别为搜索结果
-                            try {
-                                if (dir.toAbsolutePath().toString().equals(skipPath)) {
-                                    return FileVisitResult.SKIP_SUBTREE;
-                                }
-                            } catch (Exception e) {
-                                // 忽略路径解析异常
-                            }
-                            return FileVisitResult.CONTINUE;
-                        }
-
-                        @Override
-                        public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                            if (file.getFileName() != null && file.getFileName().toString().equals(targetName)) {
-                                result[0] = file.toFile();
-                                return FileVisitResult.TERMINATE;
-                            }
-                            return FileVisitResult.CONTINUE;
-                        }
-
-                        @Override
-                        public FileVisitResult visitFileFailed(Path file, IOException exc) {
-                            return FileVisitResult.CONTINUE; // 跳过无权限文件
-                        }
-                    });
-        } catch (IOException e) {
-            logger.debug("搜索目录失败: {} ({})", rootDir, e.getMessage());
-        }
-
-        return result[0];
-    }
-
-    /**
-     * 在 models/ 目录创建 .lnk 快捷方式指向找到的模型文件。
-     *
-     * <p>
-     * 通过 PowerShell 调用 WScript.Shell COM 对象创建 Windows 快捷方式。
-     * 路径中的单引号通过双写（{@code ''}）转义，防止 PowerShell 注入。
-     * 创建成功后同步调用 {@link #registerLink(String, String)} 更新注册表。
-     * </p>
-     *
-     * @param filename   模型文件名（如 face_mesh.onnx），用于生成 {@code filename.lnk}
-     * @param targetPath 实际模型文件的绝对路径
-     */
-    private void createLnkShortcut(String filename, String targetPath) {
-        File modelsDir = new File(MODELS_DIR);
-        if (!modelsDir.exists()) {
-            modelsDir.mkdirs();
-        }
-
-        String lnkName = filename + ".lnk";
-        File lnkFile = new File(modelsDir, lnkName);
-
-        try {
-            // 通过 PowerShell 调用 WScript.Shell COM 创建 .lnk 快捷方式
-            // 单引号双写转义（'' → '），防止路径中的特殊字符导致 PowerShell 注入
-            String psCmd = String.format(
-                    "$ws = New-Object -ComObject WScript.Shell; " + "$sc = $ws.CreateShortcut('%s'); "
-                            + "$sc.TargetPath = '%s'; " + "$sc.Save()",
-                    lnkFile.getAbsolutePath().replace("'", "''"),
-                    targetPath.replace("'", "''"));
-
-            ProcessBuilder pb = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-                    psCmd);
-            pb.redirectErrorStream(true);
-            Process proc = pb.start();
-            int exitCode = proc.waitFor();
-
-            if (exitCode == 0 && lnkFile.exists()) {
-                logger.info("已创建 .lnk 快捷方式: {} -> {}", lnkFile.getName(), targetPath);
-                registerLink(filename, targetPath);
-            } else {
-                logger.warn("创建 .lnk 失败 (exit={}): {}", exitCode, filename);
-            }
-        } catch (Exception e) {
-            logger.warn("创建 .lnk 异常: {} ({})", filename, e.getMessage());
-        }
-    }
-
-    /**
-     * 将模型文件名 → 实际路径 写入注册表文件（model-links.properties）。
-     * <p>
-     * 注册表采用 Java Properties 格式，key 为模型文件名，value 为实际文件的绝对路径。
-     * 若注册表已存在则先加载再追加/覆盖，保证多次搜索的结果不会互相覆盖。
-     * </p>
-     */
-    private void registerLink(String filename, String targetPath) {
-        File modelsDir = new File(MODELS_DIR);
-        File linksFile = new File(modelsDir, LINKS_FILE);
-        Properties props = new Properties();
-
-        // 读取已有注册表
-        if (linksFile.exists()) {
-            try (FileInputStream fis = new FileInputStream(linksFile)) {
-                props.load(fis);
-            } catch (IOException e) {
-                logger.debug("读取链接注册表失败: {}", e.getMessage());
-            }
-        }
-
-        props.setProperty(filename, targetPath);
-
-        try (FileOutputStream fos = new FileOutputStream(linksFile)) {
-            props.store(fos, "V2 Model Links - auto-generated");
-        } catch (IOException e) {
-            logger.warn("写入链接注册表失败: {}", e.getMessage());
-        }
-    }
-
-    /**
-     * 从链接注册表（model-links.properties）中解析模型文件的实际路径。
-     * <p>
-     * 由 {@link FileResolver#resolve(String)} 调用，用于将 models/ 下的 .lnk 快捷方式
-     * 解析为实际文件路径。解析后会验证目标文件确实存在且非空，避免返回失效链接。
-     * </p>
-     *
-     * @param filename 模型文件名（如 "face_mesh.onnx"）
-     * @return 实际路径，未找到或文件不存在时返回 null
-     */
-    public static String resolveLinkedPath(String filename) {
-        File modelsDir = new File(MODELS_DIR);
-        File linksFile = new File(modelsDir, LINKS_FILE);
-        if (!linksFile.exists()) {
-            return null;
-        }
-
-        Properties props = new Properties();
-        try (FileInputStream fis = new FileInputStream(linksFile)) {
-            props.load(fis);
-        } catch (IOException e) {
-            return null;
-        }
-
-        String path = props.getProperty(filename);
-        if (path == null) {
-            return null;
-        }
-
-        // 验证目标文件确实存在
-        File target = new File(path);
-        if (target.exists() && target.length() > 0) {
-            return path;
-        }
-        return null;
+        initFuture.thenRunAsync(callback, downloadExecutor);
     }
 
     // ========== 内部方法 ==========
@@ -593,7 +322,7 @@ public class ModelFileManager {
             logger.info("下载源: {}", url);
 
             try {
-                boolean success = downloadStrategy.download(url, new File(MODELS_DIR, model.filename),
+                boolean success = downloadStrategy.download(url, new File(getModelsDir(), model.filename),
                         model.expectedSize, progressListener);
                 if (success) {
                     logger.info("下载成功: {}", model.filename);
@@ -612,7 +341,7 @@ public class ModelFileManager {
     private void printModelStatus() {
         logger.info("===== 模型状态报告 =====");
         for (ModelEntry model : models.values()) {
-            File file = new File(MODELS_DIR, model.filename);
+            File file = new File(getModelsDir(), model.filename);
             String status;
             if (file.exists() && file.length() > 0) {
                 status = String.format("✓ 存在 (%d KB)", file.length() / 1024);
@@ -630,6 +359,21 @@ public class ModelFileManager {
      */
     private boolean isNetworkAvailable() {
         return NetworkUtils.isNetworkAvailable();
+    }
+
+    /**
+     * 获取 models 目录（基于项目根目录解析，不依赖 cwd）。
+     * <p>
+     * 先向上遍历查找 pom.xml 定位项目根目录，再在其下查找 models/。
+     * 找不到项目根时回退到 cwd 下的 models/。
+     * </p>
+     */
+    private static File getModelsDir() {
+        File projectRoot = resolveProjectRoot();
+        if (projectRoot != null) {
+            return new File(projectRoot, MODELS_DIR);
+        }
+        return new File(MODELS_DIR);
     }
 
     // ========== 数据类 ==========

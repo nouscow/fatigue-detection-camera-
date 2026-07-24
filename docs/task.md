@@ -2,6 +2,7 @@
 
 > ✅ 已完成 | 🔄 进行中 | ⏳ 待完成
 >
+> 最后更新：2026-07-24（v3）
 > 最后更新：2026-07-24（v3 计划制定）
 
 ---
@@ -201,7 +202,7 @@
 
 - [x] ✅ PostgreSQL 选型与依赖（designer 樊，D8/07-15）
 - [x] ✅ docker-compose 配置（designer 樊，D8/07-15）
-- [x] ✅ H2 内存数据库降级方案（designer 樊，D8/07-15）
+- [x] ✅ H2 文件数据库降级方案（designer 樊，D8/07-15）
 - [x] ✅ PostgreSQL 容器启动验证（designer 樊，D8/07-15）
 - [x] ✅ 表结构设计 persons/sessions/records（coder 李，D8/07-15）
 - [x] ✅ FaceDataRepository DAO（coder 李，D9/07-16）
@@ -350,7 +351,7 @@
 |------|------|--------|
 | [README.md](../README.md) | 项目说明（纯介绍） | 樊 |
 | [PLAN.md](PLAN.md) | 迭代计划 + 团队分工 + 贡献指南 | 樊 |
-| [spec.md](spec.md) | 技术规范 v2.0 | 樊 |
+| [spec.md](spec.md) | 技术规范 v3 | 樊 |
 | [CHANGELOG.md](CHANGELOG.md) | 变更日志 | 全员 |
 | [用户手册_疲劳监测系统.md](用户手册_疲劳监测系统.md) | 用户使用说明 + 数据隐私 | 沈 |
 | [UI设计规范_疲劳监测系统.md](UI设计规范_疲劳监测系统.md) | UI 设计规范 | 沈 |
@@ -379,8 +380,8 @@
 | 模块 | 状态 | 说明 |
 |------|------|------|
 | 核心监测管线 | ✅ 已完成 | 摄像头→ONNX检测→EAR计算→疲劳判定→UI更新 |
-| 多人脸检测 | ✅ 已完成 | SCRFD深度学习（优先）+Haar回退+ONNX逐脸推理+编号标注+卡片列表 |
-| 人脸识别 | ✅ 已完成 | MobileFaceNet轻量模型（优先）+ArcFace回退+多角度embedding+人脸对齐+匹配早停 |
+| 多人脸检测 | ✅ 已完成 | SCRFD 500M 主区域检测 + MediaPipe 逐脸 478 关键点（SCRFD 回退 Haar 级联）+ 编号标注 + 卡片列表 |
+| 人脸识别 | ✅ 已完成 | ArcFace ONNX+PersonRegistry+姓名联动 |
 | 云端智能体 | ✅ 已完成 | AgentClient+OpenAiCompatibleProvider+异步调用 |
 | 数据库存储 | ✅ 已完成 | PostgreSQL+H2降级+DAO+批量写入+person_embeddings子表 |
 | 离线演示模式 | ✅ 已完成 | FrameSource+VideoFileService+设置面板切换 |
