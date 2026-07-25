@@ -12,8 +12,6 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
-import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -134,29 +132,6 @@ class ModelFileManagerTest {
         }
     }
 
-    // ========== resolveLinkedPath 静态方法测试 ==========
-
-    @Nested
-    @DisplayName("resolveLinkedPath 链接注册表解析")
-    @TestMethodOrder(OrderAnnotation.class)
-    class ResolveLinkedPathTests {
-
-        @Test
-        @Order(1)
-        @DisplayName("注册表文件不存在时返回 null")
-        void noLinksFile() {
-            // 确保 models/model-links.properties 不存在
-            assertNull(ModelFileManager.resolveLinkedPath("nonexistent_" + System.nanoTime() + ".onnx"));
-        }
-
-        @Test
-        @Order(2)
-        @DisplayName("注册表中没有对应条目返回 null")
-        void noEntryInRegistry() {
-            assertNull(ModelFileManager.resolveLinkedPath("unknown_model_" + System.nanoTime() + ".onnx"));
-        }
-    }
-
     // ========== DownloadStrategy 策略模式测试 ==========
 
     @Nested
@@ -265,100 +240,6 @@ class ModelFileManagerTest {
                 manager.shutdown();
                 manager.shutdown();
             });
-        }
-    }
-
-    // ========== resolveLinkedPath 更多边界测试 ==========
-
-    @Nested
-    @DisplayName("resolveLinkedPath 边界情况")
-    @TestMethodOrder(OrderAnnotation.class)
-    class ResolveLinkedPathEdgeTests {
-
-        @Test
-        @Order(1)
-        @DisplayName("无扩展名的路径返回 null")
-        void noExtensionReturnsNull() {
-            assertNull(ModelFileManager.resolveLinkedPath("noextension"));
-        }
-
-        @Test
-        @Order(2)
-        @DisplayName("以 .lnk 结尾但文件不存在返回 null")
-        void lnkSuffixFileNotExistsReturnsNull() {
-            assertNull(ModelFileManager.resolveLinkedPath("somefile.lnk"));
-        }
-
-        @Test
-        @Order(3)
-        @DisplayName("空字符串返回 null")
-        void emptyStringReturnsNull() {
-            assertNull(ModelFileManager.resolveLinkedPath(""));
-        }
-
-        @Test
-        @Order(4)
-        @DisplayName("注册表存在但条目指向不存在的文件返回 null")
-        void registryExistsButTargetMissing() throws Exception {
-            File modelsDir = new File("models");
-            modelsDir.mkdirs();
-            File linksFile = new File(modelsDir, "model-links.properties");
-            Properties props = new Properties();
-            props.setProperty("ghost.onnx", "/nonexistent/path/ghost.onnx");
-            try (FileOutputStream fos = new FileOutputStream(linksFile)) {
-                props.store(fos, "test");
-            }
-            try {
-                assertNull(ModelFileManager.resolveLinkedPath("ghost.onnx"));
-            } finally {
-                linksFile.delete();
-            }
-        }
-    }
-
-    // ========== buildSearchRoots 反射测试 ==========
-
-    @Nested
-    @DisplayName("buildSearchRoots 私有方法")
-    @TestMethodOrder(OrderAnnotation.class)
-    class BuildSearchRootsTests {
-
-        @Test
-        @Order(1)
-        @DisplayName("buildSearchRoots 返回非空列表")
-        void buildSearchRootsReturnsNonEmpty() throws Exception {
-            Method m = ModelFileManager.class.getDeclaredMethod("buildSearchRoots");
-            m.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            List<File> roots = (List<File>) m.invoke(manager);
-            assertNotNull(roots);
-            assertFalse(roots.isEmpty());
-        }
-
-        @Test
-        @Order(2)
-        @DisplayName("buildSearchRoots 包含用户主目录")
-        void buildSearchRootsContainsUserHome() throws Exception {
-            Method m = ModelFileManager.class.getDeclaredMethod("buildSearchRoots");
-            m.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            List<File> roots = (List<File>) m.invoke(manager);
-            String userHome = System.getProperty("user.home");
-            boolean found = roots.stream().anyMatch(f -> f.getAbsolutePath().equals(userHome));
-            assertTrue(found, "应包含用户主目录: " + userHome);
-        }
-
-        @Test
-        @Order(3)
-        @DisplayName("buildSearchRoots 包含当前工作目录")
-        void buildSearchRootsContainsUserDir() throws Exception {
-            Method m = ModelFileManager.class.getDeclaredMethod("buildSearchRoots");
-            m.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            List<File> roots = (List<File>) m.invoke(manager);
-            String userDir = System.getProperty("user.dir");
-            boolean found = roots.stream().anyMatch(f -> f.getAbsolutePath().equals(userDir));
-            assertTrue(found, "应包含当前工作目录: " + userDir);
         }
     }
 

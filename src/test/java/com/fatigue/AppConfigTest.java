@@ -421,7 +421,7 @@ class AppConfigTest {
         @Order(28)
         @DisplayName("getDatabaseFallbackUrl 返回 H2 默认地址")
         void databaseFallbackUrl() {
-            assertEquals("jdbc:h2:file:./data/fatigue;MODE=PostgreSQL;AUTO_SERVER=TRUE",
+            assertEquals("jdbc:h2:file:./data/fatigue;MODE=PostgreSQL",
                     AppConfig.getInstance().getDatabaseFallbackUrl());
         }
 

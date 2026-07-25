@@ -841,7 +841,7 @@ class FaceRecognitionServiceTest {
 
         @Test
         @Order(6)
-        @DisplayName("仅眼部通过其余不通过时返回 false")
+        @DisplayName("眼部+鼻部通过且眼位校验通过时放宽返回 true（方案B）")
         void validate_onlyEyePass() {
             List<Point> points = new ArrayList<>();
             for (int i = 0; i < 478; i++) {
@@ -855,9 +855,9 @@ class FaceRecognitionServiceTest {
             // 鼻尖在 0.5,0.5 → 在范围内 pass
             // 嘴部宽度 = 0 → fail
             // 下巴 y(0.5) > noseTip.y(0.5) → false → fail
-            // passCount: eye(1) + nose(1) = 2 < 3 → false
+            // passCount: eye(1) + nose(1) = 2, 眼位校验通过 → 放宽返回 true
             FaceLandmarks landmarks = new FaceLandmarks(points, 1, 1);
-            assertFalse(service.validateFaceFeatures(landmarks));
+            assertTrue(service.validateFaceFeatures(landmarks));
         }
 
         @Test

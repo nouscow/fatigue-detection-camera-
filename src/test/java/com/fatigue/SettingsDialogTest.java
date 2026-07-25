@@ -70,14 +70,15 @@ public class SettingsDialogTest {
 
         @Test
         @Order(4)
-        @DisplayName("show(Stage, FaceDetectorService, PersonRegistry, AgentClient, DatabaseManager) 存在")
+        @DisplayName("show(Stage, FaceDetectorService, PersonRegistry, AgentClient, DatabaseManager, AppConfigRepository) 存在")
         void testShow5Params() throws Exception {
             Method m = SettingsDialog.class.getDeclaredMethod("show",
                     javafx.stage.Stage.class,
                     com.fatigue.service.FaceDetectorService.class,
                     com.fatigue.service.PersonRegistry.class,
                     com.fatigue.service.AgentClient.class,
-                    com.fatigue.db.DatabaseManager.class);
+                    com.fatigue.db.DatabaseManager.class,
+                    com.fatigue.db.AppConfigRepository.class);
             assertTrue(Modifier.isStatic(m.getModifiers()));
             assertTrue(Modifier.isPublic(m.getModifiers()));
         }

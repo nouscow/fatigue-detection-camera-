@@ -29,11 +29,12 @@ public class SettingsContextTest {
         @Order(1)
         @DisplayName("构造 - 所有参数为 null")
         void testAllNull() {
-            SettingsContext ctx = new SettingsContext(null, null, null, null);
+            SettingsContext ctx = new SettingsContext(null, null, null, null, null);
             assertNull(ctx.owner());
             assertNull(ctx.faceDetectorService());
             assertNull(ctx.personRegistry());
             assertNull(ctx.dbManager());
+            assertNull(ctx.appConfigRepo());
         }
 
         @Test
@@ -43,7 +44,7 @@ public class SettingsContextTest {
             FaceDetectorService fds = org.mockito.Mockito.mock(FaceDetectorService.class);
             PersonRegistry pr = org.mockito.Mockito.mock(PersonRegistry.class);
             DatabaseManager db = org.mockito.Mockito.mock(DatabaseManager.class);
-            SettingsContext ctx = new SettingsContext(null, fds, pr, db);
+            SettingsContext ctx = new SettingsContext(null, fds, pr, db, null);
             assertNull(ctx.owner());
             assertSame(fds, ctx.faceDetectorService());
             assertSame(pr, ctx.personRegistry());
@@ -55,7 +56,7 @@ public class SettingsContextTest {
         @DisplayName("构造 - personRegistry 和 dbManager 允许为 null")
         void testOptionalNull() {
             FaceDetectorService fds = org.mockito.Mockito.mock(FaceDetectorService.class);
-            SettingsContext ctx = new SettingsContext(null, fds, null, null);
+            SettingsContext ctx = new SettingsContext(null, fds, null, null, null);
             assertSame(fds, ctx.faceDetectorService());
             assertNull(ctx.personRegistry());
             assertNull(ctx.dbManager());
@@ -71,8 +72,8 @@ public class SettingsContextTest {
         @Order(1)
         @DisplayName("equals - 全 null 的两个 record 相等")
         void testEqualsAllNull() {
-            SettingsContext a = new SettingsContext(null, null, null, null);
-            SettingsContext b = new SettingsContext(null, null, null, null);
+            SettingsContext a = new SettingsContext(null, null, null, null, null);
+            SettingsContext b = new SettingsContext(null, null, null, null, null);
             assertEquals(a, b);
         }
 
@@ -81,8 +82,8 @@ public class SettingsContextTest {
         @DisplayName("equals - 相同 mock 引用的两个 record 相等")
         void testEqualsSameMocks() {
             FaceDetectorService fds = org.mockito.Mockito.mock(FaceDetectorService.class);
-            SettingsContext a = new SettingsContext(null, fds, null, null);
-            SettingsContext b = new SettingsContext(null, fds, null, null);
+            SettingsContext a = new SettingsContext(null, fds, null, null, null);
+            SettingsContext b = new SettingsContext(null, fds, null, null, null);
             assertEquals(a, b);
         }
 
@@ -92,8 +93,8 @@ public class SettingsContextTest {
         void testNotEqualsDifferentMocks() {
             FaceDetectorService fds1 = org.mockito.Mockito.mock(FaceDetectorService.class);
             FaceDetectorService fds2 = org.mockito.Mockito.mock(FaceDetectorService.class);
-            SettingsContext a = new SettingsContext(null, fds1, null, null);
-            SettingsContext b = new SettingsContext(null, fds2, null, null);
+            SettingsContext a = new SettingsContext(null, fds1, null, null, null);
+            SettingsContext b = new SettingsContext(null, fds2, null, null, null);
             assertNotEquals(a, b);
         }
 
@@ -101,8 +102,8 @@ public class SettingsContextTest {
         @Order(4)
         @DisplayName("hashCode - 相同值的 record hashCode 相同")
         void testHashCodeSame() {
-            SettingsContext a = new SettingsContext(null, null, null, null);
-            SettingsContext b = new SettingsContext(null, null, null, null);
+            SettingsContext a = new SettingsContext(null, null, null, null, null);
+            SettingsContext b = new SettingsContext(null, null, null, null, null);
             assertEquals(a.hashCode(), b.hashCode());
         }
 
@@ -110,7 +111,7 @@ public class SettingsContextTest {
         @Order(5)
         @DisplayName("toString - 包含 SettingsContext")
         void testToString() {
-            SettingsContext ctx = new SettingsContext(null, null, null, null);
+            SettingsContext ctx = new SettingsContext(null, null, null, null, null);
             String str = ctx.toString();
             assertTrue(str.contains("SettingsContext"));
         }
