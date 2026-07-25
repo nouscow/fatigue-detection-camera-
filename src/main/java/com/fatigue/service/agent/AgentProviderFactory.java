@@ -23,7 +23,22 @@ public interface AgentProviderFactory {
     boolean supports(String endpoint, String model);
 
     /**
-     * 创建 AgentProvider 实例。
+     * 创建 AgentProvider 实例（带系统提示词）。
+     *
+     * @param endpoint
+     *            API 端点 URL
+     * @param apiKey
+     *            API 密钥
+     * @param model
+     *            模型名称
+     * @param systemPrompt
+     *            系统提示词（由 PromptBuilder 统一提供）
+     * @return 新的 AgentProvider 实例
+     */
+    AgentProvider create(String endpoint, String apiKey, String model, String systemPrompt);
+
+    /**
+     * 创建 AgentProvider 实例（向后兼容，使用默认系统提示词）。
      *
      * @param endpoint
      *            API 端点 URL
@@ -33,7 +48,9 @@ public interface AgentProviderFactory {
      *            模型名称
      * @return 新的 AgentProvider 实例
      */
-    AgentProvider create(String endpoint, String apiKey, String model);
+    default AgentProvider create(String endpoint, String apiKey, String model) {
+        return create(endpoint, apiKey, model, null);
+    }
 
     /**
      * 工厂名称（用于日志）。

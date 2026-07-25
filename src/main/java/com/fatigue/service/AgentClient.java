@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
@@ -28,10 +30,25 @@ import java.util.function.Consumer;
  * <li>AgentClient 本身无需任何修改</li>
  * </ul>
  * </p>
+ *
+ * <p>
+ * 增强功能：
+ * <ul>
+ * <li>请求取消：getAdviceAsync 返回 AgentRequest，支持 cancel()</li>
+ * <li>Token 用量追踪：累计统计 prompt/completion/total tokens</li>
+ * <li>简单熔断：连续失败 N 次后进入冷却期，期间不再发送请求</li>
+ * </ul>
+ * </p>
  */
 public class AgentClient {
 
     private static final Logger logger = LoggerFactory.getLogger(AgentClient.class);
+
+    /** 熔断器：连续失败次数阈值 */
+    private static final int CIRCUIT_BREAKER_THRESHOLD = 5;
+
+    /** 熔断器：冷却时间（毫秒） */
+    private static final long CIRCUIT_BREAKER_COOLDOWN_MS = 60_000;
 
     private final AppConfigRepository appConfigRepo;
     private AgentProvider provider;
@@ -53,6 +70,25 @@ public class AgentClient {
     private Consumer<String> onError;
     /** 回调：异步请求开始（用于 UI 显示"正在思考"） */
     private Runnable onRequestStarted;
+
+    // ========== 熔断器状态 ==========
+
+    /** 连续失败次数 */
+    private final AtomicInteger consecutiveFailures = new AtomicInteger(0);
+
+    /** 熔断器触发时间戳（0 表示未触发） */
+    private final AtomicLong circuitOpenTime = new AtomicLong(0);
+
+    // ========== Token 用量累计 ==========
+
+    /** 累计 prompt tokens */
+    private final AtomicLong totalPromptTokens = new AtomicLong(0);
+
+    /** 累计 completion tokens */
+    private final AtomicLong totalCompletionTokens = new AtomicLong(0);
+
+    /** 累计 total tokens */
+    private final AtomicLong totalTokens = new AtomicLong(0);
 
     public AgentClient(AppConfigRepository appConfigRepo) {
         this.appConfigRepo = appConfigRepo;
@@ -173,6 +209,8 @@ public class AgentClient {
         if (this.provider != null) {
             logger.info("已初始化: {} (来源: {}, Key: {})", provider.getName(), source,
                     AppConfigRepository.maskApiKey(apiKey));
+            // 初始化成功，重置熔断器
+            resetCircuitBreaker();
         } else {
             logger.error("未找到匹配的 Provider 工厂: endpoint={}", endpoint);
             this.enabled = false;
@@ -183,17 +221,18 @@ public class AgentClient {
      * 通过工厂列表创建 Provider（OCP 核心：不再硬编码 new OpenAiCompatibleProvider）。
      */
     private AgentProvider createProvider(String endpoint, String apiKey, String model) {
+        String sysPrompt = promptBuilder.getSystemPrompt();
         for (AgentProviderFactory factory : factories) {
             if (factory.supports(endpoint, model)) {
                 logger.info("使用工厂: {}", factory.getName());
-                return factory.create(endpoint, apiKey, model);
+                return factory.create(endpoint, apiKey, model, sysPrompt);
             }
         }
         // 所有工厂都不匹配 → 尝试最后一个工厂（兜底）
         if (!factories.isEmpty()) {
             AgentProviderFactory fallback = factories.get(factories.size() - 1);
             logger.info("使用兜底工厂: {}", fallback.getName());
-            return fallback.create(endpoint, apiKey, model);
+            return fallback.create(endpoint, apiKey, model, sysPrompt);
         }
         return null;
     }
@@ -251,36 +290,70 @@ public class AgentClient {
 
     // ========== 异步调用 ==========
 
-    public void getAdviceAsync(String context) {
+    /**
+     * 异步获取智能体建议。
+     *
+     * <p>
+     * 返回 {@link AgentRequest} 句柄，调用方可通过 {@link AgentRequest#cancel()} 取消请求。
+     * </p>
+     *
+     * @param context
+     *            上下文信息
+     * @return 可取消的请求句柄，若客户端未启用则返回 null
+     */
+    public AgentRequest getAdviceAsync(String context) {
+        // 熔断器检查
+        if (isCircuitOpen()) {
+            logger.warn("熔断器开启中，跳过请求（连续失败 {} 次）", consecutiveFailures.get());
+            if (onError != null) {
+                onError.accept("云端服务暂时不可用，请稍后再试");
+            }
+            return null;
+        }
+
         // 捕获本地引用，防止 executor 线程执行时 provider 被其他线程置 null
         AgentProvider localProvider = this.provider;
         if (!enabled || localProvider == null)
-            return;
+            return null;
 
         // 通知 UI 请求已开始（显示"正在思考"状态）
         if (onRequestStarted != null) {
             onRequestStarted.run();
         }
 
-        CompletableFuture.supplyAsync(() -> {
+        CompletableFuture<String> future = CompletableFuture.supplyAsync(() -> {
             try {
                 return localProvider.getAdvice(context);
             } catch (AgentException e) {
-                throw new RuntimeException(e);
+                throw new java.util.concurrent.CompletionException(e);
             }
-        }, executor).whenComplete((result, error) -> {
+        }, executor);
+
+        future.whenComplete((result, error) -> {
             if (error != null) {
-                logger.error("请求失败", error);
+                // 请求失败 → 更新熔断器
+                recordFailure();
+                logger.error("请求失败 (连续失败 {}/{})", consecutiveFailures.get(), CIRCUIT_BREAKER_THRESHOLD,
+                        error);
                 if (onError != null) {
-                    onError.accept("云端智能体请求失败: " + error.getMessage());
+                    Throwable cause = error instanceof java.util.concurrent.CompletionException
+                            && error.getCause() != null
+                                    ? error.getCause()
+                                    : error;
+                    onError.accept("云端智能体请求失败: " + cause.getMessage());
                 }
             } else {
+                // 请求成功 → 重置熔断器 + 追踪 token 用量
+                recordSuccess();
+                trackTokenUsage(localProvider);
                 logger.info("收到建议");
                 if (onAdviceReceived != null) {
                     onAdviceReceived.accept(result);
                 }
             }
         });
+
+        return new AgentRequest(future);
     }
 
     // ========== 回调 ==========
@@ -315,7 +388,106 @@ public class AgentClient {
                 Thread.currentThread().interrupt();
             }
         }
+        OpenAiCompatibleProvider.closeSharedClient();
         provider = null;
         enabled = false;
+    }
+
+    // ========== Token 用量追踪 ==========
+
+    /**
+     * 获取累计 token 用量。
+     *
+     * @return long[3]: [0]=promptTokens, [1]=completionTokens, [2]=totalTokens
+     */
+    public long[] getTokenUsage() {
+        return new long[]{totalPromptTokens.get(), totalCompletionTokens.get(), totalTokens.get()};
+    }
+
+    /**
+     * 重置 token 用量统计。
+     */
+    public void resetTokenUsage() {
+        totalPromptTokens.set(0);
+        totalCompletionTokens.set(0);
+        totalTokens.set(0);
+    }
+
+    private void trackTokenUsage(AgentProvider provider) {
+        try {
+            long[] usage = provider.getTokenUsage();
+            if (usage != null && usage.length >= 3) {
+                long newTotal = usage[2];
+                if (newTotal > 0) {
+                    totalPromptTokens.set(usage[0]);
+                    totalCompletionTokens.set(usage[1]);
+                    totalTokens.set(newTotal);
+                    logger.debug("累计 Token 用量: prompt={}, completion={}, total={}",
+                            totalPromptTokens.get(), totalCompletionTokens.get(), totalTokens.get());
+                }
+            }
+        } catch (Exception e) {
+            logger.debug("Token 用量追踪失败: {}", e.getMessage());
+        }
+    }
+
+    // ========== 熔断器 ==========
+
+    /**
+     * 检查熔断器是否处于开启状态。
+     */
+    private boolean isCircuitOpen() {
+        long openTime = circuitOpenTime.get();
+        if (openTime == 0) {
+            return false;
+        }
+        // 冷却期已过 → 自动关闭熔断器（半开状态，允许一次试探请求）
+        if (System.currentTimeMillis() - openTime > CIRCUIT_BREAKER_COOLDOWN_MS) {
+            if (circuitOpenTime.compareAndSet(openTime, 0)) {
+                logger.info("熔断器冷却期结束，恢复为半开状态");
+                consecutiveFailures.set(0);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * 记录一次请求失败。
+     */
+    private void recordFailure() {
+        int failures = consecutiveFailures.incrementAndGet();
+        if (failures >= CIRCUIT_BREAKER_THRESHOLD) {
+            if (circuitOpenTime.compareAndSet(0, System.currentTimeMillis())) {
+                logger.warn("熔断器触发: 连续失败 {} 次，进入 {}s 冷却期", failures,
+                        CIRCUIT_BREAKER_COOLDOWN_MS / 1000);
+            }
+        }
+    }
+
+    /**
+     * 记录一次请求成功（重置熔断器）。
+     */
+    private void recordSuccess() {
+        resetCircuitBreaker();
+    }
+
+    private void resetCircuitBreaker() {
+        consecutiveFailures.set(0);
+        circuitOpenTime.set(0);
+    }
+
+    /**
+     * 获取当前连续失败次数（用于测试/监控）。
+     */
+    public int getConsecutiveFailures() {
+        return consecutiveFailures.get();
+    }
+
+    /**
+     * 熔断器是否处于开启状态（用于测试/监控）。
+     */
+    public boolean isCircuitBreakerOpen() {
+        return isCircuitOpen();
     }
 }
