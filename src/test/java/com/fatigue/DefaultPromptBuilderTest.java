@@ -192,4 +192,150 @@ class DefaultPromptBuilderTest {
             assertTrue(ctx.contains("疲劳指数=46"), "疲劳指数应格式化到整数（四舍五入）");
         }
     }
+
+    // ========== getSystemPrompt(severity) ==========
+
+    @Nested
+    @DisplayName("getSystemPrompt(severity) 分场景提示词")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class SeverityPromptTests {
+
+        @Test
+        @Order(1)
+        @DisplayName("NORMAL 状态返回精简提示词")
+        void normalState_shouldReturnCompact() {
+            String prompt = builder.getSystemPrompt("NORMAL");
+            assertNotNull(prompt);
+            assertFalse(prompt.isEmpty());
+            // 精简版应比完整版短
+            String fullPrompt = builder.getSystemPrompt("RED");
+            assertTrue(prompt.length() < fullPrompt.length(),
+                    "NORMAL 提示词应比 RED 短: NORMAL=" + prompt.length() + " RED=" + fullPrompt.length());
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("RED 状态返回完整提示词")
+        void redState_shouldReturnFull() {
+            String prompt = builder.getSystemPrompt("RED");
+            assertNotNull(prompt);
+            assertTrue(prompt.contains("职责"), "完整版应包含'职责'");
+            assertTrue(prompt.contains("示例"), "完整版应包含'示例'");
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("YELLOW 状态返回完整提示词")
+        void yellowState_shouldReturnFull() {
+            String prompt = builder.getSystemPrompt("YELLOW");
+            assertTrue(prompt.contains("职责"), "YELLOW 应使用完整版");
+        }
+    }
+
+    // ========== 自定义提示词 ==========
+
+    @Nested
+    @DisplayName("自定义提示词")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class CustomPromptTests {
+
+        @Test
+        @Order(1)
+        @DisplayName("默认自定义提示词为空")
+        void defaultCustomPrompt_shouldBeEmpty() {
+            assertEquals("", builder.getCustomPrompt());
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("设置自定义提示词后追加到系统提示词")
+        void setCustomPrompt_shouldAppend() {
+            builder.setCustomPrompt("请用关切语气回复");
+            String prompt = builder.getSystemPrompt();
+            assertTrue(prompt.contains("补充要求"), "应包含'补充要求'标题");
+            assertTrue(prompt.contains("请用关切语气回复"), "应包含自定义内容");
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("null 自定义提示词不追加")
+        void setCustomPrompt_null_shouldNotAppend() {
+            builder.setCustomPrompt(null);
+            String prompt = builder.getSystemPrompt();
+            assertFalse(prompt.contains("补充要求"), "null 不应追加补充要求");
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("空字符串自定义提示词不追加")
+        void setCustomPrompt_empty_shouldNotAppend() {
+            builder.setCustomPrompt("");
+            String prompt = builder.getSystemPrompt();
+            assertFalse(prompt.contains("补充要求"), "空字符串不应追加补充要求");
+        }
+    }
+
+    // ========== 趋势分析 ==========
+
+    @Nested
+    @DisplayName("buildContext 趋势分析")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class TrendAnalysisTests {
+
+        @Test
+        @Order(1)
+        @DisplayName("EAR 下降趋势：显示'恶化中'")
+        void deterioratingTrend_shouldShowWorsening() {
+            double[] history = {0.30, 0.28, 0.25, 0.22, 0.18, 0.15};
+            String ctx = builder.buildContext(0.20, 50.0, "YELLOW", history, -1);
+            assertTrue(ctx.contains("恶化中"), "EAR 下降应显示'恶化中'");
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("EAR 上升趋势：显示'改善中'")
+        void improvingTrend_shouldShowImproving() {
+            double[] history = {0.15, 0.18, 0.22, 0.25, 0.28, 0.30};
+            String ctx = builder.buildContext(0.25, 20.0, "NORMAL", history, -1);
+            assertTrue(ctx.contains("改善中"), "EAR 上升应显示'改善中'");
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("EAR 稳定：显示'稳定'")
+        void stableTrend_shouldShowStable() {
+            double[] history = {0.25, 0.25, 0.25, 0.25, 0.25, 0.25};
+            String ctx = builder.buildContext(0.25, 20.0, "NORMAL", history, -1);
+            assertTrue(ctx.contains("稳定"), "EAR 稳定应显示'稳定'");
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("历史数据不足：显示'数据不足'")
+        void insufficientHistory_shouldShowInsufficient() {
+            double[] history = {0.25, 0.26};
+            String ctx = builder.buildContext(0.25, 20.0, "NORMAL", history, -1);
+            assertTrue(ctx.contains("数据不足"), "数据不足时应显示'数据不足'");
+        }
+    }
+
+    // ========== 时段信息 ==========
+
+    @Nested
+    @DisplayName("buildContext 时段信息")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class TimeOfDayTests {
+
+        @Test
+        @Order(1)
+        @DisplayName("输出包含时段信息")
+        void shouldContainTimeOfDay() {
+            String ctx = builder.buildContext(0.25, 20.0, "NORMAL", null, -1);
+            assertTrue(ctx.contains("时段:"), "应包含'时段:'标签");
+            // 时段值应为凌晨/上午/下午/晚间之一
+            boolean hasTimeOfDay = ctx.contains("凌晨") || ctx.contains("上午")
+                    || ctx.contains("下午") || ctx.contains("晚间");
+            assertTrue(hasTimeOfDay, "应包含时段描述（凌晨/上午/下午/晚间）");
+        }
+    }
 }

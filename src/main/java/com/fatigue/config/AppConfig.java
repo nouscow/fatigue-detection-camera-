@@ -389,6 +389,36 @@ public class AppConfig {
         ensureGroup("agent").addProperty("model", val);
     }
 
+    /** 获取智能体自定义提示词（追加到系统提示词末尾） */
+    public String getAgentCustomPrompt() {
+        return getString("agent", "customPrompt", "");
+    }
+
+    /** 设置智能体自定义提示词 */
+    public void setAgentCustomPrompt(String val) {
+        ensureGroup("agent").addProperty("customPrompt", val != null ? val : "");
+    }
+
+    /** 获取智能体请求 max_tokens */
+    public int getAgentMaxTokens() {
+        return getInt("agent", "maxTokens", 150);
+    }
+
+    /** 设置智能体请求 max_tokens */
+    public void setAgentMaxTokens(int val) {
+        ensureGroup("agent").addProperty("maxTokens", val);
+    }
+
+    /** 获取智能体请求 temperature */
+    public double getAgentTemperature() {
+        return getDouble("agent", "temperature", 0.5);
+    }
+
+    /** 设置智能体请求 temperature */
+    public void setAgentTemperature(double val) {
+        ensureGroup("agent").addProperty("temperature", val);
+    }
+
     // ========== 管线配置（多人脸优化 v3） ==========
 
     /** 是否启用稳定 faceId 跨帧跟踪 */
