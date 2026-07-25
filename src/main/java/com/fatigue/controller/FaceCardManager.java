@@ -89,6 +89,9 @@ public class FaceCardManager {
     /** 每张脸对应的人员身份（右键菜单判断已建档/未建档） */
     private final Map<Integer, Person> facePersonMap = new HashMap<>();
 
+    /** 当前帧的人脸列表引用（由 updateFaceList 更新，供 handleCreateProfile 读取 embedding） */
+    private List<FaceLandmarks> currentFaces;
+
     /** 空状态提示标签 */
     private Label emptyStateLabel;
 
@@ -165,6 +168,8 @@ public class FaceCardManager {
     public int updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
         if (faceListPane == null)
             return 0;
+
+        this.currentFaces = faces;
 
         if (faces == null || faces.isEmpty()) {
             faceListPane.getChildren().clear();
@@ -336,6 +341,7 @@ public class FaceCardManager {
         faceFatigueIndices.clear();
         faceCardHolders.clear();
         facePersonMap.clear();
+        currentFaces = null;
         if (faceListPane != null) {
             faceListPane.getChildren().clear();
         }
@@ -426,11 +432,20 @@ public class FaceCardManager {
     private void handleCreateProfile(int faceNum) {
         int faceIndex = faceNum - 1;
         // 1. 获取该人脸的最新 embedding
-        float[] embedding = embeddingProvider.apply(faceIndex);
+        // 优先从 FaceLandmarks 对象直接读取（已由 DetectionPipeline 异步绑定，不受索引错位影响）
+        float[] embedding = null;
+        if (currentFaces != null && faceIndex < currentFaces.size()) {
+            embedding = currentFaces.get(faceIndex).getFaceEmbedding();
+        }
+        // 回退到索引式 embeddingProvider（向后兼容）
+        if (embedding == null && embeddingProvider != null) {
+            embedding = embeddingProvider.apply(faceIndex);
+        }
         if (embedding == null) {
             new Alert(Alert.AlertType.WARNING, "暂无人脸特征数据，请等待识别完成后再试。").showAndWait();
             return;
         }
+        final float[] embeddingToRegister = embedding;
 
         // 2. 弹出输入对话框
         Dialog<String[]> dialog = new Dialog<>();
@@ -505,13 +520,13 @@ public class FaceCardManager {
                             return;
                         }
                         // 用户确认继续，执行注册
-                        doRegister(name, eid, embedding, faceNum, faceIndex);
+                        doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
                     });
                     return;
                 }
 
                 // 无重复，直接注册
-                doRegister(name, eid, embedding, faceNum, faceIndex);
+                doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
             } catch (Exception ex) {
                 logger.error("注册人脸失败", ex);
                 new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();

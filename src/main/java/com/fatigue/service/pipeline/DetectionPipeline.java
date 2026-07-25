@@ -373,6 +373,8 @@ public class DetectionPipeline {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
                                     newEmbeddings.put(i, embedding);
+                                    // 将 embedding 直接绑定到 FaceLandmarks 对象
+                                    facesSnapshot.get(i).setFaceEmbedding(embedding);
                                 }
                             }
                             
