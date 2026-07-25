@@ -4,6 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonArray;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -22,6 +25,8 @@ import java.util.concurrent.TimeUnit;
  * </p>
  */
 public class OpenAiCompatibleProvider implements AgentProvider {
+
+    private static final Logger logger = LoggerFactory.getLogger(OpenAiCompatibleProvider.class);
 
     private final String endpoint;
     private final String apiKey;
@@ -138,6 +143,7 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             getAdvice("测试连接");
             return true;
         } catch (Exception e) {
+            logger.error("API 连接测试失败: endpoint={}, model={}, 错误: {}", endpoint, model, e.getMessage(), e);
             return false;
         }
     }

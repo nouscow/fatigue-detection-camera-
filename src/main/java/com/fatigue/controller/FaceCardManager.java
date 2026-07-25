@@ -277,12 +277,25 @@ public class FaceCardManager {
                 faceListPane.getChildren().add(holder.card);
             }
 
-            Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            // 优先从 FaceLandmarks 对象直接读取身份（已由 DetectionPipeline 异步绑定）
+            // 回退到 faceIdentities 映射（向后兼容）
+            Person person = face.getIdentifiedPerson();
+            if (person == null && faceIdentities != null) {
+                person = faceIdentities.get(fi);
+            }
+            
+            // 身份缓存策略：
+            // - 识别到人员 → 更新缓存，显示识别结果
+            // - 识别返回 null（新面孔未建档）→ 清除旧缓存，显示"人脸 #N"
+            // - 识别未运行（faceIdentities 为空）→ 保留手动注册的缓存
             if (person != null) {
                 // 识别到了人员，更新缓存
                 facePersonMap.put(faceNum, person);
+            } else if (faceIdentities != null && !faceIdentities.isEmpty()) {
+                // 识别已运行但未识别到此人脸 → 清除旧缓存，避免身份粘滞
+                facePersonMap.remove(faceNum);
             } else {
-                // 识别未返回结果：保留已有的 facePersonMap 映射（如注册时手动设置的）
+                // 识别未运行（首帧或识别服务未启用）→ 保留手动注册的缓存
                 person = facePersonMap.get(faceNum);
             }
             holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);

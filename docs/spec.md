@@ -1,7 +1,7 @@
 # 技术规范 · 人物疲劳监测系统
 
-> **版本**: v2.1  
-> **最后更新**: 2026-07-23  
+> **版本**: v3  
+> **最后更新**: 2026-07-24  
 > **作者**: Team Emergency-Food  
 > **状态**: 有效
 
@@ -17,54 +17,64 @@
 
 | 技术 | 说明 | 版本 |
 |------|------|------|
-| Java | 主开发语言 | 17+ |
-| JavaFX | UI 框架 | 21 |
-| OpenCV | 图像处理与人脸检测 | 4.8.0 |
-| ONNX Runtime | ArcFace 模型推理 | 1.15.0 |
-| MediaPipe | 面部特征点检测（含虹膜） | 0.10.9 |
-| SLF4J + Logback | 日志框架 | 2.0.9 / 1.4.11 |
-| Jackson | JSON 序列化 | 2.15.3 |
-| SQLite (sqlite-jdbc) | 本地数据库 | 3.43.0 |
-| Maven | 构建工具 | 3.9.6 |
+| Java | 主开发语言 | 17 (LTS) |
+| JavaFX | UI 框架 | 17.0.6 |
+| JavaCV (bytedeco，内含 OpenCV) | 图像处理 / 摄像头采集 | 1.5.10 |
+| ONNX Runtime | Face Mesh + ArcFace 推理 | 1.17.0 |
+| Gson | JSON 配置序列化 | 2.11.0 |
+| PostgreSQL + H2 | 主数据库 + 文件库降级 | 42.7.3 / 2.2.224 |
+| HikariCP | 数据库连接池 | 5.1.0 |
+| SLF4J + Logback | 日志框架 | 2.0.13 / 1.5.6 |
+| Maven | 构建工具 | 3.9.6（内置 Wrapper） |
 
 ### 1.3 Maven 核心依赖
 
 ```xml
 <dependencies>
     <dependency>
-        <groupId>org.openpnp</groupId>
-        <artifactId>opencv</artifactId>
-        <version>4.8.0-0</version>
+        <groupId>org.openjfx</groupId>
+        <artifactId>javafx-controls</artifactId>
+        <version>17.0.6</version>
+    </dependency>
+    <dependency>
+        <groupId>org.bytedeco</groupId>
+        <artifactId>javacv-platform</artifactId>
+        <version>1.5.10</version>
     </dependency>
     <dependency>
         <groupId>com.microsoft.onnxruntime</groupId>
         <artifactId>onnxruntime</artifactId>
-        <version>1.15.0</version>
+        <version>1.17.0</version>
     </dependency>
     <dependency>
-        <groupId>com.google.mediapipe</groupId>
-        <artifactId>mediapipe</artifactId>
-        <version>0.10.9</version>
+        <groupId>com.google.code.gson</groupId>
+        <artifactId>gson</artifactId>
+        <version>2.11.0</version>
     </dependency>
     <dependency>
-        <groupId>com.fasterxml.jackson.core</groupId>
-        <artifactId>jackson-databind</artifactId>
-        <version>2.15.3</version>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <version>42.7.3</version>
     </dependency>
     <dependency>
-        <groupId>org.xerial</groupId>
-        <artifactId>sqlite-jdbc</artifactId>
-        <version>3.43.0</version>
+        <groupId>com.zaxxer</groupId>
+        <artifactId>HikariCP</artifactId>
+        <version>5.1.0</version>
+    </dependency>
+    <dependency>
+        <groupId>com.h2database</groupId>
+        <artifactId>h2</artifactId>
+        <version>2.2.224</version>
     </dependency>
     <dependency>
         <groupId>org.slf4j</groupId>
         <artifactId>slf4j-api</artifactId>
-        <version>2.0.9</version>
+        <version>2.0.13</version>
     </dependency>
     <dependency>
         <groupId>ch.qos.logback</groupId>
         <artifactId>logback-classic</artifactId>
-        <version>1.4.11</version>
+        <version>1.5.6</version>
     </dependency>
 </dependencies>
 ```
@@ -419,7 +429,7 @@ L2 归一化 → 512 维嵌入向量
   },
   "recognition": {
     "enabled": true,
-    "modelPath": "models/arcface_r100.onnx",
+    "modelPath": "models/arcface.onnx",
     "threshold": 0.65,
     "minSamples": 3,
     "maxSamples": 10,
@@ -453,9 +463,19 @@ L2 归一化 → 512 维嵌入向量
     "minimizeToTray": true,
     "startMinimized": false,
     "showAgentPanel": false
+  },
+  "database": {
+    "enabled": true,
+    "url": "jdbc:postgresql://localhost:5432/fatigue",
+    "user": "fatigue",
+    "password": "fatigue123",
+    "maxPoolSize": 5,
+    "fallbackUrl": "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL"
   }
 }
 ```
+
+> 注：以上为配置样例。实际运行时由 `AppConfig.generateDefaultConfig()` 自动生成 `config.json`（已被 `.gitignore` 忽略），字段分组可能与样例略有差异（如采用 `camera` / `model` / `window` / `face` 等分组），以首次运行生成的文件为准。`database.fallbackUrl` 为 H2 文件库（`MODE=PostgreSQL`），已移除 `AUTO_SERVER=TRUE`。
 
 ### 5.2 参数说明
 
@@ -556,10 +576,13 @@ fatigue-detection/
 ├── docs/
 │   └── spec.md
 ├── models/
-│   ├── face_detection.opencv_dnn
-│   ├── face_landmark_68.dat
-│   ├── face_landmark_68.dat.txt
-│   └── arcface_r100.onnx
+│   ├── scrfd_500m.onnx                      # SCRFD 500M 端到端人脸检测（主区域检测器，~2.5MB，启动必下载）
+│   ├── face_mesh.onnx                       # MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
+│   ├── arcface.onnx                         # ArcFace 人脸识别（512 维嵌入，~130MB）
+│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（SCRFD 不可用时的区域检测兜底）
+│   └── haarcascade_profileface.xml          # OpenCV Haar 侧脸级联（区域检测兜底）
+│   # 注：SCRFDModel 已接入运行路径——FaceDetectorService 默认以 SCRFD 做区域检测，
+│   # 关键点由 MediaPipe Face Mesh 提供；SCRFD 加载失败自动回退 MediaPipe + Haar。
 ├── resources/
 │   ├── sounds/
 │   │   ├── alert.wav
@@ -739,7 +762,7 @@ fatigue-detection/
 
 | 风险 | 影响 | 缓解措施 |
 |------|------|----------|
-| OpenCV JNI 版本不兼容 | 无法启动 | 锁定 opencv 4.8.0-0，CI 固定测试 |
+| OpenCV JNI 版本不兼容 | 无法启动 | 锁定 JavaCV 1.5.10（bytedeco 内置 OpenCV），CI 固定测试 |
 | MediaPipe 模型文件缺失 | 虹膜检测失败 | 启动时校验模型完整性，降级为无虹膜模式 |
 | 内存泄漏（JavaFX + OpenCV Mat） | OOM | 使用 try-with-resources，定期调用 Mat.release() |
 | 摄像头被其他程序占用 | 无法初始化 | 提供摄像头释放和重试机制 |
@@ -756,4 +779,4 @@ fatigue-detection/
 
 ---
 
-> **文档结束** · 版本 v2.1 · 2026-07-23 · 项目已完成 · Team Emergency-Food
+> **文档结束** · 版本 v3 · 2026-07-24 · 项目已完成 · Team Emergency-Food

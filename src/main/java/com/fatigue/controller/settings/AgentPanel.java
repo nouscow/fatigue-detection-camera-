@@ -159,15 +159,31 @@ public class AgentPanel implements SettingsPanel {
     @Override
     public PanelSaveResult saveToConfig() {
         AppConfig cfg = AppConfig.getInstance();
+        String newEndpoint = agentEndpoint.getText().trim();
+        String newApiKey = agentApiKey.getText().trim();
+        String newModel = agentModel.getText().trim();
+
         boolean changed = cfg.isAgentEnabled() != agentEnabled.isSelected()
-                || !cfg.getAgentEndpoint().equals(agentEndpoint.getText().trim())
-                || !cfg.getAgentApiKey().equals(agentApiKey.getText().trim())
-                || !cfg.getAgentModel().equals(agentModel.getText().trim());
+                || !cfg.getAgentEndpoint().equals(newEndpoint)
+                || !cfg.getAgentApiKey().equals(newApiKey)
+                || !cfg.getAgentModel().equals(newModel);
 
         cfg.setAgentEnabled(agentEnabled.isSelected());
-        cfg.setAgentEndpoint(agentEndpoint.getText().trim());
-        cfg.setAgentApiKey(agentApiKey.getText().trim());
-        cfg.setAgentModel(agentModel.getText().trim());
+        cfg.setAgentEndpoint(newEndpoint);
+        cfg.setAgentApiKey(newApiKey);
+        cfg.setAgentModel(newModel);
+
+        // 同步持久化到数据库，确保 AgentClient.initialize() 三优先级读取时能获取最新值
+        if (changed && ctx.appConfigRepo() != null) {
+            try {
+                ctx.appConfigRepo().saveAgentConfig(newEndpoint, newApiKey, newModel);
+            } catch (Exception e) {
+                // 数据库不可用时不阻塞保存流程，config.json/secrets.properties 已写入
+                org.slf4j.LoggerFactory.getLogger(AgentPanel.class)
+                        .warn("智能体配置写入数据库失败，降级使用文件配置", e);
+            }
+        }
+
         return new PanelSaveResult(false, changed);
     }
 }

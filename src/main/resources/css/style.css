@@ -549,6 +549,21 @@
     -fx-font-weight: 500;
 }
 
+.agent-close-btn {
+    -fx-background-color: transparent;
+    -fx-text-fill: #9A9AB0;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-cursor: hand;
+    -fx-padding: 0 4 0 4;
+}
+
+.agent-close-btn:hover {
+    -fx-text-fill: #D4351C;
+    -fx-background-color: rgba(212, 53, 28, 0.08);
+    -fx-background-radius: 4;
+}
+
 /* ===== 设置对话框 — 左侧分类栏 ===== */
 .settings-sidebar {
     -fx-background-color: #F0ECF5;
