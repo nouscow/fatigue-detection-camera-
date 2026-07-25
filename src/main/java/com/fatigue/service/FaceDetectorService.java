@@ -5,7 +5,6 @@ import com.fatigue.model.FaceLandmarks;
 import com.fatigue.model.FaceLandmarks.Point;
 import com.fatigue.model.FaceQuality;
 import com.fatigue.service.detection.FaceDetectionModel;
-import com.fatigue.service.detection.SCRFDModel;
 import com.fatigue.util.FileResolver;
 import com.fatigue.util.LandmarkValidator;
 import org.bytedeco.javacv.Frame;
@@ -26,27 +25,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 人脸检测服务 - 协调器模式（OCP 重构版）
+ * 人脸检测服务 - 协调器模式
  *
  * <p>
  * 职责：
  * <ul>
- * <li>主区域检测器：SCRFD 500M（ONNX 端到端人脸检测，支持大角度、精度远超 Haar）</li>
- * <li>关键点引擎：MediaPipe FaceMesh（478 点，供 EAR 计算与质量评估，SCRFD 仅出区域）</li>
- * <li>后备：SCRFD 不可用（模型缺失/下载失败/加载失败）时，自动回退到 MediaPipe + Haar 级联组合</li>
+ * <li>区域检测：Haar 级联分类器（正脸 + 侧面 + 镜像侧面，OpenCV）</li>
+ * <li>关键点引擎：MediaPipe FaceMesh（478 点，供 EAR 计算与质量评估）</li>
  * <li>时序平滑、NMS 去重、质量评估等编排逻辑</li>
  * </ul>
  *
  * <p>
- * 设计要点：区域检测与关键点推理解耦为两个可插拔模型。
- * 区域检测器 {@code detectionModel} 优先用 SCRFD（{@code supportsRegionDetection()=true}）；
- * 关键点引擎 {@code landmarkModel} 始终为 MediaPipe，因为 EAR/质量评估依赖其 478 点。
- * 当 SCRFD 加载失败时 {@code detectionModel} 回退为 {@code landmarkModel}（此时走 Haar 区域检测）。
- * </p>
- *
- * <p>
- * OCP 保证：换用 YOLO-Face → 创建 YoloFaceModel implements FaceDetectionModel，
- * 注入即可，此协调器无需任何修改。
+ * 设计要点：区域检测使用 Haar 级联（稳定可靠），关键点推理使用 MediaPipe FaceMesh。
+ * 两者职责分离，Haar 负责定位人脸区域，MediaPipe 负责精细关键点推理。
  * </p>
  *
  * <p>
@@ -57,11 +48,8 @@ public class FaceDetectorService {
 
     private static final Logger logger = LoggerFactory.getLogger(FaceDetectorService.class);
 
-    /** 可插拔的人脸检测模型（OCP 扩展点）— 负责区域检测（SCRFD 端到端，或 MediaPipe 走 Haar 后备） */
-    private FaceDetectionModel detectionModel;
-
-    /** 关键点引擎 — 始终为 MediaPipe FaceMesh，提供 478 点供 EAR 计算与质量评估使用 */
-    private FaceDetectionModel landmarkModel;
+    /** 关键点引擎 — MediaPipe FaceMesh，提供 478 点供 EAR 计算与质量评估使用 */
+    private final FaceDetectionModel landmarkModel;
 
     /** Haar 级联人脸检测器（用于 detectAll 多人脸检测） */
     private CascadeClassifier faceCascade;
@@ -101,41 +89,19 @@ public class FaceDetectorService {
     private static final int SHARPNESS_REFERENCE_SAMPLES = 30;
 
     /**
-     * 默认构造函数 — SCRFD 作为主区域检测器，MediaPipe FaceMesh 作为关键点引擎。
-     *
-     * <p>
-     * SCRFD 不可用时会自动回退到 MediaPipe + Haar 组合（见 {@link #init()}）。
-     * </p>
+     * 默认构造函数 — 使用 MediaPipe FaceMesh 作为关键点引擎。
      */
     public FaceDetectorService() {
-        this(new com.fatigue.service.detection.SCRFDModel(),
-                new com.fatigue.service.detection.MediaPipeFaceMeshModel());
+        this(new com.fatigue.service.detection.MediaPipeFaceMeshModel());
     }
 
     /**
-     * 构造函数 — 注入可插拔的区域检测器（OCP 扩展点），关键点引擎默认使用 MediaPipe FaceMesh。
+     * 构造函数 — 注入关键点引擎。
      *
-     * <p>
-     * 换用其他区域检测模型（如 YOLO-Face）只需传入不同的 FaceDetectionModel 实现。
-     * </p>
-     *
-     * @param detectionModel
-     *            区域检测器（负责 detectRegions）
-     */
-    public FaceDetectorService(FaceDetectionModel detectionModel) {
-        this(detectionModel, new com.fatigue.service.detection.MediaPipeFaceMeshModel());
-    }
-
-    /**
-     * 构造函数 — 同时注入区域检测器与关键点引擎（OCP 扩展点）。
-     *
-     * @param detectionModel
-     *            区域检测器（负责 detectRegions）
      * @param landmarkModel
      *            关键点引擎（负责 inferLandmarks，提供 EAR 所需的 478 点）
      */
-    public FaceDetectorService(FaceDetectionModel detectionModel, FaceDetectionModel landmarkModel) {
-        this.detectionModel = detectionModel;
+    public FaceDetectorService(FaceDetectionModel landmarkModel) {
         this.landmarkModel = landmarkModel;
     }
 
@@ -145,35 +111,24 @@ public class FaceDetectorService {
      * <p>
      * 加载顺序：
      * <ol>
-     * <li>始终加载关键点引擎（MediaPipe FaceMesh，EAR 需要 478 点）</li>
-     * <li>加载主区域检测器（SCRFD）；若失败，{@code detectionModel} 回退为关键点引擎（走 Haar 区域检测）</li>
-     * <li>加载 Haar 级联（作为后备区域检测器）</li>
+     * <li>加载关键点引擎（MediaPipe FaceMesh，EAR 需要 478 点）</li>
+     * <li>加载 Haar 级联（正脸 + 侧面，用于人脸区域检测）</li>
      * </ol>
      * </p>
      */
     public void init() {
-        // Step 1: 始终加载关键点引擎（EAR 计算与质量评估依赖 MediaPipe 478 点）
+        // Step 1: 加载关键点引擎（EAR 计算与质量评估依赖 MediaPipe 478 点）
         if (!landmarkModel.load()) {
             logger.error("关键点引擎 ({}) 加载失败", landmarkModel.getName());
         } else {
             logger.info("关键点引擎初始化完成: {}", landmarkModel.getName());
         }
 
-        // Step 2: 加载主区域检测器（SCRFD）
-        logger.info("初始化区域检测器 ({})...", detectionModel.getName());
-        if (!detectionModel.load()) {
-            logger.warn("主区域检测器 ({}) 加载失败，回退到 MediaPipe + Haar 组合",
-                    detectionModel.getName());
-            detectionModel = landmarkModel;
-        } else {
-            logger.info("区域检测器初始化完成: {}", detectionModel.getName());
-        }
-
-        // Step 3: 加载 Haar 级联（后备区域检测）
+        // Step 2: 加载 Haar 级联（人脸区域检测）
         loadHaarCascades();
 
-        logger.info("人脸检测服务初始化完成（区域检测={}, 关键点={}）",
-                detectionModel.getName(), landmarkModel.getName());
+        logger.info("人脸检测服务初始化完成（区域检测=Haar 级联, 关键点={}）",
+                landmarkModel.getName());
     }
 
     /**
@@ -198,12 +153,8 @@ public class FaceDetectorService {
     public synchronized List<FaceLandmarks> detectAll(Frame frame) {
         List<FaceLandmarks> results = new ArrayList<>();
 
-        if (detectionModel == null) {
-            return results;
-        }
-
-        // 如果检测模型不提供区域检测（如 MediaPipeFaceMesh），则需要 Haar 级联作为后备
-        if (!detectionModel.supportsRegionDetection() && (faceCascade == null || faceCascade.empty())) {
+        // Haar 级联未加载时无法检测人脸区域
+        if (faceCascade == null || faceCascade.empty()) {
             return results;
         }
 
@@ -230,63 +181,55 @@ public class FaceDetectorService {
         Size minSize = new Size(100, 100);
         Size maxSize = new Size();
         Mat resized = new Mat();
-        Size inputSize = new Size(detectionModel.getInputSize(), detectionModel.getInputSize());
+        Size inputSize = new Size(landmarkModel.getInputSize(), landmarkModel.getInputSize());
 
         try {
             opencv_imgproc.cvtColor(bgr, gray, opencv_imgproc.COLOR_BGR2GRAY);
 
-            // Step 2: 检测人脸区域 — 优先使用深度检测模型（如 SCRFD），回退到 Haar 级联
+            // Step 2: Haar 级联检测人脸区域（正脸 + 侧面 + 镜像侧面）
             List<int[]> allRects = new ArrayList<>();
-            List<int[]> modelRects = detectionModel.detectRegions(gray);
-            if (modelRects != null && !modelRects.isEmpty()) {
-                // 深度检测模型（SCRFD 等）已提供检测结果
-                allRects.addAll(modelRects);
-                logger.info("[诊断] {} 检测到 {} 个区域", detectionModel.getName(), allRects.size());
-            } else {
-                logger.info("[诊断] {} 未检测到区域，回退 Haar 级联", detectionModel.getName());
-                // 回退到 Haar 级联
-                RectVector frontalFaces = new RectVector();
-                RectVector profileFaces = new RectVector();
+            RectVector frontalFaces = new RectVector();
+            RectVector profileFaces = new RectVector();
 
-                // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
-                if (faceCascade != null && !faceCascade.empty()) {
-                    faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
-                } else {
-                    logger.warn("Haar 正脸级联未加载，跳过 Haar 检测");
-                }
-
-                // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
-                if (profileCascade != null && !profileCascade.empty()) {
-                    profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
-
-                    // 水平镜像后再次检测右侧脸：haarcascade_profileface 仅对左侧脸敏感
-                    Mat flipped = new Mat();
-                    opencv_core.flip(gray, flipped, 1);
-                    RectVector flippedFaces = new RectVector();
-                    profileCascade.detectMultiScale(flipped, flippedFaces, 1.1, 3, 0, minSize, maxSize);
-                    for (long i = 0; i < flippedFaces.size(); i++) {
-                        Rect r = flippedFaces.get(i);
-                        // 映射回原图：x = imgW - x - w, y 不变
-                        profileFaces.push_back(new Rect(imgW - r.x() - r.width(), r.y(), r.width(), r.height()));
-                    }
-                    flippedFaces.close();
-                    flipped.release();
-                }
-
-                for (long i = 0; i < frontalFaces.size(); i++) {
-                    Rect r = frontalFaces.get(i);
-                    allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
-                }
-                frontalFaces.close();
-                for (long i = 0; i < profileFaces.size(); i++) {
-                    Rect r = profileFaces.get(i);
-                    allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
-                }
-                frontalFaces.close();
-                profileFaces.close();
+            // 正脸级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
+            if (faceCascade != null && !faceCascade.empty()) {
+                faceCascade.detectMultiScale(gray, frontalFaces, 1.1, 3, 0, minSize, maxSize);
             }
 
+            // 侧面级联检测（minNeighbors=3 兼顾大角度检测与误检控制）
+            if (profileCascade != null && !profileCascade.empty()) {
+                profileCascade.detectMultiScale(gray, profileFaces, 1.1, 3, 0, minSize, maxSize);
+
+                // 水平镜像后再次检测右侧脸：haarcascade_profileface 仅对左侧脸敏感
+                Mat flipped = new Mat();
+                opencv_core.flip(gray, flipped, 1);
+                RectVector flippedFaces = new RectVector();
+                profileCascade.detectMultiScale(flipped, flippedFaces, 1.1, 3, 0, minSize, maxSize);
+                for (long i = 0; i < flippedFaces.size(); i++) {
+                    Rect r = flippedFaces.get(i);
+                    // 映射回原图：x = imgW - x - w, y 不变
+                    profileFaces.push_back(new Rect(imgW - r.x() - r.width(), r.y(), r.width(), r.height()));
+                }
+                flippedFaces.close();
+                flipped.release();
+            }
+
+            for (long i = 0; i < frontalFaces.size(); i++) {
+                Rect r = frontalFaces.get(i);
+                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            }
+            frontalFaces.close();
+            for (long i = 0; i < profileFaces.size(); i++) {
+                Rect r = profileFaces.get(i);
+                allRects.add(new int[]{r.x(), r.y(), r.width(), r.height()});
+            }
+            profileFaces.close();
+
             if (allRects.isEmpty()) {
+                // Haar 级联未检测到人臉
+                if (profileCascade == null) {
+                    logger.warn("[诊断] 本帧无人脸：Haar 级联未检测到人脸");
+                }
                 // 无人脸时重置时序平滑状态
                 smoothedFaceRect = null;
                 prevPitchRatio = Double.NaN;
@@ -847,11 +790,7 @@ public class FaceDetectorService {
      */
     public void release() {
         try {
-            // 释放区域检测器与关键点引擎（二者可能指向同一实例，避免重复释放）
-            if (detectionModel != null) {
-                detectionModel.release();
-            }
-            if (landmarkModel != null && landmarkModel != detectionModel) {
+            if (landmarkModel != null) {
                 landmarkModel.release();
             }
             if (faceCascade != null) {
@@ -870,19 +809,12 @@ public class FaceDetectorService {
 
     /**
      * 运行时重新加载模型。
-     *
-     * <p>
-     * 重新加载关键点引擎与主区域检测器；若主区域检测器加载失败则回退到关键点引擎（Haar 区域检测）。
-     * </p>
      */
     public boolean reloadModel() {
         logger.info("重新加载模型...");
 
-        // 释放旧模型（两者可能同一实例，避免重复释放）
-        if (detectionModel != null) {
-            detectionModel.release();
-        }
-        if (landmarkModel != null && landmarkModel != detectionModel) {
+        // 释放旧的关键点引擎
+        if (landmarkModel != null) {
             landmarkModel.release();
         }
 
@@ -891,56 +823,9 @@ public class FaceDetectorService {
             logger.error("关键点引擎重新加载失败");
         }
 
-        // 重新加载主区域检测器
-        if (!detectionModel.load()) {
-            logger.warn("主区域检测器重新加载失败，回退到 MediaPipe + Haar 组合");
-            detectionModel = landmarkModel;
-        }
-
         loadHaarCascades();
-        logger.info("模型重新加载完成（区域检测={}, 关键点={}）",
-                detectionModel.getName(), landmarkModel.getName());
-        return true;
-    }
-
-    /**
-     * 模型下载完成后热重载区域检测器（SCRFD）。
-     * <p>
-     * 仅当当前区域检测器不支持区域检测（即 init 时 SCRFD 尚未下载完成、已回退到
-     * MediaPipe + Haar 组合）时，尝试重新加载 SCRFD；成功则原子替换为新检测器，
-     * 失败则保持回退。若当前已是 SCRFD（{@code supportsRegionDetection()=true}）则直接跳过。
-     * 由 {@code ModelFileManager} 的初始化完成回调触发（在下载线程执行，本方法自带同步）。
-     * </p>
-     *
-     * @return 是否成功热重载为主检测器
-     */
-    public synchronized boolean reloadDetectionModelIfNeeded() {
-        if (detectionModel != null && detectionModel.supportsRegionDetection()) {
-            logger.debug("区域检测器已为 {}，无需热重载", detectionModel.getName());
-            return false;
-        }
-        logger.info("尝试热重载 SCRFD 区域检测器（下载完成后升级）...");
-        SCRFDModel candidate = new SCRFDModel();
-        if (!candidate.load()) {
-            try {
-                candidate.release();
-            } catch (Exception ignored) {
-                // 释放失败忽略
-            }
-            logger.warn("SCRFD 热重载失败（模型文件可能仍未就绪），保持回退检测器");
-            return false;
-        }
-        // 先加载成功，再原子替换，最后释放旧检测器（避免检测线程 use-after-release）
-        FaceDetectionModel old = this.detectionModel;
-        this.detectionModel = candidate;
-        if (old != null && old != landmarkModel && old != candidate) {
-            try {
-                old.release();
-            } catch (Exception e) {
-                logger.warn("释放旧区域检测器失败", e);
-            }
-        }
-        logger.info("SCRFD 热重载成功，区域检测器升级为 {}", candidate.getName());
+        logger.info("模型重新加载完成（区域检测=Haar 级联, 关键点={}）",
+                landmarkModel.getName());
         return true;
     }
 
@@ -1038,16 +923,25 @@ public class FaceDetectorService {
                     java.nio.file.Files.copy(cascadeFile.toPath(), tempCascade.toPath(),
                             java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     loadFile = tempCascade;
+                    logger.info("Haar 级联已复制到临时目录（非 ASCII 路径）: {}", loadFile.getAbsolutePath());
                 } catch (Exception copyEx) {
                     logger.error("复制 Haar 级联到临时目录失败", copyEx);
                 }
             }
 
+            logger.debug("加载 Haar 正脸级联: {}", loadFile.getAbsolutePath());
             faceCascade = new CascadeClassifier(loadFile.getAbsolutePath());
             if (faceCascade.empty()) {
-                logger.error("Haar 级联文件加载失败");
+                logger.error("Haar 级联文件加载失败（文件存在但 CascadeClassifier 解析失败）: {}",
+                        loadFile.getAbsolutePath());
                 faceCascade = null;
+            } else {
+                logger.info("Haar 正脸级联加载成功");
             }
+        } else {
+            logger.error("Haar 正脸级联文件未找到: {}", cascadeFile.getAbsolutePath());
+            logger.error("请确保 models/haarcascade_frontalface_default.xml 存在于项目目录中");
+            faceCascade = null;
         }
 
         File profileCascadeFile = FileResolver.resolve("models/haarcascade_profileface.xml");
@@ -1063,10 +957,17 @@ public class FaceDetectorService {
                     logger.error("复制侧面级联到临时目录失败", copyEx);
                 }
             }
+            logger.debug("加载 Haar 侧面级联: {}", profileLoadFile.getAbsolutePath());
             profileCascade = new CascadeClassifier(profileLoadFile.getAbsolutePath());
             if (profileCascade.empty()) {
+                logger.error("Haar 侧面级联文件加载失败: {}", profileLoadFile.getAbsolutePath());
                 profileCascade = null;
+            } else {
+                logger.info("Haar 侧面级联加载成功");
             }
+        } else {
+            logger.error("Haar 侧面级联文件未找到: {}", profileCascadeFile.getAbsolutePath());
+            profileCascade = null;
         }
     }
 

@@ -13,14 +13,14 @@
 ## 核心功能
 
 1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
-2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点（人脸区域由 SCRFD 500M 端到端检测器定位）。
+2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点（人脸区域由 Haar 级联分类器定位）。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），低于阈值且持续若干帧时判定为闭眼事件。
 4. **MAR 哈欠检测** — 嘴部纵横比（MAR），阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复。
 5. **头部姿态估计** — 基于 6 个面部参考点比值估计 yaw/pitch/roll。
 6. **虹膜视线追踪** — 利用 MediaPipe 虹膜关键点计算虹膜中心偏移，输出 gazeX/gazeY ∈ [-1,1]。
 7. **多维度疲劳指数** — 综合 EAR + MAR + 头部姿态 + 虹膜多维度加权计算疲劳等级（清醒/轻度/中度/重度）。
 8. **预警弹窗与声音告警** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音（Handler 链模式，可扩展）。
-9. **多人脸检测与监测列表** — SCRFD 500M 端到端人脸检测（主区域检测器）定位人脸区域，MediaPipe Face Mesh 逐脸提取 478 关键点；SCRFD 不可用时自动回退 Haar 级联 + ONNX 逐脸推理。卡片式多脸监测区域实时展示。
+9. **多人脸检测与监测列表** — Haar 级联分类器（正脸 + 侧面 + 镜像）定位人脸区域，MediaPipe Face Mesh 逐脸提取 478 关键点。卡片式多脸监测区域实时展示。
 10. **人脸识别** — ArcFace ONNX 模型提取 512 维 embedding，余弦相似度比对，已识别人脸显示姓名。
 11. **人脸注册与人员管理** — 支持从照片或实时画面注册人脸，设置面板提供人脸库管理 UI。
 12. **遮挡提示** — 区分无人脸、眼部遮挡、画面质量差三种空状态，5 帧防抖机制精准提示。
@@ -28,7 +28,7 @@
 14. **多主题切换** — 10 套主题配色方案（薰衣草暖阳、深海静谧、森林清新等），实时切换。
 15. **自动曝光调节** — 基于 P 控制器 + EMA 平滑，适应不同光照环境。
 16. **数据持久化** — PostgreSQL 16 + H2 文件数据库降级，存储人员、会话与检测记录。
-17. **AI 智能体顾问** — 异步调用 OpenAI 兼容 API，疲劳预警时获取健康建议，工厂模式可扩展。
+17. **AI 智能体顾问** — 当疲劳状态首次进入危险（RED）时，自动向云端 AI 发送当前 EAR、疲劳指数、EAR 趋势等上下文，AI 返回三行建议（状态/风险/建议）显示在界面底部，15 秒自动隐藏。支持 OpenAI 兼容 API（通义千问、文心等），配置三级优先级：数据库 > secrets.properties > config.json，API Key 加密存储。异步调用不阻塞主线程，含"正在思考"动画与错误提示。工厂模式可扩展（`AgentProviderFactory` 接口）。
 18. **数据导出** — 会话记录导出为 CSV 格式，支持按人员筛选。
 19. **会话管理** — 自动关联已识别人员，汇总统计最高疲劳指数、总帧数等。
 20. **审计日志** — 记录 15+ 种事件，输出到独立 audit.log 文件。
@@ -69,7 +69,7 @@
 | 开发语言 | Java | 17 (LTS) | 主语言 |
 | GUI 框架 | JavaFX | 17.0.6 | 桌面界面、CSS 美化、FXML 布局 |
 | 计算机视觉 | JavaCV (OpenCV) | 1.5.10 | 摄像头采集、图像处理 |
-| 模型推理 | ONNX Runtime | 1.17.0 | SCRFD 人脸检测 + Face Mesh 关键点 + ArcFace 人脸识别推理 |
+| 模型推理 | ONNX Runtime | 1.17.0 | Face Mesh 关键点 + ArcFace 人脸识别推理 |
 | 构建工具 | Maven | 3.8+ | 依赖管理、打包（内置 Wrapper） |
 | 日志框架 | SLF4J + Logback | 2.0.13 / 1.5.6 | 结构化日志、文件归档 |
 | 配置序列化 | Gson | 2.11.0 | config.json 读写 |
@@ -121,11 +121,10 @@ FatigueIndex = w1×EAR_score + w2×MAR_score + w3×HeadPose_score + w4×Iris_sco
 
 从 `models/README.md` 获取下载地址，或将以下文件放入 `models/` 目录。程序启动时 `ModelFileManager` 会自动下载缺失的模型（HTTPS，含主源与备源），**通常无需手动操作**：
 
-- `scrfd_500m.onnx` — **SCRFD 500M 端到端人脸检测（主区域检测器，~2.5MB，启动时必下载）**
 - `face_mesh.onnx` — MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
 - `arcface.onnx` — ArcFace 人脸识别（512 维 embedding，可选）
-- `haarcascade_frontalface_default.xml` — Haar 正脸级联（SCRFD 不可用时的区域检测兜底）
-- `haarcascade_profileface.xml` — Haar 侧脸级联（区域检测兜底）
+- `haarcascade_frontalface_default.xml` — Haar 正脸级联（人脸区域检测）
+- `haarcascade_profileface.xml` — Haar 侧脸级联（人脸区域检测）
 
 ### 3. 构建与运行
 
@@ -233,7 +232,7 @@ double earTh = config.getEarThreshold();
 
 - **P1 人脸识别二次启动失效**：根因为识别路径"静默跳过"（`validateFaceFeatures` 过严 / `embedding` 提取失败，且旧代码无 INFO 日志），已通过方案 A–E 修复并合入分支 `fix/face-recognition-restart`，待可编译环境回归 `mvn test` 与 PR 评审。详见 [docs/diagnosis-face-recognition-restart.md](docs/diagnosis-face-recognition-restart.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 - **H2 `AUTO_SERVER` 锁风险消除**：数据库降级 URL 已移除 `AUTO_SERVER=TRUE`（见上节 `database.fallbackUrl`）。
-- **SCRFD 500M 接入为主区域检测器**：`SCRFDModel` 实现 `FaceDetectionModel` 接口，`FaceDetectorService` 默认以 SCRFD 做区域检测，关键点仍由 MediaPipe Face Mesh（478 点）提供；`scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo），加载失败时自动回退 MediaPipe + Haar 级联，系统始终可用；若启动时模型尚未下载完（已回退 Haar），下载完成后 `FaceDetectorService` 会自动热重载为主检测器，**无需重启**。详见 [docs/系统设计说明书_疲劳监测系统.md](docs/系统设计说明书_疲劳监测系统.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+- **SCRFD 500M 已移除，统一使用 Haar 级联检测**：SCRFD 模型文件（2.5MB）与代码的输出格式解析不匹配（`session.run()` 成功但 `decodeOutputs()` 始终返回空候选），作为课程项目不再投入调试。已移除 `SCRFDModel.java` 及所有 SCRFD 相关配置，区域检测统一使用 Haar 级联分类器（正脸 + 侧面 + 镜像侧面）。详见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## 目录结构
 

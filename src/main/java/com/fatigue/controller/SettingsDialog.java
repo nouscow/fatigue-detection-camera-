@@ -47,7 +47,7 @@ public class SettingsDialog {
      * 显示设置对话框（兼容旧调用，无人脸识别）。
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService) {
-        return show(owner, faceDetectorService, null, null, null);
+        return show(owner, faceDetectorService, null, null, null, null);
     }
 
     /**
@@ -62,7 +62,7 @@ public class SettingsDialog {
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
             PersonRegistry personRegistry) {
-        return show(owner, faceDetectorService, personRegistry, null, null);
+        return show(owner, faceDetectorService, personRegistry, null, null, null);
     }
 
     /**
@@ -79,7 +79,7 @@ public class SettingsDialog {
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
             PersonRegistry personRegistry, AgentClient agentClient) {
-        return show(owner, faceDetectorService, personRegistry, agentClient, null);
+        return show(owner, faceDetectorService, personRegistry, agentClient, null, null);
     }
 
     /**
@@ -95,11 +95,19 @@ public class SettingsDialog {
      *            云端智能体客户端（可为 null，配置变更时用于重载）
      * @param dbManager
      *            数据库管理器（可为 null，个人档案面板使用）
+     * @param appConfigRepo
+     *            配置仓储（可为 null，智能体面板用于持久化 agent 配置到数据库）
      */
     public static boolean show(javafx.stage.Stage owner, FaceDetectorService faceDetectorService,
-            PersonRegistry personRegistry, AgentClient agentClient, DatabaseManager dbManager) {
+            PersonRegistry personRegistry, AgentClient agentClient, DatabaseManager dbManager,
+            com.fatigue.db.AppConfigRepository appConfigRepo) {
 
-        SettingsContext ctx = new SettingsContext(owner, faceDetectorService, personRegistry, dbManager);
+        // 如果外部未传入但 dbManager 可用，自动创建 AppConfigRepository
+        if (appConfigRepo == null && dbManager != null && dbManager.isInitialized()) {
+            appConfigRepo = new com.fatigue.db.AppConfigRepository(dbManager);
+        }
+
+        SettingsContext ctx = new SettingsContext(owner, faceDetectorService, personRegistry, dbManager, appConfigRepo);
 
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("设置");
