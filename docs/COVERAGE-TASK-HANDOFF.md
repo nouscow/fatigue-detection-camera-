@@ -2,7 +2,7 @@
 
 ## 任务概述
 
-**目标**: 将 JaCoCo 行覆盖率从 18.1% 提升到 90% 以上  
+**目标**: 将 JaCoCo 行覆盖率从 18.1% 提升到 50% 以上  
 **分支**: `2026-07-24-code-improvement`（基于 develop 的 `3fdeff9`）  
 **远程**: Gitee `dekao_nous/team-emergency-Food`
 

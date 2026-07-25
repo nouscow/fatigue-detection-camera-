@@ -103,6 +103,16 @@ public class SettingsDialogTest {
     @TestMethodOrder(OrderAnnotation.class)
     class SelectCategoryTest {
 
+        @BeforeEach
+        void checkJavaFX() {
+            try {
+                new javafx.scene.control.Label("test");
+                new javafx.scene.layout.StackPane();
+            } catch (Throwable t) {
+                Assumptions.assumeTrue(false, "JavaFX Toolkit 不可用，跳过");
+            }
+        }
+
         @SuppressWarnings("unchecked")
         private void invokeSelectCategory(String category, Map<String, javafx.scene.Node> panels,
                 StackPane contentArea, Map<String, Label> categoryLabels) throws Exception {

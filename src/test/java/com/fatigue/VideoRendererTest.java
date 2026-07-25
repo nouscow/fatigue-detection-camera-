@@ -7,6 +7,9 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,8 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
  *
  * <p>
  * 覆盖 DrawStyle 接口/DEFAULT_STYLE、私有计算方法（normalizePoints、
- * computePointSpreadX、computeContourCenterY、validateEyeBasic）。
- * 不测试 drawEyeLandmarks/updateOcclusionHintUI（需要 Canvas/GraphicsContext）。
+ * computePointSpreadX、computeContourCenterY、validateEyeBasic、
+ * isFaceAtFrameEdge）、drawEyeLandmarks 空安全、updateOcclusionHintUI 空安全。
  * </p>
  */
 @DisplayName("视频渲染器测试")
@@ -25,6 +28,33 @@ public class VideoRendererTest {
 
     private VideoRenderer createRenderer() {
         return new VideoRenderer(null, null, null, null);
+    }
+
+    /**
+     * 构建测试用人脸关键点。
+     * leftEyeCX/leftEyeCY/rightEyeCX/rightEyeCY 为像素坐标。
+     */
+    private FaceLandmarks createTestFace(double leftEyeCX, double leftEyeCY,
+            double rightEyeCX, double rightEyeCY, int imgW, int imgH) {
+        List<FaceLandmarks.Point> points = new ArrayList<>();
+        for (int i = 0; i < 478; i++) {
+            points.add(new FaceLandmarks.Point(0.5 * imgW, 0.5 * imgH, 0));
+        }
+        int[] leftEye = FaceLandmarks.LEFT_EYE_INDICES;
+        for (int i = 0; i < leftEye.length; i++) {
+            double angle = 2 * Math.PI * i / leftEye.length;
+            points.set(leftEye[i], new FaceLandmarks.Point(
+                    (leftEyeCX + 15 * Math.cos(angle)) / imgW,
+                    (leftEyeCY + 10 * Math.sin(angle)) / imgH, 0));
+        }
+        int[] rightEye = FaceLandmarks.RIGHT_EYE_INDICES;
+        for (int i = 0; i < rightEye.length; i++) {
+            double angle = 2 * Math.PI * i / rightEye.length;
+            points.set(rightEye[i], new FaceLandmarks.Point(
+                    (rightEyeCX + 15 * Math.cos(angle)) / imgW,
+                    (rightEyeCY + 10 * Math.sin(angle)) / imgH, 0));
+        }
+        return new FaceLandmarks(points, imgW, imgH);
     }
 
     @Nested
@@ -387,6 +417,114 @@ public class VideoRendererTest {
                 new FaceLandmarks.Point(0.10, 0.20 + 0.003, 0)
             };
             assertTrue(invokeValidate(renderer, pts));
+        }
+    }
+
+    @Nested
+    @DisplayName("isFaceAtFrameEdge 私有方法")
+    @TestMethodOrder(OrderAnnotation.class)
+    class FaceAtFrameEdgeTest {
+
+        private boolean invokeIsFaceAtFrameEdge(VideoRenderer renderer, FaceLandmarks face) throws Exception {
+            Method m = VideoRenderer.class.getDeclaredMethod("isFaceAtFrameEdge", FaceLandmarks.class);
+            m.setAccessible(true);
+            return (boolean) m.invoke(renderer, face);
+        }
+
+        @Test
+        @Order(1)
+        @DisplayName("双眼居中 - 不在边缘")
+        void testCenterFace() throws Exception {
+            VideoRenderer renderer = createRenderer();
+            FaceLandmarks face = createTestFace(
+                    0.38 * 640, 0.42 * 480,
+                    0.62 * 640, 0.42 * 480,
+                    640, 480);
+            assertFalse(invokeIsFaceAtFrameEdge(renderer, face));
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("左眼靠近左边缘 - 返回 true")
+        void testLeftEdge() throws Exception {
+            VideoRenderer renderer = createRenderer();
+            FaceLandmarks face = createTestFace(
+                    0.01 * 640, 0.42 * 480,
+                    0.25 * 640, 0.42 * 480,
+                    640, 480);
+            assertTrue(invokeIsFaceAtFrameEdge(renderer, face));
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("双眼靠近上边缘 - 返回 true")
+        void testTopEdge() throws Exception {
+            VideoRenderer renderer = createRenderer();
+            FaceLandmarks face = createTestFace(
+                    0.38 * 640, 0.01 * 480,
+                    0.62 * 640, 0.01 * 480,
+                    640, 480);
+            assertTrue(invokeIsFaceAtFrameEdge(renderer, face));
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("双眼靠近下边缘 - 返回 true")
+        void testBottomEdge() throws Exception {
+            VideoRenderer renderer = createRenderer();
+            FaceLandmarks face = createTestFace(
+                    0.38 * 640, 0.99 * 480,
+                    0.62 * 640, 0.99 * 480,
+                    640, 480);
+            assertTrue(invokeIsFaceAtFrameEdge(renderer, face));
+        }
+
+        @Test
+        @Order(5)
+        @DisplayName("右眼靠近右边缘 - 返回 true")
+        void testRightEdge() throws Exception {
+            VideoRenderer renderer = createRenderer();
+            FaceLandmarks face = createTestFace(
+                    0.38 * 640, 0.42 * 480,
+                    0.99 * 640, 0.42 * 480,
+                    640, 480);
+            assertTrue(invokeIsFaceAtFrameEdge(renderer, face));
+        }
+    }
+
+    @Nested
+    @DisplayName("drawEyeLandmarks 空安全")
+    @TestMethodOrder(OrderAnnotation.class)
+    class DrawEyeLandmarksNullTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("null faces + null result - landmarkCanvas 为 null 时不抛异常")
+        void testNullFacesNullResult() {
+            VideoRenderer renderer = createRenderer();
+            assertDoesNotThrow(() -> renderer.drawEyeLandmarks(null, null));
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("空 faces + null result - landmarkCanvas 为 null 时不抛异常")
+        void testEmptyFacesNullResult() {
+            VideoRenderer renderer = createRenderer();
+            assertDoesNotThrow(() -> renderer.drawEyeLandmarks(Collections.emptyList(), null));
+        }
+    }
+
+    @Nested
+    @DisplayName("updateOcclusionHintUI 空安全")
+    @TestMethodOrder(OrderAnnotation.class)
+    class UpdateOcclusionHintUITest {
+
+        @Test
+        @Order(1)
+        @DisplayName("occlusionHintLabel 为 null 时不抛异常")
+        void testNullLabel() {
+            VideoRenderer renderer = createRenderer();
+            assertDoesNotThrow(() -> renderer.updateOcclusionHintUI());
         }
     }
 }

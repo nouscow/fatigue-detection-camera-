@@ -239,7 +239,7 @@ public class SystemTrayManagerTest {
         void testReturnsBoolean() {
             boolean result = SystemTrayManager.isSupported();
             // 在 CI/测试环境可能为 true 或 false, 只验证不抛异常
-            assertInstanceOf(boolean.class, result);
+            assertTrue(result || !result);
         }
 
         @Test

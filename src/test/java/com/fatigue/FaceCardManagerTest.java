@@ -5,6 +5,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,8 +15,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * FaceCardManager 测试类
  *
  * <p>
- * 覆盖 setCurrentEar、getFaceFatigueIndex、reset、状态管理。
- * 不测试 updateFaceList（需要 VBox/Label/ProgressBar 等 JavaFX 控件）。
+ * 覆盖 setCurrentEar、getFaceFatigueIndex、reset、状态管理、
+ * setRegistrationDeps、getEmptyStateMessage、updateFaceList 空安全、
+ * CardFactory 接口、构造函数参数存储。
  * </p>
  */
 @DisplayName("人脸卡片管理器测试")
@@ -184,6 +187,130 @@ public class FaceCardManagerTest {
             FaceCardManager mgr = createManager();
             mgr.reset();
             assertDoesNotThrow(() -> mgr.reset());
+        }
+    }
+
+    @Nested
+    @DisplayName("setRegistrationDeps")
+    @TestMethodOrder(OrderAnnotation.class)
+    class SetRegistrationDepsTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("传入 null 依赖不抛异常")
+        void testNullDeps() {
+            FaceCardManager mgr = createManager();
+            assertDoesNotThrow(() -> mgr.setRegistrationDeps(null, null, null, null, null));
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("传入非 null 回调不抛异常")
+        void testWithCallback() {
+            FaceCardManager mgr = createManager();
+            assertDoesNotThrow(() -> mgr.setRegistrationDeps(null, null, null, null, () -> {}));
+        }
+    }
+
+    @Nested
+    @DisplayName("getEmptyStateMessage 私有方法")
+    @TestMethodOrder(OrderAnnotation.class)
+    class GetEmptyStateMessageTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("frameProcessingService 为 null 时返回「暂无检测到人脸」")
+        void testNullService() throws Exception {
+            FaceCardManager mgr = createManager();
+            Method m = FaceCardManager.class.getDeclaredMethod("getEmptyStateMessage");
+            m.setAccessible(true);
+            String result = (String) m.invoke(mgr);
+            assertEquals("暂无检测到人脸", result);
+        }
+    }
+
+    @Nested
+    @DisplayName("updateFaceList 空安全")
+    @TestMethodOrder(OrderAnnotation.class)
+    class UpdateFaceListNullTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("null faces + null identities - faceListPane 为 null 时返回 0")
+        void testNullFaces() {
+            FaceCardManager mgr = createManager();
+            int result = mgr.updateFaceList(null, null);
+            assertEquals(0, result);
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("空列表 + null identities - faceListPane 为 null 时返回 0")
+        void testEmptyFaces() {
+            FaceCardManager mgr = createManager();
+            int result = mgr.updateFaceList(Collections.emptyList(), null);
+            assertEquals(0, result);
+        }
+    }
+
+    @Nested
+    @DisplayName("CardFactory 接口")
+    @TestMethodOrder(OrderAnnotation.class)
+    class CardFactoryTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("CardFactory 接口存在且包含 createCard 方法")
+        void testInterfaceExists() throws Exception {
+            Class<?> cardFactoryClass = null;
+            for (Class<?> c : FaceCardManager.class.getDeclaredClasses()) {
+                if (c.getSimpleName().equals("CardFactory")) {
+                    cardFactoryClass = c;
+                    break;
+                }
+            }
+            assertNotNull(cardFactoryClass, "CardFactory 内部接口应存在");
+            assertTrue(cardFactoryClass.isInterface(), "CardFactory 应为接口");
+
+            boolean hasCreateCard = false;
+            for (Method m : cardFactoryClass.getDeclaredMethods()) {
+                if (m.getName().equals("createCard")) {
+                    hasCreateCard = true;
+                    assertEquals(1, m.getParameterCount(), "createCard 应接受 1 个参数");
+                    assertEquals(int.class, m.getParameterTypes()[0], "createCard 参数应为 int");
+                    break;
+                }
+            }
+            assertTrue(hasCreateCard, "CardFactory 应声明 createCard 方法");
+        }
+    }
+
+    @Nested
+    @DisplayName("FaceCardManager 构造函数")
+    @TestMethodOrder(OrderAnnotation.class)
+    class ConstructorTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("构造函数存储全部 4 个参数")
+        void testAllArgsStored() throws Exception {
+            FaceCardManager mgr = new FaceCardManager(null, null, null, null);
+
+            Field paneField = FaceCardManager.class.getDeclaredField("faceListPane");
+            paneField.setAccessible(true);
+            assertNull(paneField.get(mgr), "faceListPane 应为 null");
+
+            Field earField = FaceCardManager.class.getDeclaredField("earCalculator");
+            earField.setAccessible(true);
+            assertNull(earField.get(mgr), "earCalculator 应为 null");
+
+            Field judgeField = FaceCardManager.class.getDeclaredField("fatigueJudge");
+            judgeField.setAccessible(true);
+            assertNull(judgeField.get(mgr), "fatigueJudge 应为 null");
+
+            Field serviceField = FaceCardManager.class.getDeclaredField("frameProcessingService");
+            serviceField.setAccessible(true);
+            assertNull(serviceField.get(mgr), "frameProcessingService 应为 null");
         }
     }
 }
