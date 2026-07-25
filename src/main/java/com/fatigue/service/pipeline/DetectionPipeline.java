@@ -109,9 +109,6 @@ public class DetectionPipeline {
     /** 人脸位置偏移触发立即识别的阈值（相对于脸宽） */
     private static final double BBOX_POSITION_CHANGE_THRESHOLD = 0.20;
 
-    /** 单次异步识别最多处理的人脸数量（性能优化，优先识别质量最高的人脸） */
-    private static final int MAX_FACES_TO_RECOGNIZE = 3;
-
     /** 空间匹配距离阈值（归一化坐标，用于跨帧身份绑定） */
     private static final double SPATIAL_MATCH_THRESHOLD = 0.15;
 
@@ -133,6 +130,20 @@ public class DetectionPipeline {
 
     /** 下一个可分配的 faceId（单调递增，保证唯一性） */
     private int nextFaceId = 0;
+
+    // ========== Phase 2: 逐脸 EAR 信号处理 ==========
+
+    /** 逐脸 EAR 信号处理器（key = faceId） */
+    private final Map<Integer, PerFaceEarProcessor> perFaceEarProcessors = new HashMap<>();
+
+    /** 逐脸疲劳状态评估（key = faceId） */
+    private final Map<Integer, PerFaceFatigueState> perFaceFatigueStates = new HashMap<>();
+
+    /** [Fix #1] 漏检保活阈值：超过此帧数不出现才销毁 processor（约 0.7 秒 @30fps） */
+    private static final int PROCESSOR_MAX_MISSED = 20;
+
+    /** [Fix #7] 跟踪主脸 faceId，切换时重置 FatigueJudge 自适应状态 */
+    private int lastBestFaceId = -1;
 
     /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
     private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
@@ -232,6 +243,77 @@ public class DetectionPipeline {
                 assignFaceIds(faces);
             }
 
+            // Step 2c: 逐脸 EAR 信号处理 + 疲劳评估（Phase 2）
+            if (faces != null && !faces.isEmpty() && AppConfig.getInstance().isPerFaceEarEnabled()) {
+                double fallbackThreshold = AppConfig.getInstance().getEarThreshold();
+                int windowSize = AppConfig.getInstance().getWindowSize();
+
+                // 当前帧活跃 faceId 集合
+                Set<Integer> currIds = new HashSet<>();
+                for (FaceLandmarks f : faces) currIds.add(f.getFaceId());
+
+                // [Fix #2] 检测上一帧存在但本帧消失的 faceId，调用 onFaceLost
+                for (FaceLandmarks prevFace : previousFrameFaces) {
+                    int prevId = prevFace.getFaceId();
+                    if (!currIds.contains(prevId)) {
+                        PerFaceEarProcessor earProc = perFaceEarProcessors.get(prevId);
+                        if (earProc != null) earProc.onFaceLost();
+                        PerFaceFatigueState fatState = perFaceFatigueStates.get(prevId);
+                        if (fatState != null) fatState.onFaceLost();
+                    }
+                }
+
+                // 逐脸信号处理
+                for (FaceLandmarks face : faces) {
+                    int faceId = face.getFaceId();
+
+                    PerFaceEarProcessor earProc = perFaceEarProcessors
+                        .computeIfAbsent(faceId, k -> new PerFaceEarProcessor());
+                    PerFaceFatigueState fatState = perFaceFatigueStates
+                        .computeIfAbsent(faceId, k -> new PerFaceFatigueState(windowSize));
+
+                    // 无状态 EAR 计算（EarCalculator.calculateAverageEar 是纯函数）
+                    double rawEar = earCalculator.calculateAverageEar(face);
+                    boolean earValid = rawEar >= 0;
+
+                    // 有状态信号处理（尖峰抑制 + 最小值滤波）
+                    // process() 内部自动重置 missedFrames
+                    double processedEar = earProc.process(rawEar, earValid);
+
+                    // 自适应基线更新
+                    if (earValid && processedEar >= fallbackThreshold) {
+                        earProc.updateBaseline(processedEar);
+                    }
+                    double calibratedThreshold = earProc.getCalibratedThreshold(fallbackThreshold);
+
+                    // [Fix #9] 逐脸 confidence 计算
+                    double confidence = computeFaceConfidence(face, earValid);
+
+                    // 疲劳评估（update 内部自动重置 missedFrames）
+                    fatState.update(processedEar, calibratedThreshold, confidence);
+
+                    // 写回 FaceLandmarks
+                    face.setCurrentEar(processedEar);
+                    face.setEarValid(earValid);
+                    face.setFatigueIndex(fatState.getFatigueIndex());
+                    face.setFatigueState(fatState.getCurrentState());
+                }
+
+                // [Fix #1] Grace period 清理：不立即删除，累加 missedFrames
+                for (Map.Entry<Integer, PerFaceEarProcessor> e : perFaceEarProcessors.entrySet()) {
+                    if (!currIds.contains(e.getKey())) {
+                        e.getValue().incrementMissedFrames();
+                    }
+                }
+                for (Map.Entry<Integer, PerFaceFatigueState> e : perFaceFatigueStates.entrySet()) {
+                    if (!currIds.contains(e.getKey())) {
+                        e.getValue().incrementMissedFrames();
+                    }
+                }
+                perFaceEarProcessors.entrySet().removeIf(e -> e.getValue().getMissedFrames() > PROCESSOR_MAX_MISSED);
+                perFaceFatigueStates.entrySet().removeIf(e -> e.getValue().getMissedFrames() > PROCESSOR_MAX_MISSED);
+            }
+
             // Step 3: 无人脸处理 — 注入伪睁眼EAR，执行平滑+疲劳判定后返回
             if (faces == null || faces.isEmpty()) {
                 noFaceFrameCount++;
@@ -246,6 +328,17 @@ public class DetectionPipeline {
             // Step 4: 选取最佳质量的人脸
             FaceLandmarks bestFace = selectBestFace(faces);
             noFaceFrameCount = 0;
+
+            // [Fix #7] 主脸切换时重置 FatigueJudge 的自适应状态
+            // 避免 A 和 B 交替喂数据导致基线收敛到两人均值
+            int bestFaceId = bestFace.getFaceId();
+            if (bestFaceId != lastBestFaceId && lastBestFaceId >= 0) {
+                logger.info("主脸切换: faceId {} → {}, 重置 EAR 自适应状态", lastBestFaceId, bestFaceId);
+                earCalculator.resetBaseline();
+                earCalculator.resetSpikeState();
+                earHistory.clear(); // 最小值滤波窗口也重置
+            }
+            lastBestFaceId = bestFaceId;
 
             // Step 5: EAR计算
             double rawEar = earCalculator.calculateAverageEar(bestFace);
@@ -354,10 +447,8 @@ public class DetectionPipeline {
                 // 按质量排序：优先识别质量最高的人脸（ordinal 越小质量越高）
                 facesToRecognize.sort(Comparator.comparingInt(idx -> faces.get(idx).getQuality().ordinal()));
 
-                // 限制单次识别数量（性能优化）
-                if (facesToRecognize.size() > MAX_FACES_TO_RECOGNIZE) {
-                    facesToRecognize = facesToRecognize.subList(0, MAX_FACES_TO_RECOGNIZE);
-                }
+                // Phase 3: 移除 MAX_FACES_TO_RECOGNIZE 硬截断，所有需要识别的人脸都处理
+                // 质量排序保留，确保高质量人脸优先
 
                 // 提交异步识别任务
                 if (!facesToRecognize.isEmpty() && !recognitionInProgress) {
@@ -377,11 +468,12 @@ public class DetectionPipeline {
                     }
 
                     recognitionExecutor.submit(() -> {
+                        long startMs = System.currentTimeMillis();
                         try {
                             logger.info("异步识别任务开始, 总人脸={}, 本次识别={}", facesSnapshot.size(), facesToRecognizeFinal.size());
                             Map<Integer, Person> newIdentities = new HashMap<>();   // faceId → Person
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();  // faceId → embedding
-                            // 为所有人脸提取 embedding（供注册功能使用，不受识别数量限制）
+                            // 为所有人脸提取 embedding（供注册功能使用）
                             for (int i = 0; i < facesSnapshot.size(); i++) {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
@@ -389,7 +481,7 @@ public class DetectionPipeline {
                                     facesSnapshot.get(i).setFaceEmbedding(embedding);
                                 }
                             }
-                            // 只对需要识别的人脸做身份匹配（性能优化：最多3张）
+                            // 对需要识别的人脸做身份匹配
                             for (int i : facesToRecognizeFinal) {
                                 float[] embedding = newEmbeddings.get(faceIdSnapshot[i]);
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
@@ -401,6 +493,9 @@ public class DetectionPipeline {
                             asyncEmbeddings.set(newEmbeddings);
                             // 存储快照用于跨帧空间匹配
                             lastRecognizedSnapshot = facesSnapshot;
+                            long elapsedMs = System.currentTimeMillis() - startMs;
+                            logger.info("异步识别完成: 耗时={}ms, 总人脸={}, 本次识别={}",
+                                    elapsedMs, facesSnapshot.size(), facesToRecognizeFinal.size());
                         } catch (Exception e) {
                             logger.error("异步人脸识别异常", e);
                         } finally {
@@ -535,6 +630,29 @@ public class DetectionPipeline {
                 confidence = 0.3;
                 break;
         }
+        if (!earValid) {
+            confidence = Math.min(confidence, 0.4);
+        }
+        return confidence;
+    }
+
+    /**
+     * [Fix #9] 逐脸 confidence 计算。
+     *
+     * <p>与主脸的 computeConfidence 使用相同的质量→置信度映射，
+     * 但作为独立方法以便未来逐脸处理链路独立演化。</p>
+     *
+     * @param face     人脸对象
+     * @param earValid EAR 是否有效
+     * @return 0.0-1.0 的置信度值
+     */
+    private double computeFaceConfidence(FaceLandmarks face, boolean earValid) {
+        double confidence = switch (face.getQuality()) {
+            case HIGH -> 1.0;
+            case MEDIUM -> 0.8;
+            case LOW -> 0.6;
+            default -> 0.3;
+        };
         if (!earValid) {
             confidence = Math.min(confidence, 0.4);
         }
@@ -771,6 +889,10 @@ public class DetectionPipeline {
         previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
         nextFaceId = 0;
+        // Phase 2: 逐脸处理状态
+        perFaceEarProcessors.clear();
+        perFaceFatigueStates.clear();
+        lastBestFaceId = -1;
     }
 
     /**

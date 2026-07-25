@@ -266,12 +266,23 @@ public class FaceCardManager {
 
             double faceFatigueIndex;
             double displayEar = -1;
+            FatigueState faceState;
 
             if (fi == 0) {
+                // 主脸：始终使用 PipelineResult 的全局数据（FatigueJudge 主脸链路）
                 faceFatigueIndex = fatigueJudge.getFatigueIndex();
                 displayEar = currentSmoothedEar;
                 faceEarHistories.computeIfAbsent(faceId, k -> new LinkedList<>());
+                double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
+                double redThreshold = AppConfig.getInstance().getFatigueRed();
+                faceState = FatigueState.fromIndex(faceFatigueIndex, yellowThreshold, redThreshold);
+            } else if (AppConfig.getInstance().isPerFaceEarEnabled()) {
+                // [Phase 2] 非主脸：直接从 FaceLandmarks 读取（Pipeline 已处理）
+                displayEar = face.getCurrentEar();
+                faceFatigueIndex = face.getFatigueIndex();
+                faceState = face.getFatigueState();
             } else {
+                // fallback：当前的裸滑窗逻辑（保留不删）
                 double avgEar = earCalculator.calculateAverageEar(face);
                 displayEar = avgEar;
                 boolean faceEarValid = (avgEar >= 0);
@@ -286,19 +297,11 @@ public class FaceCardManager {
                 }
                 long closedFrames = history.stream().filter(b -> b).count();
                 faceFatigueIndex = history.isEmpty() ? 0.0 : (double) closedFrames / history.size() * 100.0;
+                double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
+                double redThreshold = AppConfig.getInstance().getFatigueRed();
+                faceState = FatigueState.fromIndex(faceFatigueIndex, yellowThreshold, redThreshold);
             }
             faceFatigueIndices.put(faceId, faceFatigueIndex);
-
-            double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
-            double redThreshold = AppConfig.getInstance().getFatigueRed();
-            FatigueState faceState;
-            if (faceFatigueIndex >= redThreshold) {
-                faceState = FatigueState.RED;
-            } else if (faceFatigueIndex >= yellowThreshold) {
-                faceState = FatigueState.YELLOW;
-            } else {
-                faceState = FatigueState.NORMAL;
-            }
 
             FaceCardHolder holder = faceCardHolders.get(faceId);
             if (holder == null) {
