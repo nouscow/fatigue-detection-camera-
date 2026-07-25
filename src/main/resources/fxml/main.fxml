@@ -99,7 +99,9 @@
             <HBox fx:id="agentAdviceBar" styleClass="agent-advice-bar" alignment="CENTER_LEFT" spacing="8" visible="false" managed="false">
                 <padding><Insets top="6" right="12" bottom="6" left="12"/></padding>
                 <Label text="💡" styleClass="agent-advice-icon"/>
-                <Label fx:id="agentAdviceLabel" text="" styleClass="agent-advice-text" wrapText="true"/>
+                <ProgressIndicator fx:id="agentThinkingIndicator" visible="false" managed="false" prefWidth="16" prefHeight="16"/>
+                <Label fx:id="agentAdviceLabel" text="" styleClass="agent-advice-text" wrapText="true" HBox.hgrow="ALWAYS"/>
+                <Button fx:id="agentCloseBtn" text="×" styleClass="agent-close-btn" visible="false" managed="false"/>
             </HBox>
 
             <HBox styleClass="status-bar" alignment="CENTER_LEFT" spacing="12">

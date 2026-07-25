@@ -55,7 +55,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
     @Override
     public boolean load() {
-        // 关键点引擎始终使用 FaceMesh 模型，不受 config.json 中 model.path（SCRFD）影响
+        // 关键点引擎始终使用 FaceMesh 模型
         File modelFile = FileResolver.resolve(MODEL_PATH);
         if (!modelFile.exists()) {
             logger.error("FaceMesh 模型文件未找到: {}", modelFile.getAbsolutePath());

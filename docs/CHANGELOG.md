@@ -6,6 +6,83 @@
 ---
 ## 2026-07-24 · v3 方案拟定
 
+## 2026-07-25 — refactor: 移除 SCRFD 500M，统一使用 Haar 级联检测
+
+### 背景
+
+SCRFD 500M 模型文件（2.5MB）与代码的输出格式解析不匹配。`session.run()` 成功但 `decodeOutputs()` 始终返回空候选（9 个输出张量名称为数字如 443/468/493，与代码预期的 cls/reg/kps 通道数分类逻辑不符）。经多轮调试（归一化方式调整、阈值降低、诊断日志注入）确认模型/代码不匹配无法短期修复，作为课程项目决定移除 SCRFD，区域检测统一使用已稳定工作的 Haar 级联。
+
+### 改动
+
+- **删除 `SCRFDModel.java`**（~530 行）：SCRFD 500M 人脸检测实现
+- **重构 `FaceDetectorService.java`**：移除 `detectionModel` 字段及所有 SCRFD 相关逻辑，Haar 级联从"后备"升级为唯一区域检测器，构造函数/`init()`/`detectAll()`/`release()`/`reloadModel()` 全面简化
+- **删除 `reloadDetectionModelIfNeeded()`**：SCRFD 热重载机制不再需要
+- **清理 `MainController.java`**：删除 SCRFD 下载完成回调注册
+- **清理 `ModelFileManager.java`**：删除 `SCRFD_URL_PRIMARY`/`SCRFD_URL_ZOO` 常量和 `scrfd_500m.onnx` 模型条目
+- **更新 `Launcher.java`**：注释中移除 SCRFD 描述
+- **更新 `config.json`**：`model.path` 从 `scrfd_500m.onnx` 改为 `face_mesh.onnx`
+- **更新 `.gitignore`**：移除 `models/scrfd_500m.onnx` 行
+- **同步 README.md**：所有 SCRFD 描述替换为 Haar 级联
+
+### 保留
+
+- `models/scrfd_500m.onnx` 物理文件保留（可能将来修复），仅从代码中移除引用
+- `FaceDetectionModel.java` 接口保留（`MediaPipeFaceMeshModel` 仍实现它）
+
+---
+
+## 2026-07-25 — fix: P0 三缺陷修复（智能体配置/反馈/会话关联）
+
+分支：`fix/p0-agent-session-bugs`
+
+### Bug 7：AI 模型切换功能实际无效
+
+**根因**：`AgentPanel.saveToConfig()` 只写入 config.json + secrets.properties，但 `AgentClient.initialize()` 优先读数据库（DB > secrets > config.json）。设置面板从未调用 `AppConfigRepository.saveAgentConfig()` 持久化到数据库，用户修改被静默忽略。
+
+**修复**：
+- `SettingsContext` 新增 `AppConfigRepository` 字段
+- `SettingsDialog.show()` 自动从 `dbManager` 创建 `AppConfigRepository` 传入 context
+- `AgentPanel.saveToConfig()` 在配置变更时同步调用 `saveAgentConfig()` 写入数据库
+
+### Bug 8：云端智能体接入无用户提示
+
+**根因**：5 个子问题——无连接状态指示、无"正在思考"反馈、adviceBar 易被忽略、错误信息 10 秒消失无重试、正常模式下 `currentFaces` 始终为空列表导致智能体永不触发。
+
+**修复**：
+- `AgentAdvisor` 新增 `showThinking()` 方法（ProgressIndicator 旋转动画）+ 淡入动画 + 错误持久显示（需手动关闭）
+- `AgentClient` 新增 `onRequestStarted` 回调，异步请求开始前通知 UI
+- `MainController` 新增 `latestFaces` 字段，processFrame 中实时更新，`setOnRedTrigger` 回调使用它替代 `Collections.emptyList()`
+- `main.fxml` 新增 ProgressIndicator + 关闭按钮
+- `style.css` 新增 `.agent-close-btn` 样式
+
+### Bug 10：人员档案的历史会话功能无效
+
+**根因**：`startNewSession()` 创建会话时 `lastIdentifiedPerson` 总是 null，会话初始 `person_id = NULL`。`updateIdentifiedPerson()` 仅在人员变化时触发更新，同一人持续被识别时新会话无法关联。
+
+**修复**：
+- `updateIdentifiedPerson()` 解耦人员变化追踪与会话 person_id 更新，只要 session 的 person_id 与当前识别人不一致就修补
+- `endCurrentSession()` 在结束前做最终 person_id 修补
+
+### 改动文件
+
+| 文件 | 改动 |
+|------|------|
+| `SettingsContext.java` | 新增 `AppConfigRepository` 字段 |
+| `SettingsDialog.java` | 自动创建 `AppConfigRepository`，新增重载参数 |
+| `AgentPanel.java` | `saveToConfig()` 同步写入数据库 |
+| `AgentAdvisor.java` | 新增 `showThinking()`、淡入动画、错误持久化、关闭按钮 |
+| `AgentClient.java` | 新增 `onRequestStarted` 回调 |
+| `MainController.java` | `latestFaces` 字段、智能体控件连接、回调注册 |
+| `main.fxml` | 新增 ProgressIndicator + 关闭按钮 |
+| `style.css` | 新增 `.agent-close-btn` 样式 |
+| `SessionService.java` | 放宽 `updateIdentifiedPerson()` 条件 + `endCurrentSession()` 最终修补 |
+
+### 验证
+
+- 编译通过，249 个测试全部通过（BUILD SUCCESS）
+
+---
+
 ## 2026-07-24 — fix(detector): SCRFD 检测框尺寸过滤修复人脸检测失效
 
 分支：`fix/face-recognition-restart`

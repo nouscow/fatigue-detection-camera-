@@ -74,7 +74,7 @@ public class Launcher {
         // 2. 初始化模型文件管理器（异步，不阻塞主线程）
         // - 创建 models/ 目录（如不存在）
         // - 检测网络连通性
-        // - 网络可用时自动下载 scrfd_500m.onnx（主区域检测器）/ face_mesh.onnx / arcface.onnx / haarcascade XML
+        // - 网络可用时自动下载 face_mesh.onnx / arcface.onnx / haarcascade XML
         // - 网络不可用时跳过，应用降级运行（检测功能不可用，但不崩溃）
         modelFileManager = new ModelFileManager();
         modelFileManager.initialize(() -> {

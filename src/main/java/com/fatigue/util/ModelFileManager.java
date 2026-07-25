@@ -74,13 +74,6 @@ public class ModelFileManager {
     private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
     private static final String ARCFACE_URL_MIRROR = "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
 
-    /** SCRFD 500M 主检测器下载源：yakhyo 发布（与本地 models/scrfd_500m.onnx 同源的 det_500m.onnx） */
-    private static final String SCRFD_URL_PRIMARY =
-            "https://github.com/yakhyo/face-reidentification/releases/download/v0.0.1/det_500m.onnx";
-    /** SCRFD 500M 备用下载源：OpenCV Zoo 官方仓库 */
-    private static final String SCRFD_URL_ZOO =
-            "https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_scrfd/face_detection_scrfd_500m.onnx";
-
     /**
      * 构造模型文件管理器。
      * <p>
@@ -95,19 +88,12 @@ public class ModelFileManager {
     /**
      * 初始化模型条目注册表。
      * <p>
-     * 注册所有已知模型：scrfd_500m（SCRFD 端到端人脸检测，<b>主检测器</b>）、
-     * face_mesh（MediaPipe Face Mesh 478 点，供 EAR 使用）、arcface（人脸识别）、
-     * haarcascade（OpenCV Haar 级联检测器，正脸 + 侧脸，SCRFD 后备）。
-     * 当 SCRFD 下载/加载失败时，系统自动回退到 MediaPipe + Haar 组合（见 FaceDetectorService）。
+     * 注册所有已知模型：face_mesh（MediaPipe Face Mesh 478 点，供 EAR 使用）、
+     * arcface（人脸识别）、haarcascade（OpenCV Haar 级联检测器，正脸 + 侧脸）。
      * expectedSize 用于下载进度估算和完整性校验。
      * </p>
      */
     private void initModelEntries() {
-        // SCRFD 500M — 主区域检测器（注册在最前，状态报告中优先展示）
-        models.put("scrfd_500m.onnx", new ModelEntry("scrfd_500m.onnx",
-                "SCRFD 500M 端到端人脸检测模型（主检测器）",
-                List.of(SCRFD_URL_PRIMARY, SCRFD_URL_ZOO), 2_524_817L // ~2.5MB
-        ));
         models.put("face_mesh.onnx", new ModelEntry("face_mesh.onnx", "MediaPipe Face Mesh 478 关键点检测模型",
                 List.of(FACE_MESH_URL_HF, FACE_MESH_URL_MIRROR), 2_000_000L // ~2.3MB
         ));
@@ -274,22 +260,6 @@ public class ModelFileManager {
      */
     public void shutdown() {
         downloadExecutor.shutdownNow();
-    }
-
-    /**
-     * 注册模型初始化（下载）完成后的回调。
-     *
-     * <p>若初始化（网络检测 + 缺失模型下载）已完成，回调将在下载线程池中尽快执行；
-     * 若尚未完成，则在完成时自动触发。用于在模型异步下载完成后执行后续动作
-     * （如 {@code FaceDetectorService} 热重载为主区域检测器），无需重启应用。</p>
-     *
-     * @param callback 初始化完成后要执行的动作（在下载线程执行，如需更新 UI 请自行调度到 FX 线程）
-     */
-    public void addInitializationCompleteCallback(Runnable callback) {
-        if (callback == null) {
-            return;
-        }
-        initFuture.thenRunAsync(callback, downloadExecutor);
     }
 
     // ========== 内部方法 ==========

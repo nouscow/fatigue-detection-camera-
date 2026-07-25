@@ -51,6 +51,8 @@ public class AgentClient {
     private Consumer<String> onAdviceReceived;
     /** 回调：请求失败 */
     private Consumer<String> onError;
+    /** 回调：异步请求开始（用于 UI 显示"正在思考"） */
+    private Runnable onRequestStarted;
 
     public AgentClient(AppConfigRepository appConfigRepo) {
         this.appConfigRepo = appConfigRepo;
@@ -255,6 +257,11 @@ public class AgentClient {
         if (!enabled || localProvider == null)
             return;
 
+        // 通知 UI 请求已开始（显示"正在思考"状态）
+        if (onRequestStarted != null) {
+            onRequestStarted.run();
+        }
+
         CompletableFuture.supplyAsync(() -> {
             try {
                 return localProvider.getAdvice(context);
@@ -284,6 +291,10 @@ public class AgentClient {
 
     public void setOnError(Consumer<String> callback) {
         this.onError = callback;
+    }
+
+    public void setOnRequestStarted(Runnable callback) {
+        this.onRequestStarted = callback;
     }
 
     public boolean testConnection() {
