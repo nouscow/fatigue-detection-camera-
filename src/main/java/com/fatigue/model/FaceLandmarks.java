@@ -526,11 +526,12 @@ public class FaceLandmarks {
     }
 
     /**
-     * 获取绑定到此人脸的 embedding 向量。
+     * 获取人脸 embedding 向量。
      *
-     * <p>由 {@code DetectionPipeline} 异步提取后绑定，供人脸注册功能使用。</p>
+     * <p>由 {@code DetectionPipeline} 异步提取后绑定，供右键注册功能使用。
+     * 通过空间匹配跨帧传递，确保当前帧的 FaceLandmarks 对象始终有最新 embedding。</p>
      *
-     * @return embedding 向量，未提取返回 null
+     * @return 512 维 embedding 向量，或 null（尚未提取）
      */
     public float[] getFaceEmbedding() {
         return faceEmbedding;
@@ -539,10 +540,7 @@ public class FaceLandmarks {
     /**
      * 绑定 embedding 向量到此人脸对象。
      *
-     * <p>由 {@code DetectionPipeline} 的异步识别任务调用，将 embedding 直接写入
-     * FaceLandmarks 对象，避免跨帧索引错位导致注册时获取错误的 embedding。</p>
-     *
-     * @param embedding embedding 向量，null 表示提取失败
+     * @param embedding 512 维 embedding 向量
      */
     public void setFaceEmbedding(float[] embedding) {
         this.faceEmbedding = embedding;

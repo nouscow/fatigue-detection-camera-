@@ -148,6 +148,9 @@ public class DetectionPipeline {
     /** 上一次异步识别的人脸快照（用于跨帧空间匹配，将身份绑定到当前帧的人脸对象） */
     private volatile List<FaceLandmarks> lastRecognizedSnapshot = Collections.emptyList();
 
+    /** 上一帧的人脸列表（每帧更新，用于识别状态继承的空间匹配，不依赖异步任务完成） */
+    private List<FaceLandmarks> previousFrameFaces = Collections.emptyList();
+
     /** 是否正在进行异步识别（防止重复提交） */
     private volatile boolean recognitionInProgress = false;
 
@@ -287,8 +290,9 @@ public class DetectionPipeline {
             Map<Integer, Person> faceIdentities;
             if (faceRecognition != null) {
                 // 为每张人脸更新独立识别状态
-                // 通过空间匹配将当前帧人脸与上一帧快照人脸关联，继承识别状态
-                List<FaceLandmarks> prevSnapshot = lastRecognizedSnapshot;
+                // 通过空间匹配将当前帧人脸与上一帧人脸关联，继承识别状态
+                // 使用 previousFrameFaces（每帧更新）而非 lastRecognizedSnapshot（仅异步任务后更新）
+                List<FaceLandmarks> prevSnapshot = previousFrameFaces;
                 Map<Integer, FaceRecognitionState> newStates = new HashMap<>();
                 List<Integer> facesToRecognize = new ArrayList<>(); // 需要识别的人脸索引（按质量排序）
 
@@ -367,26 +371,21 @@ public class DetectionPipeline {
                             logger.info("异步识别任务开始, 总人脸={}, 本次识别={}", facesSnapshot.size(), facesToRecognizeFinal.size());
                             Map<Integer, Person> newIdentities = new HashMap<>();
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();
-                            
-                            // 为所有人脸提取 embedding（供注册功能使用）
+                            // 为所有人脸提取 embedding（供注册功能使用，不受识别数量限制）
                             for (int i = 0; i < facesSnapshot.size(); i++) {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
                                     newEmbeddings.put(i, embedding);
-                                    // 将 embedding 直接绑定到 FaceLandmarks 对象
                                     facesSnapshot.get(i).setFaceEmbedding(embedding);
                                 }
                             }
-                            
-                            // 只对需要识别的人脸做匹配（性能优化）
+                            // 只对需要识别的人脸做身份匹配（性能优化：最多3张）
                             for (int i : facesToRecognizeFinal) {
                                 float[] embedding = newEmbeddings.get(i);
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
                                 newIdentities.put(i, p);
-                                // 将识别结果直接绑定到 FaceLandmarks 对象
                                 facesSnapshot.get(i).setIdentifiedPerson(p);
                             }
-                            
                             // 原子更新缓存结果
                             asyncFaceIdentities.set(newIdentities);
                             asyncEmbeddings.set(newEmbeddings);
@@ -402,12 +401,14 @@ public class DetectionPipeline {
                 }
 
                 // 更新每张人脸的识别状态（在异步提交后，用于下一帧的调度决策）
-                faceRecognitionStates.clear();
+                // 注意：不能 clear() 再 putAll()，否则会丢失帧计数导致 facesToRecognize 永远为空
+                // 正确做法：原地更新，保留已有状态，移除已消失的人脸
+                faceRecognitionStates.keySet().removeIf(k -> !newStates.containsKey(k));
                 faceRecognitionStates.putAll(newStates);
 
                 // 使用异步缓存的识别结果 — 通过空间匹配绑定到当前帧的人脸对象
                 // 上一帧的异步识别结果已通过 setIdentifiedPerson() 写入快照的 FaceLandmarks 对象
-                // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息
+                // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息和 embedding
                 faceIdentities = new HashMap<>();
                 List<FaceLandmarks> snapshot = lastRecognizedSnapshot;
                 if (snapshot != null && !snapshot.isEmpty()) {
@@ -415,10 +416,16 @@ public class DetectionPipeline {
                         FaceLandmarks currentFace = faces.get(i);
                         // 在快照中找空间位置最近的人脸
                         FaceLandmarks bestMatch = findClosestFaceInSnapshot(currentFace, snapshot);
-                        if (bestMatch != null && bestMatch.getIdentifiedPerson() != null) {
-                            // 将身份从快照人脸复制到当前帧人脸
-                            currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
-                            faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                        if (bestMatch != null) {
+                            // 复制身份信息
+                            if (bestMatch.getIdentifiedPerson() != null) {
+                                currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
+                                faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                            }
+                            // 复制 embedding（供右键注册使用）
+                            if (bestMatch.getFaceEmbedding() != null) {
+                                currentFace.setFaceEmbedding(bestMatch.getFaceEmbedding());
+                            }
                         }
                     }
                 }
@@ -459,6 +466,8 @@ public class DetectionPipeline {
                     // 识别完成后重置帧计数器
                     state.frameCount = 0;
                 }
+                // 更新上一帧人脸引用（每帧更新，供下一帧状态继承匹配使用）
+                previousFrameFaces = faces;
             } else {
                 faceIdentities = new HashMap<>();
                 cachedFaceIdentities.clear();
@@ -753,6 +762,7 @@ public class DetectionPipeline {
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
         lastRecognizedSnapshot = Collections.emptyList();
+        previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
     }
 
@@ -780,6 +790,7 @@ public class DetectionPipeline {
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
         lastRecognizedSnapshot = Collections.emptyList();
+        previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
     }
 

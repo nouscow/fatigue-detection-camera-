@@ -9,7 +9,9 @@ import org.slf4j.LoggerFactory;
 import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 数据访问层 - 封装所有数据库 CRUD 操作
@@ -529,16 +531,39 @@ public class FaceDataRepository {
             return 0;
         }
 
+        // 收集缓冲区中所有不同的 session_id，验证其在 sessions 表中是否存在
+        // 防止数据库切换（PostgreSQL→H2）或重建后，旧 session_id 不存在导致外键约束违规
+        Set<Long> sessionIds = new HashSet<>();
+        for (Record r : recordBuffer) {
+            sessionIds.add(r.getSessionId());
+        }
+        Set<Long> validSessionIds = filterExistingSessions(sessionIds);
+        if (validSessionIds.isEmpty()) {
+            logger.warn("缓冲区中 {} 条记录的会话均不存在（可能数据库已切换或重建），丢弃孤儿记录", recordBuffer.size());
+            recordBuffer.clear();
+            return 0;
+        }
+        if (validSessionIds.size() < sessionIds.size()) {
+            Set<Long> orphanIds = new HashSet<>(sessionIds);
+            orphanIds.removeAll(validSessionIds);
+            logger.warn("会话 {} 不存在，相关记录将被丢弃", orphanIds);
+        }
+
         String sql = "INSERT INTO records (session_id, timestamp, face_count, primary_ear, "
                 + "ear_valid, fatigue_index, fatigue_state, quality, confidence) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         int count = 0;
+        int skipped = 0;
         try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
 
             conn.setAutoCommit(false); // 关闭自动提交，提升批量写入性能
 
             for (Record r : recordBuffer) {
+                if (!validSessionIds.contains(r.getSessionId())) {
+                    skipped++;
+                    continue; // 跳过孤儿记录
+                }
                 ps.setLong(1, r.getSessionId());
                 ps.setTimestamp(2, Timestamp.valueOf(r.getTimestamp()));
                 ps.setInt(3, r.getFaceCount());
@@ -549,6 +574,10 @@ public class FaceDataRepository {
                 ps.setString(8, r.getQuality());
                 ps.setDouble(9, r.getConfidence());
                 ps.addBatch();
+            }
+
+            if (skipped > 0) {
+                logger.warn("跳过 {} 条孤儿记录（会话不存在）", skipped);
             }
 
             int[] results = ps.executeBatch();
@@ -570,6 +599,42 @@ public class FaceDataRepository {
         }
 
         return count;
+    }
+
+    /**
+     * 检查给定的 session_id 集合中哪些在 sessions 表中实际存在。
+     * 使用标准 SQL，兼容 PostgreSQL 和 H2。
+     *
+     * @param sessionIds
+     *            待检查的会话 ID 集合
+     * @return 实际存在的会话 ID 子集
+     */
+    private Set<Long> filterExistingSessions(Set<Long> sessionIds) {
+        Set<Long> existing = new HashSet<>();
+        if (sessionIds.isEmpty()) {
+            return existing;
+        }
+        // 构建 IN 子句占位符
+        StringBuilder sb = new StringBuilder("SELECT id FROM sessions WHERE id IN (");
+        for (int i = 0; i < sessionIds.size(); i++) {
+            sb.append(i > 0 ? ",?" : "?");
+        }
+        sb.append(")");
+        try (Connection conn = dbManager.getConnection(); PreparedStatement ps = conn.prepareStatement(sb.toString())) {
+            int idx = 1;
+            for (Long id : sessionIds) {
+                ps.setLong(idx++, id);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    existing.add(rs.getLong(1));
+                }
+            }
+        } catch (SQLException e) {
+            logger.error("检查会话存在性失败", e);
+            // 查询失败时保守处理：返回空集合，避免外键违规
+        }
+        return existing;
     }
 
     /**

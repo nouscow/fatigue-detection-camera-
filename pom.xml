@@ -108,6 +108,12 @@
             <version>5.11.0</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <version>5.11.0</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -130,6 +136,15 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.2.5</version>
+                <configuration>
+                    <argLine>
+                        @{argLine}
+                        --add-opens java.base/java.lang=com.fatigue
+                        --add-opens java.base/java.lang.reflect=com.fatigue
+                        --add-opens jdk.unsupported/sun.misc=com.fatigue
+                        --add-reads com.fatigue=jdk.unsupported
+                    </argLine>
+                </configuration>
             </plugin>
 
             <!-- JavaFX Maven Plugin -->
@@ -260,23 +275,26 @@
                 </configuration>
             </plugin>
 
-            <!-- JaCoCo: 测试覆盖率报告 -->
+            <!-- JaCoCo: 代码覆盖率报告 -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>0.8.12</version>
+                <configuration>
+                    <!-- 使用 ASCII 安全路径避免中文路径导致 agent 写 exec 文件失败 -->
+                    <dataFile>${java.io.tmpdir}/jacoco.exec</dataFile>
+                </configuration>
                 <executions>
                     <execution>
-                        <goals>
-                            <goal>prepare-agent</goal>
-                        </goals>
+                        <goals><goal>prepare-agent</goal></goals>
+                        <configuration>
+                            <destFile>${java.io.tmpdir}/jacoco.exec</destFile>
+                        </configuration>
                     </execution>
                     <execution>
                         <id>report</id>
                         <phase>test</phase>
-                        <goals>
-                            <goal>report</goal>
-                        </goals>
+                        <goals><goal>report</goal></goals>
                     </execution>
                 </executions>
             </plugin>

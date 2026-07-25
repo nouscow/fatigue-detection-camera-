@@ -6,6 +6,30 @@
 ---
 ## 2026-07-24 · v3 方案拟定
 
+## 2026-07-24 · 阶段四 Part C：config 包单元测试补全（AppConfigTest + ThemeManagerTest）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 变更概述
+
+补全 `com.fatigue.config` 包的单元测试，新增 AppConfigTest（101 测试）和 ThemeManagerTest（59 测试），加上此前已完成的 ThemeTest（71 测试），config 包共 232 测试全部通过。
+
+### 核心改动
+
+| 文件 | 改动说明 |
+|------|---------|
+| `AppConfigTest.java` | 新增：单例管理、默认值常量（9 项）、config=null 默认值（30 项）、Setter/Getter 配对（23 项）、load/reload 生命周期（8 项）、save 持久化（4 项）、secrets.properties 读写（7 项）、亮度钳位（8 项）、Agent 回退逻辑（5 项）、内置音效（8 项）、ensureGroup（3 项）、边界场景（8 项） |
+| `ThemeManagerTest.java` | 新增：单例管理（3 项）、初始状态（3 项）、initialize 主题加载（7 项）、监听器管理（7 项）、主题切换（12 项）、可用主题列表（4 项）、当前主题（3 项）、Scene 注册 null 防护（3 项）、综合场景（3 项） |
+
+### 技术要点
+
+- **Path.of() 路径陷阱**：`System.setProperty("user.dir", tempDir)` 不影响 `Path.of()` 的路径解析（JVM 启动时缓存工作目录）。解决方案：文件 I/O 测试使用 `Path.of("config.json").toAbsolutePath()` 获取实际路径 + 备份/还原机制；非文件 I/O 测试通过 `sun.misc.Unsafe` 直接注入 JsonObject，绕过文件系统。
+- **Unsafe 反射**：AppConfig/ThemeManager 的 `private static instance` 字段通过 `Unsafe.staticFieldOffset()` + `putObject()` 重置；AppConfig 的 `volatile JsonObject config` 通过 `Unsafe.objectFieldOffset()` 注入。
+- **Surefire argLine**：需配置 `--add-reads com.fatigue=jdk.unsupported` 和 `--add-opens jdk.unsupported/sun.misc=com.fatigue` 以允许测试代码使用 Unsafe。
+
+---
+
+## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
 ## 2026-07-25 — refactor: 移除 SCRFD 500M，统一使用 Haar 级联检测
 
 ### 背景
