@@ -11,6 +11,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextArea;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.paint.Color;
@@ -26,6 +27,7 @@ public class AgentPanel implements SettingsPanel {
     private TextField agentEndpoint;
     private PasswordField agentApiKey;
     private TextField agentModel;
+    private TextArea agentCustomPrompt;
     private Button testConnBtn;
     private Label testConnResult;
 
@@ -62,6 +64,14 @@ public class AgentPanel implements SettingsPanel {
         agentModel.getStyleClass().add("settings-hint");
         SettingsUtils.addRow(root, row++, "模型名称", agentModel, "如 gpt-3.5-turbo / qwen-turbo");
 
+        agentCustomPrompt = new TextArea();
+        agentCustomPrompt.setPrefWidth(280);
+        agentCustomPrompt.setPrefRowCount(3);
+        agentCustomPrompt.setWrapText(true);
+        agentCustomPrompt.setPromptText("例如：请用中文回复，语气更加关切...");
+        agentCustomPrompt.getStyleClass().add("settings-hint");
+        SettingsUtils.addRow(root, row++, "自定义提示词", agentCustomPrompt, "追加到系统提示词末尾，定制 AI 回复风格");
+
         testConnBtn = new Button("测试连接");
         testConnBtn.getStyleClass().add("btn-settings");
         testConnResult = new Label();
@@ -87,6 +97,7 @@ public class AgentPanel implements SettingsPanel {
                     agentEndpoint.setText("https://api.openai.com/v1/chat/completions");
                     agentApiKey.clear();
                     agentModel.setText("gpt-3.5-turbo");
+                    agentCustomPrompt.clear();
                     testConnResult.setText("");
                 }
             });
@@ -153,6 +164,8 @@ public class AgentPanel implements SettingsPanel {
         } else {
             agentApiKey.clear();
         }
+        String customPrompt = cfg.getAgentCustomPrompt();
+        agentCustomPrompt.setText(customPrompt != null ? customPrompt : "");
         testConnResult.setText("");
     }
 
@@ -162,16 +175,19 @@ public class AgentPanel implements SettingsPanel {
         String newEndpoint = agentEndpoint.getText().trim();
         String newApiKey = agentApiKey.getText().trim();
         String newModel = agentModel.getText().trim();
+        String newCustomPrompt = agentCustomPrompt.getText() != null ? agentCustomPrompt.getText().trim() : "";
 
         boolean changed = cfg.isAgentEnabled() != agentEnabled.isSelected()
                 || !cfg.getAgentEndpoint().equals(newEndpoint)
                 || !cfg.getAgentApiKey().equals(newApiKey)
-                || !cfg.getAgentModel().equals(newModel);
+                || !cfg.getAgentModel().equals(newModel)
+                || !cfg.getAgentCustomPrompt().equals(newCustomPrompt);
 
         cfg.setAgentEnabled(agentEnabled.isSelected());
         cfg.setAgentEndpoint(newEndpoint);
         cfg.setAgentApiKey(newApiKey);
         cfg.setAgentModel(newModel);
+        cfg.setAgentCustomPrompt(newCustomPrompt);
 
         // 同步持久化到数据库，确保 AgentClient.initialize() 三优先级读取时能获取最新值
         if (changed && ctx.appConfigRepo() != null) {
