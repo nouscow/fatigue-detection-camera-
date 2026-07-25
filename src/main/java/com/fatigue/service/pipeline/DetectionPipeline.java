@@ -148,6 +148,9 @@ public class DetectionPipeline {
     /** 上一次异步识别的人脸快照（用于跨帧空间匹配，将身份绑定到当前帧的人脸对象） */
     private volatile List<FaceLandmarks> lastRecognizedSnapshot = Collections.emptyList();
 
+    /** 上一帧的人脸列表（每帧更新，用于识别状态继承的空间匹配，不依赖异步任务完成） */
+    private List<FaceLandmarks> previousFrameFaces = Collections.emptyList();
+
     /** 是否正在进行异步识别（防止重复提交） */
     private volatile boolean recognitionInProgress = false;
 
@@ -287,8 +290,9 @@ public class DetectionPipeline {
             Map<Integer, Person> faceIdentities;
             if (faceRecognition != null) {
                 // 为每张人脸更新独立识别状态
-                // 通过空间匹配将当前帧人脸与上一帧快照人脸关联，继承识别状态
-                List<FaceLandmarks> prevSnapshot = lastRecognizedSnapshot;
+                // 通过空间匹配将当前帧人脸与上一帧人脸关联，继承识别状态
+                // 使用 previousFrameFaces（每帧更新）而非 lastRecognizedSnapshot（仅异步任务后更新）
+                List<FaceLandmarks> prevSnapshot = previousFrameFaces;
                 Map<Integer, FaceRecognitionState> newStates = new HashMap<>();
                 List<Integer> facesToRecognize = new ArrayList<>(); // 需要识别的人脸索引（按质量排序）
 
@@ -462,6 +466,8 @@ public class DetectionPipeline {
                     // 识别完成后重置帧计数器
                     state.frameCount = 0;
                 }
+                // 更新上一帧人脸引用（每帧更新，供下一帧状态继承匹配使用）
+                previousFrameFaces = faces;
             } else {
                 faceIdentities = new HashMap<>();
                 cachedFaceIdentities.clear();
@@ -756,6 +762,7 @@ public class DetectionPipeline {
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
         lastRecognizedSnapshot = Collections.emptyList();
+        previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
     }
 
@@ -783,6 +790,7 @@ public class DetectionPipeline {
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
         lastRecognizedSnapshot = Collections.emptyList();
+        previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
     }
 
