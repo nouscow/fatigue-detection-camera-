@@ -372,6 +372,10 @@ public class FaceCardManager {
         card.setOnContextMenuRequested(event -> {
             Person person = facePersonMap.get(faceNum);
             boolean identified = (person != null);
+            logger.info("[右键菜单] faceNum={}, identified={}, faceRecognitionService={}, faceDataRepository={}",
+                    faceNum, identified,
+                    faceRecognitionService != null ? "OK" : "null",
+                    faceDataRepository != null ? "OK" : "null");
             createItem.setDisable(identified || faceRecognitionService == null);
             deleteItem.setDisable(!identified || faceDataRepository == null);
             createItem.setText(identified ? "已建档: " + person.getName() : "新建档案");
@@ -434,14 +438,20 @@ public class FaceCardManager {
         // 1. 获取该人脸的最新 embedding
         // 优先从 FaceLandmarks 对象直接读取（已由 DetectionPipeline 通过空间匹配绑定，不受索引错位影响）
         float[] embedding = null;
+        logger.info("[注册诊断] faceNum={}, currentFaces={}, faceIndex={}",
+                faceNum, currentFaces != null ? currentFaces.size() : "null", faceIndex);
         if (currentFaces != null && faceIndex < currentFaces.size()) {
-            embedding = currentFaces.get(faceIndex).getFaceEmbedding();
+            FaceLandmarks targetFace = currentFaces.get(faceIndex);
+            embedding = targetFace.getFaceEmbedding();
+            logger.info("[注册诊断] FaceLandmarks.getFaceEmbedding() = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
         }
         // 回退到索引式 embeddingProvider（向后兼容）
         if (embedding == null && embeddingProvider != null) {
             embedding = embeddingProvider.apply(faceIndex);
+            logger.info("[注册诊断] embeddingProvider回退 = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
         }
         if (embedding == null) {
+            logger.warn("[注册诊断] embedding为null，无法注册");
             new Alert(Alert.AlertType.WARNING, "暂无人脸特征数据，请等待识别完成后再试。").showAndWait();
             return;
         }

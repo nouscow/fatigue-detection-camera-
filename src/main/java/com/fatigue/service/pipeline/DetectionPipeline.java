@@ -397,7 +397,9 @@ public class DetectionPipeline {
                 }
 
                 // 更新每张人脸的识别状态（在异步提交后，用于下一帧的调度决策）
-                faceRecognitionStates.clear();
+                // 注意：不能 clear() 再 putAll()，否则会丢失帧计数导致 facesToRecognize 永远为空
+                // 正确做法：原地更新，保留已有状态，移除已消失的人脸
+                faceRecognitionStates.keySet().removeIf(k -> !newStates.containsKey(k));
                 faceRecognitionStates.putAll(newStates);
 
                 // 使用异步缓存的识别结果 — 通过空间匹配绑定到当前帧的人脸对象
