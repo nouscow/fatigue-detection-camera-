@@ -55,10 +55,10 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
     @Override
     public boolean load() {
-        String modelRelPath = AppConfig.getInstance().getModelPath();
-        File modelFile = FileResolver.resolve(modelRelPath);
+        // 关键点引擎始终使用 FaceMesh 模型
+        File modelFile = FileResolver.resolve(MODEL_PATH);
         if (!modelFile.exists()) {
-            logger.error("模型文件未找到: {}", modelFile.getAbsolutePath());
+            logger.error("FaceMesh 模型文件未找到: {}", modelFile.getAbsolutePath());
             return false;
         }
 
@@ -109,6 +109,13 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
             result.close();
 
             if (rawPoints.isEmpty() || !LandmarkValidator.hasFace(rawPoints)) {
+                if (!rawPoints.isEmpty()) {
+                    double[] spread = com.fatigue.util.LandmarkValidator.computeFaceSpread(rawPoints);
+                    logger.info("[诊断] hasFace 拒绝: 点数={}, spreadX={}, spreadY={}",
+                            rawPoints.size(),
+                            String.format("%.4f", spread[0]),
+                            String.format("%.4f", spread[1]));
+                }
                 return new ArrayList<>();
             }
 

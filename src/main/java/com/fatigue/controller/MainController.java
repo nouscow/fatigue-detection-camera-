@@ -148,6 +148,14 @@ public class MainController implements Initializable {
     @FXML
     private Label agentAdviceLabel;
 
+    /** 智能体"正在思考"进度指示器 */
+    @FXML
+    private javafx.scene.control.ProgressIndicator agentThinkingIndicator;
+
+    /** 智能体建议栏关闭按钮 */
+    @FXML
+    private javafx.scene.control.Button agentCloseBtn;
+
     // ========== 服务实例 ==========
 
     /** OCP: 服务注册表 — 统一管理所有服务的生命周期 */
@@ -205,6 +213,9 @@ public class MainController implements Initializable {
     /** 运行时长定时器（每秒更新 timeLabel） */
     private Timeline timerTimeline;
 
+    /** 最新一帧的人脸关键点数据（供智能体回调使用，避免 emptyList 导致智能体永不触发） */
+    private volatile List<com.fatigue.model.FaceLandmarks> latestFaces = java.util.Collections.emptyList();
+
     /** 水下波纹动画 */
     private Timeline waveTimeline;
     private Canvas waveCanvas;
@@ -260,7 +271,7 @@ public class MainController implements Initializable {
             if (agentClient != null && agentClient.isEnabled()) {
                 List<FaceLandmarks> currentFaces = demoMode
                         ? demoService.processFrame().getFaces()
-                        : Collections.emptyList();
+                        : latestFaces;
                 if (!currentFaces.isEmpty()) {
                     double avgEar = earCalculator.calculateAverageEar(currentFaces.get(0));
                     double fatigueIndex = faceCardManager.getFaceFatigueIndex(1);
@@ -347,8 +358,10 @@ public class MainController implements Initializable {
         agentClient = new AgentClient(appConfigRepo);
         agentClient.initialize();
         agentAdvisor = new AgentAdvisor(agentAdviceLabel, agentAdviceBar);
+        agentAdvisor.setExtraControls(agentThinkingIndicator, agentCloseBtn);
         agentClient.setOnAdviceReceived(advice -> agentAdvisor.showAdvice(advice));
         agentClient.setOnError(error -> agentAdvisor.showError(error));
+        agentClient.setOnRequestStarted(() -> agentAdvisor.showThinking());
 
         // 10. 初始化独立组件
         videoRenderer = new VideoRenderer(landmarkCanvas, earCalculator, frameProcessingService, occlusionHintLabel);
@@ -455,6 +468,11 @@ public class MainController implements Initializable {
             } else {
                 logger.info("ArcFace 模型未就绪，人脸识别不可用");
                 faceRecognitionService = null;
+            }
+
+            // 回收首次构造（无识别）的 Pipeline 的识别线程池，避免 Executor 泄漏（方案D）
+            if (detectionPipeline != null) {
+                detectionPipeline.shutdown();
             }
 
             // 重建 DetectionPipeline，注入人脸识别服务
@@ -673,7 +691,7 @@ public class MainController implements Initializable {
         if (statusIndicator != null && statusIndicator.getScene() != null) {
             owner = (javafx.stage.Stage) statusIndicator.getScene().getWindow();
         }
-        boolean saved = SettingsDialog.show(owner, faceDetectorService, personRegistry, agentClient, dbManager);
+        boolean saved = SettingsDialog.show(owner, faceDetectorService, personRegistry, agentClient, dbManager, null);
         if (saved) {
             logger.info("设置已保存，配置已热加载");
             // 重新加载告警服务
@@ -834,6 +852,7 @@ public class MainController implements Initializable {
 
             // 从 FrameProcessingResult 提取数据供后续使用
             List<FaceLandmarks> faces = result.getFaces();
+            this.latestFaces = faces; // 同步更新，供智能体回调使用
             boolean faceDetected = result.isFaceDetected();
             FaceLandmarks primaryFace = result.getPrimaryFace();
             FatigueState state = result.getFatigueState();

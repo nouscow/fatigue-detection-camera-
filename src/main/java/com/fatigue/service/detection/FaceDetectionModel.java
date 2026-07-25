@@ -87,7 +87,6 @@ public interface FaceDetectionModel {
      *
      * <p>
      * 默认返回 false（如 MediaPipeFaceMesh 仅做关键点推理，区域检测依赖 Haar 级联）。
-     * SCRFD 等端到端检测器覆写为 true，此时协调器跳过 Haar 级联。
      * </p>
      */
     default boolean supportsRegionDetection() {

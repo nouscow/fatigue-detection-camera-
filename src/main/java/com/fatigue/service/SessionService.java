@@ -176,6 +176,14 @@ public class SessionService {
                     String.format("%.1f", accMaxFatigueIndex),
                     String.format("%.1f", accRecordCount > 0 ? accSumFatigueIndex / accRecordCount : 0.0));
             AuditLogger.getInstance().log(AuditEvent.SESSION_END, "sessionId=" + currentSession.getId() + ", duration=" + elapsed + "s");
+
+            // 最终修补：如果会话结束时仍未关联人员，但期间曾识别到人，做最后一次修补
+            if (currentSession.getPersonId() == null && lastIdentifiedPerson != null) {
+                faceDataRepository.updateSessionPersonId(currentSession.getId(), lastIdentifiedPerson.getId());
+                logger.info("会话结束前最终修补 person_id: sessionId={}, personId={}",
+                        currentSession.getId(), lastIdentifiedPerson.getId());
+            }
+
             currentSession = null;
             recordFlushCounter = 0;
             lastIdentifiedPerson = null;
@@ -239,22 +247,34 @@ public class SessionService {
      *
      * <p>
      * 如果识别到新的人，更新 lastIdentifiedPerson 并关联到当前会话。
+     * 即使同一人持续被识别，只要当前会话尚未关联 person_id，也会进行修补。
      * </p>
      *
      * @param identified
      *            新识别到的人（null 表示未识别到）
      */
     public void updateIdentifiedPerson(Person identified) {
-        if (identified != null
-                && (lastIdentifiedPerson == null || !identified.getId().equals(lastIdentifiedPerson.getId()))) {
+        if (identified == null)
+            return;
+
+        // 人员变化追踪（日志/去重用）
+        boolean personChanged = lastIdentifiedPerson == null
+                || !identified.getId().equals(lastIdentifiedPerson.getId());
+        if (personChanged) {
             lastIdentifiedPerson = identified;
-            // 如果当前会话尚未关联 personId，仅更新 person_id（不覆盖统计数据）
-            if (currentSession != null
-                    && (currentSession.getPersonId() == null || currentSession.getPersonId() == 0L)) {
-                currentSession.setPersonId(identified.getId());
-                if (faceDataRepository != null) {
-                    faceDataRepository.updateSessionPersonId(currentSession.getId(), identified.getId());
-                }
+            logger.info("识别到人员变更: personId={}", identified.getId());
+        }
+
+        // 会话 person_id 更新：只要当前会话的 person_id 与识别到的人不一致就修补
+        // 修复 Bug 10：原逻辑仅在 personChanged 时进入，导致同一人跨会话持续识别时新会话无法关联
+        if (currentSession != null
+                && (currentSession.getPersonId() == null
+                        || !currentSession.getPersonId().equals(identified.getId()))) {
+            currentSession.setPersonId(identified.getId());
+            if (faceDataRepository != null) {
+                faceDataRepository.updateSessionPersonId(currentSession.getId(), identified.getId());
+                logger.debug("会话 person_id 已更新: sessionId={}, personId={}",
+                        currentSession.getId(), identified.getId());
             }
         }
     }
