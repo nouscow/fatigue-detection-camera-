@@ -69,6 +69,9 @@ public class ModelFileManager {
     private final CompletableFuture<Void> initFuture = new CompletableFuture<>();
 
     // ========== 下载源 URL（仅使用 HTTPS，拒绝 HTTP，避免中间人攻击） ==========
+    // Gitee 自托管仓库：face_mesh.onnx 为 256×256 版本（~4.9MB）
+    private static final String FACE_MESH_URL_GITEE = "https://gitee.com/dekao_nous/team-emergency-Food/raw/main/models/face_mesh.onnx";
+    // HuggingFace 备用源：该仓库的 FaceMesh.onnx 为 192×192 版本（~2.3MB），与代码不兼容，仅作兜底
     private static final String FACE_MESH_URL_HF = "https://huggingface.co/hayashiLin/deepfacelivemodels/resolve/main/FaceMesh.onnx";
     private static final String FACE_MESH_URL_MIRROR = "https://hf-mirror.com/hayashiLin/deepfacelivemodels/resolve/main/FaceMesh.onnx";
     private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
@@ -102,19 +105,20 @@ public class ModelFileManager {
      * </p>
      */
     private void initModelEntries() {
+        // Gitee 自托管优先（256×256 版本），HuggingFace 备用（192×192 版本，大小校验会拒绝）
         models.put("face_mesh.onnx", new ModelEntry("face_mesh.onnx", "MediaPipe Face Mesh 478 关键点检测模型",
-                List.of(FACE_MESH_URL_HF, FACE_MESH_URL_MIRROR), 2_000_000L // ~2.3MB
+                List.of(FACE_MESH_URL_GITEE, FACE_MESH_URL_MIRROR, FACE_MESH_URL_HF), 4_900_000L // ~4.9MB（256×256 版本）
         ));
         models.put("arcface.onnx", new ModelEntry("arcface.onnx", "ArcFace ResNet100 人脸识别模型",
-                List.of(ARCFACE_URL_HF, ARCFACE_URL_MIRROR), 130_000_000L // ~130MB
+                List.of(ARCFACE_URL_MIRROR, ARCFACE_URL_HF), 130_000_000L // ~130MB
         ));
         models.put("haarcascade_frontalface_default.xml",
                 new ModelEntry("haarcascade_frontalface_default.xml", "OpenCV Haar 正脸级联检测器",
-                        List.of(HAAR_FRONTAL_GITHUB, HAAR_FRONTAL_JSDELIVR, HAAR_FRONTAL_GHPROXY),
+                        List.of(HAAR_FRONTAL_JSDELIVR, HAAR_FRONTAL_GHPROXY, HAAR_FRONTAL_GITHUB),
                         900_000L)); // ~908KB
         models.put("haarcascade_profileface.xml",
                 new ModelEntry("haarcascade_profileface.xml", "OpenCV Haar 侧脸级联检测器",
-                        List.of(HAAR_PROFILE_GITHUB, HAAR_PROFILE_JSDELIVR, HAAR_PROFILE_GHPROXY),
+                        List.of(HAAR_PROFILE_JSDELIVR, HAAR_PROFILE_GHPROXY, HAAR_PROFILE_GITHUB),
                         900_000L)); // ~828KB
     }
 
@@ -440,7 +444,7 @@ public class ModelFileManager {
      */
     public static class DefaultDownloadStrategy implements DownloadStrategy {
 
-        private static final int CONNECT_TIMEOUT = 10_000;
+        private static final int CONNECT_TIMEOUT = 5_000;
         private static final int READ_TIMEOUT = 30_000;
         private static final int MAX_REDIRECTS = 5;
         /** 下载文件大小校验阈值：实际大小不得低于预期大小的此比例 */

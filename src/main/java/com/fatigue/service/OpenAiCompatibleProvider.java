@@ -8,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -30,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * <li>指数退避重试（仅对可重试错误：5xx、超时、连接失败）</li>
  * <li>不可重试错误（401/400/403）立即失败</li>
  * <li>共享 HttpClient 连接池</li>
- * <li>轻量级连接测试（不消耗 token）</li>
+ * <li>连接测试（GET /models 验证 API Key，不消耗 token）</li>
  * <li>Token 用量累计追踪</li>
  * <li>Debug 级别请求/响应日志</li>
  * </ul>
@@ -325,24 +324,58 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         }
 
         try {
-            URI uri = URI.create(endpoint);
-            String host = uri.getHost();
-            int port = uri.getPort();
-            if (port == -1) {
-                port = "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+            // 发送轻量级认证请求（GET /models），真正验证 API Key 有效性，不消耗 token
+            String modelsUrl = deriveModelsUrl(endpoint);
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(modelsUrl))
+                    .header("Authorization", "Bearer " + apiKey)
+                    .GET()
+                    .timeout(Duration.ofMillis(CONNECT_TEST_TIMEOUT_MS))
+                    .build();
+
+            HttpResponse<String> response = getSharedHttpClient()
+                    .send(request, HttpResponse.BodyHandlers.ofString());
+            int statusCode = response.statusCode();
+
+            if (statusCode == 200) {
+                logger.debug("testConnection: API Key 验证成功");
+                return true;
             }
 
-            // 轻量级 TCP 连接测试，不消耗 API token
-            try (Socket socket = new Socket()) {
-                socket.connect(new java.net.InetSocketAddress(host, port), CONNECT_TEST_TIMEOUT_MS);
+            String detail = extractErrorDetail(response.body());
+            if (statusCode == 401 || statusCode == 403) {
+                logger.warn("testConnection: API Key 无效 (HTTP {}): {}", statusCode, detail);
+            } else {
+                logger.warn("testConnection: 服务异常 (HTTP {}): {}", statusCode, detail);
             }
-            logger.debug("testConnection: TCP 连接成功 {}:{}", host, port);
-            return true;
+            return false;
 
         } catch (IOException e) {
             logger.debug("testConnection: 连接失败: {}", e.getMessage());
             return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logger.debug("testConnection: 被中断");
+            return false;
         }
+    }
+
+    /**
+     * 从 chat completions 端点推导 models 列表端点（不消耗 token）。
+     * <p>
+     * 例如：{@code https://host/v1/chat/completions} → {@code https://host/v1/models}
+     * </p>
+     */
+    private static String deriveModelsUrl(String chatEndpoint) {
+        if (chatEndpoint.contains("/chat/completions")) {
+            return chatEndpoint.replace("/chat/completions", "/models");
+        }
+        // 回退：去掉最后一段路径，拼接 /models
+        int lastSlash = chatEndpoint.lastIndexOf('/');
+        if (lastSlash > "https://".length()) {
+            return chatEndpoint.substring(0, lastSlash) + "/models";
+        }
+        return chatEndpoint + "/models";
     }
 
     @Override

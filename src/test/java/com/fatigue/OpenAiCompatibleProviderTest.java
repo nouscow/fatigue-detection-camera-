@@ -132,7 +132,7 @@ class OpenAiCompatibleProviderTest {
 
         @Test
         @Order(1)
-        @DisplayName("testConnection：无效连接返回 false（轻量级 TCP 测试）")
+        @DisplayName("testConnection：无效连接返回 false（认证请求验证）")
         void testConnection_invalidConnection_shouldReturnFalse() {
             OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
                     "https://invalid-host-that-does-not-exist.example.com/api", "sk-test", "gpt-4");

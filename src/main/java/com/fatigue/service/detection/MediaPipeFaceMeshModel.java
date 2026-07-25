@@ -36,7 +36,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
     /** 模型文件路径 */
     private static final String MODEL_PATH = "models/face_mesh.onnx";
 
-    /** 输入尺寸：256×256 */
+    /** 输入尺寸：256×256（MediaPipe FaceMesh 标准） */
     private static final int INPUT_SIZE = 256;
 
     private OrtEnvironment ortEnv;
