@@ -141,6 +141,9 @@ public class DetectionPipeline {
     /** 异步 embedding 缓存结果 */
     private final AtomicReference<Map<Integer, float[]>> asyncEmbeddings = new AtomicReference<>(new HashMap<>());
 
+    /** 上一次异步识别的人脸快照（用于跨帧空间匹配，将身份绑定到当前帧的人脸对象） */
+    private volatile List<FaceLandmarks> lastRecognizedSnapshot = Collections.emptyList();
+
     /** 是否正在进行异步识别（防止重复提交） */
     private volatile boolean recognitionInProgress = false;
 
@@ -320,10 +323,14 @@ public class DetectionPipeline {
                                 }
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
                                 newIdentities.put(i, p);
+                                // 将识别结果直接绑定到 FaceLandmarks 对象
+                                facesSnapshot.get(i).setIdentifiedPerson(p);
                             }
                             // 原子更新缓存结果
                             asyncFaceIdentities.set(newIdentities);
                             asyncEmbeddings.set(newEmbeddings);
+                            // 存储快照用于跨帧空间匹配
+                            lastRecognizedSnapshot = facesSnapshot;
                         } catch (Exception e) {
                             logger.error("异步人脸识别异常", e);
                         } finally {
@@ -333,15 +340,26 @@ public class DetectionPipeline {
                     });
                 }
 
-                // 使用异步缓存的识别结果（上一次识别周期的结果）
-                faceIdentities = new HashMap<>(asyncFaceIdentities.get());
-                cachedEmbeddings = new HashMap<>(asyncEmbeddings.get());
-                for (int i = 0; i < faces.size(); i++) {
-                    if (faces.get(i) == bestFace && faceIdentities.containsKey(i)) {
-                        identifiedPerson = faceIdentities.get(i);
-                        break;
+                // 使用异步缓存的识别结果 — 通过空间匹配绑定到当前帧的人脸对象
+                // 上一帧的异步识别结果已通过 setIdentifiedPerson() 写入快照的 FaceLandmarks 对象
+                // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息
+                faceIdentities = new HashMap<>();
+                List<FaceLandmarks> snapshot = lastRecognizedSnapshot;
+                if (snapshot != null && !snapshot.isEmpty()) {
+                    for (int i = 0; i < faces.size(); i++) {
+                        FaceLandmarks currentFace = faces.get(i);
+                        // 在快照中找空间位置最近的人脸
+                        FaceLandmarks bestMatch = findClosestFaceInSnapshot(currentFace, snapshot);
+                        if (bestMatch != null && bestMatch.getIdentifiedPerson() != null) {
+                            // 将身份从快照人脸复制到当前帧人脸
+                            currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
+                            faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                        }
                     }
                 }
+                // 确定 bestFace 的识别结果
+                identifiedPerson = bestFace.getIdentifiedPerson();
+                cachedEmbeddings = new HashMap<>(asyncEmbeddings.get());
 
                 // 更新自适应调度状态
                 if (identifiedPerson != null) {
@@ -659,6 +677,7 @@ public class DetectionPipeline {
         // 清除异步识别缓存，防止停止后再开始时读到上一轮旧人名（方案C）
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
+        lastRecognizedSnapshot = Collections.emptyList();
     }
 
     /**
@@ -687,6 +706,7 @@ public class DetectionPipeline {
         // 清除异步缓存，防止下一帧 processFrame 读到注册前的旧结果
         asyncFaceIdentities.set(new HashMap<>());
         asyncEmbeddings.set(new HashMap<>());
+        lastRecognizedSnapshot = Collections.emptyList();
     }
 
     /**
@@ -772,5 +792,42 @@ public class DetectionPipeline {
             if (p.x() > maxX) maxX = p.x();
         }
         return maxX - minX;
+    }
+
+    /**
+     * 在快照中查找与当前人脸空间位置最近的人脸。
+     *
+     * <p>通过 bbox 中心距离进行空间匹配，用于跨帧身份绑定。
+     * 距离阈值为人脸宽度的 50%，超过此阈值认为不是同一人。</p>
+     *
+     * @param currentFace 当前帧的人脸
+     * @param snapshot 上一帧的人脸快照
+     * @return 空间位置最近的快照人脸，距离过远或无匹配时返回 null
+     */
+    private FaceLandmarks findClosestFaceInSnapshot(FaceLandmarks currentFace, List<FaceLandmarks> snapshot) {
+        if (snapshot == null || snapshot.isEmpty()) {
+            return null;
+        }
+
+        double[] currentCenter = estimateBBoxCenter(currentFace);
+        double currentWidth = estimateFaceWidth(currentFace);
+        double distanceThreshold = currentWidth > 0 ? currentWidth * 0.5 : 0.15; // 默认阈值 0.15
+
+        FaceLandmarks bestMatch = null;
+        double bestDistance = Double.MAX_VALUE;
+
+        for (FaceLandmarks snapshotFace : snapshot) {
+            double[] snapshotCenter = estimateBBoxCenter(snapshotFace);
+            double distance = Math.sqrt(
+                    Math.pow(currentCenter[0] - snapshotCenter[0], 2) +
+                    Math.pow(currentCenter[1] - snapshotCenter[1], 2));
+
+            if (distance < bestDistance && distance < distanceThreshold) {
+                bestDistance = distance;
+                bestMatch = snapshotFace;
+            }
+        }
+
+        return bestMatch;
     }
 }
