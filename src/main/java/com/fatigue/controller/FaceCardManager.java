@@ -89,6 +89,9 @@ public class FaceCardManager {
     /** 每张脸对应的人员身份（右键菜单判断已建档/未建档） */
     private final Map<Integer, Person> facePersonMap = new HashMap<>();
 
+    /** 当前帧的人脸列表引用（由 updateFaceList 更新，供 handleCreateProfile 读取 embedding） */
+    private List<FaceLandmarks> currentFaces;
+
     /** 空状态提示标签 */
     private Label emptyStateLabel;
 
@@ -165,6 +168,8 @@ public class FaceCardManager {
     public int updateFaceList(List<FaceLandmarks> faces, Map<Integer, Person> faceIdentities) {
         if (faceListPane == null)
             return 0;
+
+        this.currentFaces = faces;
 
         if (faces == null || faces.isEmpty()) {
             faceListPane.getChildren().clear();
@@ -304,6 +309,19 @@ public class FaceCardManager {
             holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
             holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
 
+            // 更新 embedding 就绪状态
+            boolean hasEmbedding = face.getFaceEmbedding() != null;
+            if (person != null) {
+                holder.embeddingStatusLabel.setText("已建档");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #4CAF50;");
+            } else if (hasEmbedding) {
+                holder.embeddingStatusLabel.setText("特征就绪 · 右键可建档");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #4CAF50;");
+            } else {
+                holder.embeddingStatusLabel.setText("特征提取中…");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #999;");
+            }
+
             // 卡片边框颜色随疲劳状态变化
             String targetClass;
             if (faceState == FatigueState.YELLOW) {
@@ -336,6 +354,7 @@ public class FaceCardManager {
         faceFatigueIndices.clear();
         faceCardHolders.clear();
         facePersonMap.clear();
+        currentFaces = null;
         if (faceListPane != null) {
             faceListPane.getChildren().clear();
         }
@@ -366,9 +385,25 @@ public class FaceCardManager {
         card.setOnContextMenuRequested(event -> {
             Person person = facePersonMap.get(faceNum);
             boolean identified = (person != null);
-            createItem.setDisable(identified || faceRecognitionService == null);
+            // 检查该人脸的 embedding 是否已就绪（异步识别完成后才有）
+            int faceIndex = faceNum - 1;
+            boolean embeddingReady = false;
+            if (currentFaces != null && faceIndex < currentFaces.size()) {
+                embeddingReady = currentFaces.get(faceIndex).getFaceEmbedding() != null;
+            }
+            logger.info("[右键菜单] faceNum={}, identified={}, embeddingReady={}, faceRecognitionService={}",
+                    faceNum, identified, embeddingReady,
+                    faceRecognitionService != null ? "OK" : "null");
+            // 禁用条件：已建档 / 识别服务不可用 / embedding未就绪
+            createItem.setDisable(identified || faceRecognitionService == null || !embeddingReady);
             deleteItem.setDisable(!identified || faceDataRepository == null);
-            createItem.setText(identified ? "已建档: " + person.getName() : "新建档案");
+            if (identified) {
+                createItem.setText("已建档: " + person.getName());
+            } else if (!embeddingReady) {
+                createItem.setText("新建档案（特征提取中…）");
+            } else {
+                createItem.setText("新建档案");
+            }
             contextMenu.show(card, event.getScreenX(), event.getScreenY());
             event.consume();
         });
@@ -407,10 +442,15 @@ public class FaceCardManager {
         Label earLabel = new Label("EAR: -1.000");
         earLabel.getStyleClass().add("ear-value");
         earLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #888;");
-        VBox.setMargin(earLabel, new Insets(0, 8, 8, 8));
+        VBox.setMargin(earLabel, new Insets(0, 8, 0, 8));
 
-        card.getChildren().addAll(header, progressBox, earLabel);
-        return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel);
+        Label embeddingStatusLabel = new Label("特征提取中…");
+        embeddingStatusLabel.getStyleClass().add("embedding-status");
+        embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #999;");
+        VBox.setMargin(embeddingStatusLabel, new Insets(0, 8, 8, 8));
+
+        card.getChildren().addAll(header, progressBox, earLabel, embeddingStatusLabel);
+        return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel, embeddingStatusLabel);
     }
 
     /**
@@ -426,11 +466,26 @@ public class FaceCardManager {
     private void handleCreateProfile(int faceNum) {
         int faceIndex = faceNum - 1;
         // 1. 获取该人脸的最新 embedding
-        float[] embedding = embeddingProvider.apply(faceIndex);
+        // 优先从 FaceLandmarks 对象直接读取（已由 DetectionPipeline 通过空间匹配绑定，不受索引错位影响）
+        float[] embedding = null;
+        logger.info("[注册诊断] faceNum={}, currentFaces={}, faceIndex={}",
+                faceNum, currentFaces != null ? currentFaces.size() : "null", faceIndex);
+        if (currentFaces != null && faceIndex < currentFaces.size()) {
+            FaceLandmarks targetFace = currentFaces.get(faceIndex);
+            embedding = targetFace.getFaceEmbedding();
+            logger.info("[注册诊断] FaceLandmarks.getFaceEmbedding() = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
+        }
+        // 回退到索引式 embeddingProvider（向后兼容）
+        if (embedding == null && embeddingProvider != null) {
+            embedding = embeddingProvider.apply(faceIndex);
+            logger.info("[注册诊断] embeddingProvider回退 = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
+        }
         if (embedding == null) {
+            logger.warn("[注册诊断] embedding为null，无法注册");
             new Alert(Alert.AlertType.WARNING, "暂无人脸特征数据，请等待识别完成后再试。").showAndWait();
             return;
         }
+        final float[] embeddingToRegister = embedding;
 
         // 2. 弹出输入对话框
         Dialog<String[]> dialog = new Dialog<>();
@@ -505,13 +560,13 @@ public class FaceCardManager {
                             return;
                         }
                         // 用户确认继续，执行注册
-                        doRegister(name, eid, embedding, faceNum, faceIndex);
+                        doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
                     });
                     return;
                 }
 
                 // 无重复，直接注册
-                doRegister(name, eid, embedding, faceNum, faceIndex);
+                doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
             } catch (Exception ex) {
                 logger.error("注册人脸失败", ex);
                 new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
@@ -618,15 +673,17 @@ public class FaceCardManager {
         final ProgressBar progressBar;
         final Label progressLabel;
         final Label earLabel;
+        final Label embeddingStatusLabel;
 
         FaceCardHolder(VBox card, Label nameLabel, Label stateLabel, ProgressBar progressBar, Label progressLabel,
-                Label earLabel) {
+                Label earLabel, Label embeddingStatusLabel) {
             this.card = card;
             this.nameLabel = nameLabel;
             this.stateLabel = stateLabel;
             this.progressBar = progressBar;
             this.progressLabel = progressLabel;
             this.earLabel = earLabel;
+            this.embeddingStatusLabel = embeddingStatusLabel;
         }
     }
 }

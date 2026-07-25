@@ -64,6 +64,9 @@ public class FaceLandmarks {
     /** 人脸识别结果（由 DetectionPipeline 异步识别后绑定，供 UI 层直接读取） */
     private com.fatigue.db.entity.Person identifiedPerson;
 
+    /** 人脸 embedding 向量（由 DetectionPipeline 异步提取后绑定，供注册功能使用） */
+    private float[] faceEmbedding;
+
     public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
         this.allPoints = allPoints;
         this.imageWidth = imageWidth;
@@ -520,6 +523,27 @@ public class FaceLandmarks {
      */
     public void setIdentifiedPerson(com.fatigue.db.entity.Person person) {
         this.identifiedPerson = person;
+    }
+
+    /**
+     * 获取人脸 embedding 向量。
+     *
+     * <p>由 {@code DetectionPipeline} 异步提取后绑定，供右键注册功能使用。
+     * 通过空间匹配跨帧传递，确保当前帧的 FaceLandmarks 对象始终有最新 embedding。</p>
+     *
+     * @return 512 维 embedding 向量，或 null（尚未提取）
+     */
+    public float[] getFaceEmbedding() {
+        return faceEmbedding;
+    }
+
+    /**
+     * 绑定 embedding 向量到此人脸对象。
+     *
+     * @param embedding 512 维 embedding 向量
+     */
+    public void setFaceEmbedding(float[] embedding) {
+        this.faceEmbedding = embedding;
     }
 
     // ========== 眼睛锁定稳定性校验（D6 修复） ==========
