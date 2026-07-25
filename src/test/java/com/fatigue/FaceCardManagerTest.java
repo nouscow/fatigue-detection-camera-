@@ -276,8 +276,9 @@ public class FaceCardManagerTest {
             for (Method m : cardFactoryClass.getDeclaredMethods()) {
                 if (m.getName().equals("createCard")) {
                     hasCreateCard = true;
-                    assertEquals(1, m.getParameterCount(), "createCard 应接受 1 个参数");
-                    assertEquals(int.class, m.getParameterTypes()[0], "createCard 参数应为 int");
+                    assertEquals(2, m.getParameterCount(), "createCard 应接受 2 个参数");
+                    assertEquals(int.class, m.getParameterTypes()[0], "createCard 第一个参数应为 int");
+                    assertEquals(int.class, m.getParameterTypes()[1], "createCard 第二个参数应为 int");
                     break;
                 }
             }

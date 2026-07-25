@@ -26,6 +26,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -749,16 +750,27 @@ class DetectionPipelineTest {
         @Order(1)
         @DisplayName("invalidateRecognitionCache：重置识别帧计数")
         void resetsFrameCount() throws Exception {
-            // 先设置一些状态
-            Field frameCountField = DetectionPipeline.class.getDeclaredField("faceRecognitionFrameCount");
+            // 获取 faceRecognitionStates map 和 FaceRecognitionState 内部类
+            Field statesField = DetectionPipeline.class.getDeclaredField("faceRecognitionStates");
+            statesField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<Integer, Object> states = (Map<Integer, Object>) statesField.get(pipeline);
+
+            // 通过反射创建 FaceRecognitionState 实例并设置 frameCount
+            Class<?> stateClass = Class.forName(
+                    "com.fatigue.service.pipeline.DetectionPipeline$FaceRecognitionState");
+            java.lang.reflect.Constructor<?> ctor = stateClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Object state = ctor.newInstance();
+            Field frameCountField = stateClass.getDeclaredField("frameCount");
             frameCountField.setAccessible(true);
-            frameCountField.set(pipeline, 100);
+            frameCountField.set(state, 100);
+            states.put(0, state);
 
             pipeline.invalidateRecognitionCache();
 
-            // faceRecognitionFrameCount 应被设为 RECOGNITION_INTERVAL_UNIDENTIFIED (3)
-            int countAfter = (int) frameCountField.get(pipeline);
-            assertEquals(3, countAfter, "faceRecognitionFrameCount 应设为 RECOGNITION_INTERVAL_UNIDENTIFIED");
+            // invalidateRecognitionCache 应清空 faceRecognitionStates map
+            assertTrue(states.isEmpty(), "faceRecognitionStates 应被清空");
         }
 
         @Test
@@ -794,28 +806,55 @@ class DetectionPipelineTest {
         @Order(4)
         @DisplayName("invalidateRecognitionCache：重置连续相同识别计数")
         void resetsConsecutiveCount() throws Exception {
-            Field consecutiveField = DetectionPipeline.class.getDeclaredField("consecutiveSameIdentity");
+            // 获取 faceRecognitionStates map
+            Field statesField = DetectionPipeline.class.getDeclaredField("faceRecognitionStates");
+            statesField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<Integer, Object> states = (Map<Integer, Object>) statesField.get(pipeline);
+
+            // 通过反射创建 FaceRecognitionState 实例并设置 consecutiveSameIdentity
+            Class<?> stateClass = Class.forName(
+                    "com.fatigue.service.pipeline.DetectionPipeline$FaceRecognitionState");
+            java.lang.reflect.Constructor<?> ctor = stateClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Object state = ctor.newInstance();
+            Field consecutiveField = stateClass.getDeclaredField("consecutiveSameIdentity");
             consecutiveField.setAccessible(true);
-            consecutiveField.set(pipeline, 10);
+            consecutiveField.set(state, 10);
+            states.put(0, state);
 
             pipeline.invalidateRecognitionCache();
 
-            int consecutiveAfter = (int) consecutiveField.get(pipeline);
-            assertEquals(0, consecutiveAfter);
+            // invalidateRecognitionCache 应清空 faceRecognitionStates map
+            assertTrue(states.isEmpty(), "faceRecognitionStates 应被清空（consecutiveSameIdentity 随之重置）");
         }
 
         @Test
         @Order(5)
         @DisplayName("invalidateRecognitionCache：重置识别间隔为 UNIDENTIFIED")
         void resetsRecognitionInterval() throws Exception {
-            Field intervalField = DetectionPipeline.class.getDeclaredField("currentRecognitionInterval");
+            // 获取 faceRecognitionStates map
+            Field statesField = DetectionPipeline.class.getDeclaredField("faceRecognitionStates");
+            statesField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<Integer, Object> states = (Map<Integer, Object>) statesField.get(pipeline);
+
+            // 通过反射创建 FaceRecognitionState 实例并设置 currentInterval
+            Class<?> stateClass = Class.forName(
+                    "com.fatigue.service.pipeline.DetectionPipeline$FaceRecognitionState");
+            java.lang.reflect.Constructor<?> ctor = stateClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Object state = ctor.newInstance();
+            Field intervalField = stateClass.getDeclaredField("currentInterval");
             intervalField.setAccessible(true);
-            intervalField.set(pipeline, 30);
+            intervalField.set(state, 30);
+            states.put(0, state);
 
             pipeline.invalidateRecognitionCache();
 
-            int intervalAfter = (int) intervalField.get(pipeline);
-            assertEquals(3, intervalAfter, "间隔应重置为 RECOGNITION_INTERVAL_UNIDENTIFIED (3)");
+            // invalidateRecognitionCache 应清空 faceRecognitionStates map
+            // 下次 processFrame 会创建新的 FaceRecognitionState，currentInterval 默认为 RECOGNITION_INTERVAL_UNIDENTIFIED (3)
+            assertTrue(states.isEmpty(), "faceRecognitionStates 应被清空（currentInterval 随之重置）");
         }
 
         @Test
@@ -878,32 +917,46 @@ class DetectionPipelineTest {
         @Order(3)
         @DisplayName("reset：重置识别相关状态")
         void resetsRecognitionState() throws Exception {
-            Field frameCount = DetectionPipeline.class.getDeclaredField("faceRecognitionFrameCount");
+            // 获取 faceRecognitionStates map
+            Field statesField = DetectionPipeline.class.getDeclaredField("faceRecognitionStates");
+            statesField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<Integer, Object> states = (Map<Integer, Object>) statesField.get(pipeline);
+
+            // 通过反射创建 FaceRecognitionState 实例并设置各字段
+            Class<?> stateClass = Class.forName(
+                    "com.fatigue.service.pipeline.DetectionPipeline$FaceRecognitionState");
+            java.lang.reflect.Constructor<?> ctor = stateClass.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Object state = ctor.newInstance();
+
+            Field frameCount = stateClass.getDeclaredField("frameCount");
             frameCount.setAccessible(true);
-            frameCount.set(pipeline, 100);
+            frameCount.set(state, 100);
 
-            Field consecutive = DetectionPipeline.class.getDeclaredField("consecutiveSameIdentity");
+            Field consecutive = stateClass.getDeclaredField("consecutiveSameIdentity");
             consecutive.setAccessible(true);
-            consecutive.set(pipeline, 5);
+            consecutive.set(state, 5);
 
-            Field lastArea = DetectionPipeline.class.getDeclaredField("lastBBoxArea");
+            Field lastArea = stateClass.getDeclaredField("lastBBoxArea");
             lastArea.setAccessible(true);
-            lastArea.set(pipeline, 1234.5);
+            lastArea.set(state, 1234.5);
 
-            Field lastCenter = DetectionPipeline.class.getDeclaredField("lastBBoxCenter");
+            Field lastCenter = stateClass.getDeclaredField("lastBBoxCenter");
             lastCenter.setAccessible(true);
-            lastCenter.set(pipeline, new double[]{0.5, 0.5});
+            lastCenter.set(state, new double[]{0.5, 0.5});
 
+            states.put(0, state);
+
+            // 设置 cachedRecognitionQuality
             Field quality = DetectionPipeline.class.getDeclaredField("cachedRecognitionQuality");
             quality.setAccessible(true);
             quality.set(pipeline, FaceQuality.HIGH);
 
             pipeline.reset();
 
-            assertEquals(0, (int) frameCount.get(pipeline));
-            assertEquals(0, (int) consecutive.get(pipeline));
-            assertEquals(0.0, (double) lastArea.get(pipeline), 1e-9);
-            assertNull(lastCenter.get(pipeline));
+            // reset 应清空 faceRecognitionStates map
+            assertTrue(states.isEmpty(), "faceRecognitionStates 应被清空");
             assertEquals(FaceQuality.INVALID, (FaceQuality) quality.get(pipeline));
         }
 

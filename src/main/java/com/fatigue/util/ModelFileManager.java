@@ -74,6 +74,14 @@ public class ModelFileManager {
     private static final String ARCFACE_URL_HF = "https://huggingface.co/garavv/arcface-onnx/resolve/main/arc.onnx";
     private static final String ARCFACE_URL_MIRROR = "https://hf-mirror.com/garavv/arcface-onnx/resolve/main/arc.onnx";
 
+    // Haar 级联下载源：GitHub raw + jsdelivr CDN + ghproxy 镜像（后两者对国内网络更友好）
+    private static final String HAAR_FRONTAL_GITHUB = "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml";
+    private static final String HAAR_FRONTAL_JSDELIVR = "https://cdn.jsdelivr.net/gh/opencv/opencv@master/data/haarcascades/haarcascade_frontalface_default.xml";
+    private static final String HAAR_FRONTAL_GHPROXY = "https://mirror.ghproxy.com/https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml";
+    private static final String HAAR_PROFILE_GITHUB = "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_profileface.xml";
+    private static final String HAAR_PROFILE_JSDELIVR = "https://cdn.jsdelivr.net/gh/opencv/opencv@master/data/haarcascades/haarcascade_profileface.xml";
+    private static final String HAAR_PROFILE_GHPROXY = "https://mirror.ghproxy.com/https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_profileface.xml";
+
     /**
      * 构造模型文件管理器。
      * <p>
@@ -101,13 +109,13 @@ public class ModelFileManager {
                 List.of(ARCFACE_URL_HF, ARCFACE_URL_MIRROR), 130_000_000L // ~130MB
         ));
         models.put("haarcascade_frontalface_default.xml",
-                new ModelEntry("haarcascade_frontalface_default.xml", "OpenCV Haar 正脸级联检测器", List.of(
-                        "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_frontalface_default.xml"),
-                        100_000L));
+                new ModelEntry("haarcascade_frontalface_default.xml", "OpenCV Haar 正脸级联检测器",
+                        List.of(HAAR_FRONTAL_GITHUB, HAAR_FRONTAL_JSDELIVR, HAAR_FRONTAL_GHPROXY),
+                        900_000L)); // ~908KB
         models.put("haarcascade_profileface.xml",
-                new ModelEntry("haarcascade_profileface.xml", "OpenCV Haar 侧脸级联检测器", List.of(
-                        "https://raw.githubusercontent.com/opencv/opencv/master/data/haarcascades/haarcascade_profileface.xml"),
-                        100_000L));
+                new ModelEntry("haarcascade_profileface.xml", "OpenCV Haar 侧脸级联检测器",
+                        List.of(HAAR_PROFILE_GITHUB, HAAR_PROFILE_JSDELIVR, HAAR_PROFILE_GHPROXY),
+                        900_000L)); // ~828KB
     }
 
     /**
@@ -278,8 +286,13 @@ public class ModelFileManager {
         }
     }
 
+    /** 每个下载源的最大尝试次数（含首次） */
+    private static final int MAX_RETRIES = 3;
+    /** 重试基础等待时间（毫秒），实际等待 = base * 2^(attempt-1) */
+    private static final long RETRY_BASE_DELAY_MS = 1_000;
+
     /**
-     * 下载单个模型文件（按优先级尝试多个 URL）。
+     * 下载单个模型文件（按优先级尝试多个 URL，每个 URL 支持重试）。
      */
     private void downloadModel(ModelEntry model) {
         for (String url : model.urls) {
@@ -288,21 +301,42 @@ public class ModelFileManager {
                 logger.warn("拒绝非 HTTPS 下载: {}", url);
                 continue;
             }
-            logger.info("正在下载 {} ...", model.filename);
-            logger.info("下载源: {}", url);
 
-            try {
-                boolean success = downloadStrategy.download(url, new File(getModelsDir(), model.filename),
-                        model.expectedSize, progressListener);
-                if (success) {
-                    logger.info("下载成功: {}", model.filename);
-                    return;
+            for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+                logger.info("正在下载 {} （第 {}/{} 次尝试）...", model.filename, attempt, MAX_RETRIES);
+                logger.info("下载源: {}", url);
+
+                try {
+                    boolean success = downloadStrategy.download(url, new File(getModelsDir(), model.filename),
+                            model.expectedSize, progressListener);
+                    if (success) {
+                        logger.info("下载成功: {}", model.filename);
+                        return;
+                    }
+                } catch (Exception e) {
+                    logger.error("下载失败 ({}, 第 {} 次): {}", url, attempt, e.getMessage());
                 }
-            } catch (Exception e) {
-                logger.error("下载失败 ({})", url, e);
+
+                // 非最后一次尝试时，指数退避后重试
+                if (attempt < MAX_RETRIES) {
+                    long delay = RETRY_BASE_DELAY_MS * (1L << (attempt - 1));
+                    logger.info("{} 将在 {}ms 后重试...", model.filename, delay);
+                    try {
+                        Thread.sleep(delay);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        logger.warn("下载重试被中断: {}", model.filename);
+                        return;
+                    }
+                }
             }
+            logger.warn("下载源 {} 已用尽 {} 次尝试", url, MAX_RETRIES);
         }
         logger.error("所有下载源均失败: {}（{}）", model.filename, model.description);
+        if (progressListener != null) {
+            progressListener.onError(model.filename,
+                    new IOException("所有下载源均失败: " + model.filename));
+        }
     }
 
     /**
@@ -453,10 +487,26 @@ public class ModelFileManager {
                 long contentLength = conn.getContentLengthLong();
                 long totalBytes = contentLength > 0 ? contentLength : expectedSize;
 
-                try (InputStream is = conn.getInputStream()) {
-                    long copied = Files.copy(is, tempFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                try (InputStream is = conn.getInputStream();
+                     java.io.OutputStream os = Files.newOutputStream(tempFile.toPath())) {
+                    byte[] buffer = new byte[8192];
+                    long bytesDownloaded = 0;
+                    long lastProgressTime = System.currentTimeMillis();
+                    int bytesRead;
+                    while ((bytesRead = is.read(buffer)) != -1) {
+                        os.write(buffer, 0, bytesRead);
+                        bytesDownloaded += bytesRead;
+                        // 每 200ms 或下载完成时回报一次进度，避免过于频繁的 UI 更新
+                        long now = System.currentTimeMillis();
+                        if (listener != null && (now - lastProgressTime >= 200)) {
+                            listener.onProgress(targetFile.getName(), bytesDownloaded, totalBytes);
+                            lastProgressTime = now;
+                        }
+                    }
+                    os.flush();
                     if (listener != null) {
-                        listener.onComplete(targetFile.getName(), copied);
+                        listener.onProgress(targetFile.getName(), bytesDownloaded, totalBytes);
+                        listener.onComplete(targetFile.getName(), bytesDownloaded);
                     }
                 }
 

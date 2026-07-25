@@ -626,12 +626,24 @@ public class AppConfig {
         agent.addProperty("model", "");
         root.add("agent", agent);
 
+        // ui（界面外观）
+        JsonObject ui = new JsonObject();
+        ui.addProperty("theme", "DEFAULT");
+        root.add("ui", ui);
+
+        // pipeline（检测管线特性开关，默认关闭以保持兼容）
+        JsonObject pipeline = new JsonObject();
+        pipeline.addProperty("stableFaceId", false);
+        pipeline.addProperty("perFaceEar", false);
+        root.add("pipeline", pipeline);
+
         // database（默认启用 PostgreSQL + H2 降级）
+        // 注意：密码不写入 config.json，请在 secrets.properties 中设置 db.password
         JsonObject database = new JsonObject();
         database.addProperty("enabled", true);
         database.addProperty("url", "jdbc:postgresql://localhost:5432/fatigue");
         database.addProperty("user", "fatigue");
-        database.addProperty("password", "fatigue123");
+        database.addProperty("password", "");
         database.addProperty("maxPoolSize", 5);
         database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL");
         root.add("database", database);
