@@ -410,4 +410,270 @@ class FaceDataRepositoryTest {
             assertEquals(0, repo.getRecordCount(s.getId()));
         }
     }
+
+    // ========== findPersonsByName ==========
+
+    @Nested
+    @DisplayName("findPersonsByName 按姓名查询")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class FindPersonsByName {
+
+        @Test
+        @Order(1)
+        @DisplayName("查询存在的姓名返回匹配列表")
+        void findExistingName() {
+            Person p = new Person("姓名查询测试", "E_NAME_1", "部门A");
+            repo.insertPerson(p);
+
+            List<Person> found = repo.findPersonsByName("姓名查询测试");
+            assertFalse(found.isEmpty());
+            assertEquals("姓名查询测试", found.get(0).getName());
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("查询不存在的姓名返回空列表")
+        void findNonExistentName() {
+            List<Person> found = repo.findPersonsByName("不存在的姓名_99999");
+            assertNotNull(found);
+            assertTrue(found.isEmpty());
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("同名人员全部返回")
+        void findDuplicateNames() {
+            String name = "同名测试_" + System.nanoTime();
+            repo.insertPerson(new Person(name, "E_DUP_1", "部门A"));
+            repo.insertPerson(new Person(name, "E_DUP_2", "部门B"));
+
+            List<Person> found = repo.findPersonsByName(name);
+            assertEquals(2, found.size());
+        }
+    }
+
+    // ========== findPersonByEmployeeId ==========
+
+    @Nested
+    @DisplayName("findPersonByEmployeeId 按工号查询")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class FindPersonByEmployeeId {
+
+        @Test
+        @Order(1)
+        @DisplayName("查询存在的工号返回 Person")
+        void findExistingEmployeeId() {
+            String eid = "EID_UNIQUE_" + System.nanoTime();
+            Person p = new Person("工号查询测试", eid, "部门X");
+            repo.insertPerson(p);
+
+            Person found = repo.findPersonByEmployeeId(eid);
+            assertNotNull(found);
+            assertEquals(eid, found.getEmployeeId());
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("查询不存在的工号返回 null")
+        void findNonExistentEmployeeId() {
+            Person found = repo.findPersonByEmployeeId("NON_EXISTENT_EID_99999");
+            assertNull(found);
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("null 工号返回 null")
+        void findNullEmployeeId() {
+            assertNull(repo.findPersonByEmployeeId(null));
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("空白工号返回 null")
+        void findBlankEmployeeId() {
+            assertNull(repo.findPersonByEmployeeId("   "));
+        }
+
+        @Test
+        @Order(5)
+        @DisplayName("工号前后有空格时 trim 后查询")
+        void findTrimmedEmployeeId() {
+            String eid = "EID_TRIM_" + System.nanoTime();
+            Person p = new Person("trim测试", eid, "部门Y");
+            repo.insertPerson(p);
+
+            Person found = repo.findPersonByEmployeeId("  " + eid + "  ");
+            assertNotNull(found);
+            assertEquals(eid, found.getEmployeeId());
+        }
+    }
+
+    // ========== updateSessionPersonId ==========
+
+    @Nested
+    @DisplayName("updateSessionPersonId 更新会话人员")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class UpdateSessionPersonId {
+
+        @Test
+        @Order(1)
+        @DisplayName("更新成功返回 true")
+        void updateSuccess() {
+            Person p = new Person("会话人员更新测试");
+            repo.insertPerson(p);
+
+            Session s = new Session();
+            repo.insertSession(s);
+
+            assertTrue(repo.updateSessionPersonId(s.getId(), p.getId()));
+
+            Session updated = repo.getSessionById(s.getId());
+            assertNotNull(updated);
+            assertEquals(p.getId(), updated.getPersonId());
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("不存在的 sessionId 返回 false")
+        void updateNonExistentSession() {
+            assertFalse(repo.updateSessionPersonId(999999L, 1L));
+        }
+    }
+
+    // ========== person_embeddings 多角度特征 ==========
+
+    @Nested
+    @DisplayName("person_embeddings 多角度特征")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class EmbeddingOperations {
+
+        private static long personId;
+
+        @BeforeAll
+        static void createPerson() {
+            Person p = new Person("特征向量测试人", "EID_EMB", "特征部");
+            repo.insertPerson(p);
+            personId = p.getId();
+        }
+
+        @Test
+        @Order(1)
+        @DisplayName("insertEmbedding 插入并返回正数 ID")
+        void insertEmbedding() {
+            byte[] embedding = {1, 2, 3, 4, 5, 6, 7, 8};
+            long id = repo.insertEmbedding(personId, embedding, "FRONT");
+            assertTrue(id > 0, "应返回正数 ID");
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("insertEmbedding angleLabel 为 null 时正常")
+        void insertEmbeddingNullAngle() {
+            byte[] embedding = {10, 20, 30};
+            long id = repo.insertEmbedding(personId, embedding, null);
+            assertTrue(id > 0);
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("getEmbeddingsByPerson 查询已插入的特征")
+        void getEmbeddingsByPerson() {
+            byte[] emb1 = {1, 2, 3};
+            byte[] emb2 = {4, 5, 6};
+            repo.insertEmbedding(personId, emb1, "LEFT");
+            repo.insertEmbedding(personId, emb2, "RIGHT");
+
+            List<byte[]> embeddings = repo.getEmbeddingsByPerson(personId);
+            assertTrue(embeddings.size() >= 2);
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("getEmbeddingsByPerson 不存在的人员返回空列表")
+        void getEmbeddingsByPersonNonExistent() {
+            List<byte[]> embeddings = repo.getEmbeddingsByPerson(999999L);
+            assertNotNull(embeddings);
+            assertTrue(embeddings.isEmpty());
+        }
+
+        @Test
+        @Order(5)
+        @DisplayName("deleteEmbeddingsByPerson 删除指定人员所有特征")
+        void deleteEmbeddingsByPerson() {
+            // 先插入
+            Person p = new Person("删除特征测试");
+            repo.insertPerson(p);
+            long pid = p.getId();
+            repo.insertEmbedding(pid, new byte[]{1, 2}, "FRONT");
+            repo.insertEmbedding(pid, new byte[]{3, 4}, "LEFT");
+
+            int deleted = repo.deleteEmbeddingsByPerson(pid);
+            assertEquals(2, deleted);
+
+            List<byte[]> remaining = repo.getEmbeddingsByPerson(pid);
+            assertTrue(remaining.isEmpty());
+        }
+
+        @Test
+        @Order(6)
+        @DisplayName("deleteEmbeddingsByPerson 不存在的人员返回 0")
+        void deleteEmbeddingsByPersonNonExistent() {
+            int deleted = repo.deleteEmbeddingsByPerson(999999L);
+            assertEquals(0, deleted);
+        }
+
+        @Test
+        @Order(7)
+        @DisplayName("getAllPersonIdsWithEmbeddings 返回有特征的人员 ID")
+        void getAllPersonIdsWithEmbeddings() {
+            // personId 在前面已插入 embedding
+            List<Long> ids = repo.getAllPersonIdsWithEmbeddings();
+            assertNotNull(ids);
+            assertTrue(ids.contains(personId), "应包含已插入特征的 personId");
+        }
+
+        @Test
+        @Order(8)
+        @DisplayName("getAllPersonIdsWithEmbeddings 去重")
+        void getAllPersonIdsWithEmbeddingsDedup() {
+            // 同一 personId 多条 embedding 只返回一次
+            List<Long> ids = repo.getAllPersonIdsWithEmbeddings();
+            long count = ids.stream().filter(id -> id.equals(personId)).count();
+            assertEquals(1, count, "同一 personId 应只出现一次");
+        }
+    }
+
+    // ========== bufferRecord 自动 flush ==========
+
+    @Nested
+    @DisplayName("bufferRecord 自动 flush")
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    class AutoFlush {
+
+        @Test
+        @Order(1)
+        @DisplayName("缓冲区达到 BATCH_SIZE 时自动 flush")
+        void autoFlushAtBatchSize() {
+            Person p = new Person("自动flush测试");
+            repo.insertPerson(p);
+            Session s = new Session();
+            s.setPersonId(p.getId());
+            repo.insertSession(s);
+            long sid = s.getId();
+
+            // 先确保缓冲区为空
+            repo.flushRecords();
+
+            // 缓冲 200 条（BATCH_SIZE=200）
+            for (int i = 0; i < 200; i++) {
+                Record r = new Record(sid, 1, 0.25, true, 10.0, "NORMAL", "HIGH", 0.9);
+                repo.bufferRecord(r);
+            }
+
+            // 自动 flush 后缓冲应为 0
+            assertEquals(0, repo.getBufferedCount(), "达到 BATCH_SIZE 后缓冲应自动清空");
+            // 数据库应有记录
+            assertEquals(200, repo.getRecordCount(sid), "200 条应已写入数据库");
+        }
+    }
 }
