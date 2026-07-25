@@ -538,6 +538,14 @@ public class DetectionPipeline {
                 cachedEmbeddings = new HashMap<>(asyncEmbeddings.get());
 
                 // 更新每张人脸的自适应调度状态（基于各自的识别结果）
+                // [Fix] 收集本帧实际提交了识别的 faceId，只对这些人脸重置帧计数器
+                // 旧 bug：无条件对所有人脸 frameCount=0，导致 frameCount 永远无法累加到
+                // currentInterval（默认3），识别只能靠 bboxChanged 触发，人脸静止时永远不识别
+                Set<Integer> recognizedFaceIds = new HashSet<>();
+                for (int idx : facesToRecognize) {
+                    recognizedFaceIds.add(faces.get(idx).getFaceId());
+                }
+
                 for (Map.Entry<Integer, FaceRecognitionState> entry : faceRecognitionStates.entrySet()) {
                     int faceId = entry.getKey();
                     FaceRecognitionState state = entry.getValue();
@@ -564,8 +572,11 @@ public class DetectionPipeline {
                                 * state.consecutiveSameIdentity / STABLE_IDENTITY_COUNT;
                     }
                     
-                    // 识别完成后重置帧计数器
-                    state.frameCount = 0;
+                    // 只对本帧实际提交了识别的人脸重置帧计数器
+                    // 未提交识别的人脸继续累加 frameCount，直到达到 currentInterval 触发识别
+                    if (recognizedFaceIds.contains(faceId)) {
+                        state.frameCount = 0;
+                    }
                 }
                 // 更新上一帧人脸引用（每帧更新，供下一帧状态继承匹配使用）
                 previousFrameFaces = faces;
