@@ -367,16 +367,24 @@ public class DetectionPipeline {
                             logger.info("异步识别任务开始, 总人脸={}, 本次识别={}", facesSnapshot.size(), facesToRecognizeFinal.size());
                             Map<Integer, Person> newIdentities = new HashMap<>();
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();
-                            for (int i : facesToRecognizeFinal) {
+                            
+                            // 为所有人脸提取 embedding（供注册功能使用）
+                            for (int i = 0; i < facesSnapshot.size(); i++) {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
                                     newEmbeddings.put(i, embedding);
                                 }
+                            }
+                            
+                            // 只对需要识别的人脸做匹配（性能优化）
+                            for (int i : facesToRecognizeFinal) {
+                                float[] embedding = newEmbeddings.get(i);
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
                                 newIdentities.put(i, p);
                                 // 将识别结果直接绑定到 FaceLandmarks 对象
                                 facesSnapshot.get(i).setIdentifiedPerson(p);
                             }
+                            
                             // 原子更新缓存结果
                             asyncFaceIdentities.set(newIdentities);
                             asyncEmbeddings.set(newEmbeddings);
