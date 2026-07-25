@@ -389,6 +389,29 @@ public class AppConfig {
         ensureGroup("agent").addProperty("model", val);
     }
 
+    // ========== 管线配置（多人脸优化 v3） ==========
+
+    /** 是否启用稳定 faceId 跨帧跟踪 */
+    public boolean isStableFaceIdEnabled() {
+        return getBoolean("pipeline", "stableFaceId", false);
+    }
+
+    public void setStableFaceIdEnabled(boolean val) {
+        ensureGroup("pipeline").addProperty("stableFaceId", val);
+    }
+
+    /**
+     * 是否启用逐脸 EAR 信号处理。
+     * 强制依赖 stableFaceId：faceId=faceIndex（位置索引）时逐脸处理器 key 每帧错位，信号处理被污染。
+     */
+    public boolean isPerFaceEarEnabled() {
+        return getBoolean("pipeline", "perFaceEar", false) && isStableFaceIdEnabled();
+    }
+
+    public void setPerFaceEarEnabled(boolean val) {
+        ensureGroup("pipeline").addProperty("perFaceEar", val);
+    }
+
     // ========== 数据库配置 ==========
 
     /** 是否启用数据库 */

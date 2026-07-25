@@ -24,13 +24,16 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -112,6 +115,9 @@ public class DetectionPipeline {
     /** 空间匹配距离阈值（归一化坐标，用于跨帧身份绑定） */
     private static final double SPATIAL_MATCH_THRESHOLD = 0.15;
 
+    /** IoU 匹配阈值：低于此值认为不是同一人（用于 assignFaceIds 的 detectionRect 匹配） */
+    private static final double IOU_MATCH_THRESHOLD = 0.25;
+
     /** 每张人脸的独立识别状态（用于多人脸独立调度） */
     private static class FaceRecognitionState {
         int frameCount = 0;
@@ -122,8 +128,11 @@ public class DetectionPipeline {
         Person lastIdentifiedPerson = null;
     }
 
-    /** 每张人脸的独立识别状态映射（key = 人脸在快照中的索引） */
+    /** 每张人脸的独立识别状态映射（key = faceId，由 assignFaceIds 分配的跨帧稳定标识） */
     private final Map<Integer, FaceRecognitionState> faceRecognitionStates = new HashMap<>();
+
+    /** 下一个可分配的 faceId（单调递增，保证唯一性） */
+    private int nextFaceId = 0;
 
     /** 缓存的最近一次人脸识别结果（降频间隔内复用） */
     private Map<Integer, Person> cachedFaceIdentities = new HashMap<>();
@@ -217,6 +226,12 @@ public class DetectionPipeline {
             // Step 2: 人脸检测（多脸模式）
             List<FaceLandmarks> faces = faceDetector.detectAll(frame);
 
+            // Step 2b: 为每张人脸分配跨帧稳定 faceId（Phase 1）
+            // stableFaceId 关闭时退化为 faceId=faceIndex，行为与原来完全一致
+            if (faces != null && !faces.isEmpty()) {
+                assignFaceIds(faces);
+            }
+
             // Step 3: 无人脸处理 — 注入伪睁眼EAR，执行平滑+疲劳判定后返回
             if (faces == null || faces.isEmpty()) {
                 noFaceFrameCount++;
@@ -290,27 +305,16 @@ public class DetectionPipeline {
             Map<Integer, Person> faceIdentities;
             if (faceRecognition != null) {
                 // 为每张人脸更新独立识别状态
-                // 通过空间匹配将当前帧人脸与上一帧人脸关联，继承识别状态
-                // 使用 previousFrameFaces（每帧更新）而非 lastRecognizedSnapshot（仅异步任务后更新）
-                List<FaceLandmarks> prevSnapshot = previousFrameFaces;
-                Map<Integer, FaceRecognitionState> newStates = new HashMap<>();
+                // faceId 已在 assignFaceIds 中完成跨帧匹配，直接按 faceId 查找状态
+                // 不再需要 findClosestFaceInSnapshot 做二次空间匹配
                 List<Integer> facesToRecognize = new ArrayList<>(); // 需要识别的人脸索引（按质量排序）
 
                 for (int i = 0; i < faces.size(); i++) {
                     FaceLandmarks currentFace = faces.get(i);
-                    FaceRecognitionState state = new FaceRecognitionState();
-
-                    // 尝试从上一帧快照中找到匹配的人脸，继承其识别状态
-                    if (prevSnapshot != null && !prevSnapshot.isEmpty()) {
-                        FaceLandmarks matchedFace = findClosestFaceInSnapshot(currentFace, prevSnapshot);
-                        if (matchedFace != null) {
-                            // 找到匹配：找到快照中对应的人脸索引，继承其状态
-                            int prevIndex = prevSnapshot.indexOf(matchedFace);
-                            FaceRecognitionState prevState = faceRecognitionStates.get(prevIndex);
-                            if (prevState != null) {
-                                state = prevState;
-                            }
-                        }
+                    int faceId = currentFace.getFaceId();
+                    FaceRecognitionState state = faceRecognitionStates.get(faceId);
+                    if (state == null) {
+                        state = new FaceRecognitionState();
                     }
 
                     // 每张人脸的帧计数器递增
@@ -344,7 +348,7 @@ public class DetectionPipeline {
                     // 更新 bbox 追踪状态
                     state.lastBBoxArea = currentArea;
                     state.lastBBoxCenter = estimateBBoxCenter(currentFace);
-                    newStates.put(i, state);
+                    faceRecognitionStates.put(faceId, state);
                 }
 
                 // 按质量排序：优先识别质量最高的人脸（ordinal 越小质量越高）
@@ -366,24 +370,30 @@ public class DetectionPipeline {
                     final List<FaceLandmarks> facesSnapshot = new ArrayList<>(faces);
                     final List<Integer> facesToRecognizeFinal = new ArrayList<>(facesToRecognize);
 
+                    // [Fix #8] faceId 值拷贝快照：异步线程读取时不受相机线程下一帧 assignFaceIds 影响
+                    final int[] faceIdSnapshot = new int[facesSnapshot.size()];
+                    for (int i = 0; i < facesSnapshot.size(); i++) {
+                        faceIdSnapshot[i] = facesSnapshot.get(i).getFaceId();
+                    }
+
                     recognitionExecutor.submit(() -> {
                         try {
                             logger.info("异步识别任务开始, 总人脸={}, 本次识别={}", facesSnapshot.size(), facesToRecognizeFinal.size());
-                            Map<Integer, Person> newIdentities = new HashMap<>();
-                            Map<Integer, float[]> newEmbeddings = new HashMap<>();
+                            Map<Integer, Person> newIdentities = new HashMap<>();   // faceId → Person
+                            Map<Integer, float[]> newEmbeddings = new HashMap<>();  // faceId → embedding
                             // 为所有人脸提取 embedding（供注册功能使用，不受识别数量限制）
                             for (int i = 0; i < facesSnapshot.size(); i++) {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
-                                    newEmbeddings.put(i, embedding);
+                                    newEmbeddings.put(faceIdSnapshot[i], embedding);
                                     facesSnapshot.get(i).setFaceEmbedding(embedding);
                                 }
                             }
                             // 只对需要识别的人脸做身份匹配（性能优化：最多3张）
                             for (int i : facesToRecognizeFinal) {
-                                float[] embedding = newEmbeddings.get(i);
+                                float[] embedding = newEmbeddings.get(faceIdSnapshot[i]);
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
-                                newIdentities.put(i, p);
+                                newIdentities.put(faceIdSnapshot[i], p);
                                 facesSnapshot.get(i).setIdentifiedPerson(p);
                             }
                             // 原子更新缓存结果
@@ -400,27 +410,26 @@ public class DetectionPipeline {
                     });
                 }
 
-                // 更新每张人脸的识别状态（在异步提交后，用于下一帧的调度决策）
-                // 注意：不能 clear() 再 putAll()，否则会丢失帧计数导致 facesToRecognize 永远为空
-                // 正确做法：原地更新，保留已有状态，移除已消失的人脸
-                faceRecognitionStates.keySet().removeIf(k -> !newStates.containsKey(k));
-                faceRecognitionStates.putAll(newStates);
+                // 清理不再存在的 faceId 的识别状态（保留现有 removeIf 模式）
+                Set<Integer> activeFaceIds = new HashSet<>();
+                for (FaceLandmarks f : faces) activeFaceIds.add(f.getFaceId());
+                faceRecognitionStates.keySet().removeIf(id -> !activeFaceIds.contains(id));
 
                 // 使用异步缓存的识别结果 — 通过空间匹配绑定到当前帧的人脸对象
                 // 上一帧的异步识别结果已通过 setIdentifiedPerson() 写入快照的 FaceLandmarks 对象
                 // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息和 embedding
-                faceIdentities = new HashMap<>();
+                faceIdentities = new HashMap<>(); // faceId → Person
                 List<FaceLandmarks> snapshot = lastRecognizedSnapshot;
                 if (snapshot != null && !snapshot.isEmpty()) {
                     for (int i = 0; i < faces.size(); i++) {
                         FaceLandmarks currentFace = faces.get(i);
                         // 在快照中找空间位置最近的人脸
-                        FaceLandmarks bestMatch = findClosestFaceInSnapshot(currentFace, snapshot);
+                        FaceLandmarks bestMatch = findClosestFaceInSnapshot(currentFace, snapshot, null);
                         if (bestMatch != null) {
                             // 复制身份信息
                             if (bestMatch.getIdentifiedPerson() != null) {
                                 currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
-                                faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                                faceIdentities.put(currentFace.getFaceId(), bestMatch.getIdentifiedPerson());
                             }
                             // 复制 embedding（供右键注册使用）
                             if (bestMatch.getFaceEmbedding() != null) {
@@ -435,14 +444,11 @@ public class DetectionPipeline {
 
                 // 更新每张人脸的自适应调度状态（基于各自的识别结果）
                 for (Map.Entry<Integer, FaceRecognitionState> entry : faceRecognitionStates.entrySet()) {
-                    int faceIndex = entry.getKey();
+                    int faceId = entry.getKey();
                     FaceRecognitionState state = entry.getValue();
                     
-                    // 从快照中获取该人脸的识别结果
-                    Person facePerson = null;
-                    if (snapshot != null && faceIndex < snapshot.size()) {
-                        facePerson = snapshot.get(faceIndex).getIdentifiedPerson();
-                    }
+                    // 从 faceIdentities（faceId → Person）获取该人脸的识别结果
+                    Person facePerson = faceIdentities.get(faceId);
                     
                     // 更新连续相同识别计数
                     if (facePerson != null && facePerson.equals(state.lastIdentifiedPerson)) {
@@ -764,6 +770,7 @@ public class DetectionPipeline {
         lastRecognizedSnapshot = Collections.emptyList();
         previousFrameFaces = Collections.emptyList();
         faceRecognitionStates.clear();
+        nextFaceId = 0;
     }
 
     /**
@@ -879,6 +886,149 @@ public class DetectionPipeline {
         return maxX - minX;
     }
 
+    // ========== Phase 1: 稳定 faceId 分配 ==========
+
+    /**
+     * 为当前帧人脸分配稳定 faceId。
+     *
+     * <p>[Fix #5] n≤5 时暴力穷举所有分配方案取总 IoU 最大，避免贪心的顺序依赖。
+     * [Fix #4] IoU 基于 detectionRect（原始检测矩形），而非关键点包络框。</p>
+     *
+     * <p>stableFaceId 关闭时退化为 faceId=faceIndex，行为与当前完全一致。</p>
+     */
+    private void assignFaceIds(List<FaceLandmarks> currentFaces) {
+        if (!AppConfig.getInstance().isStableFaceIdEnabled()) {
+            // fallback：faceId = faceIndex，行为与当前完全一致
+            for (int i = 0; i < currentFaces.size(); i++) {
+                currentFaces.get(i).setFaceId(i);
+            }
+            return;
+        }
+
+        List<FaceLandmarks> prevFaces = previousFrameFaces;
+        if (prevFaces.isEmpty()) {
+            for (FaceLandmarks face : currentFaces) {
+                face.setFaceId(nextFaceId++);
+            }
+            return;
+        }
+
+        int n = currentFaces.size();
+        int m = prevFaces.size();
+
+        // 构建 IoU 矩阵 [n][m]
+        double[][] iouMatrix = new double[n][m];
+        for (int i = 0; i < n; i++) {
+            for (int j = 0; j < m; j++) {
+                iouMatrix[i][j] = computeIoU(currentFaces.get(i), prevFaces.get(j));
+            }
+        }
+
+        // [Fix #5] 暴力最优匹配：穷举所有 prev→curr 分配，取总 IoU 最大
+        // n,m ≤ 5 时最多 5! = 120 种排列，微秒级
+        int[] bestAssignment = bruteForceOptimalMatch(iouMatrix, n, m);
+        // bestAssignment[i] = 匹配到的 prevFaces 索引，-1 表示未匹配
+
+        boolean[] prevMatched = new boolean[m];
+        for (int i = 0; i < n; i++) {
+            int j = bestAssignment[i];
+            if (j >= 0 && iouMatrix[i][j] >= IOU_MATCH_THRESHOLD) {
+                currentFaces.get(i).setFaceId(prevFaces.get(j).getFaceId());
+                prevMatched[j] = true;
+            }
+        }
+
+        // 第二级：中心距离兜底（处理快速移动导致 IoU=0 的情况）
+        for (int i = 0; i < n; i++) {
+            if (currentFaces.get(i).getFaceId() >= 0) continue; // 已匹配
+            FaceLandmarks closest = findClosestFaceInSnapshot(
+                currentFaces.get(i), prevFaces, prevMatched);
+            if (closest != null) {
+                currentFaces.get(i).setFaceId(closest.getFaceId());
+                prevMatched[prevFaces.indexOf(closest)] = true;
+            }
+        }
+
+        // 未匹配：分配新 faceId
+        for (int i = 0; i < n; i++) {
+            if (currentFaces.get(i).getFaceId() < 0) {
+                currentFaces.get(i).setFaceId(nextFaceId++);
+            }
+        }
+    }
+
+    /**
+     * [Fix #4] 基于 detectionRect 计算 IoU。
+     * detectionRect 为 null 时返回 0（退化为纯距离匹配）。
+     */
+    private double computeIoU(FaceLandmarks a, FaceLandmarks b) {
+        int[] ra = a.getDetectionRect();
+        int[] rb = b.getDetectionRect();
+        if (ra == null || rb == null) return 0;
+
+        int x1 = Math.max(ra[0], rb[0]);
+        int y1 = Math.max(ra[1], rb[1]);
+        int x2 = Math.min(ra[0] + ra[2], rb[0] + rb[2]);
+        int y2 = Math.min(ra[1] + ra[3], rb[1] + rb[3]);
+
+        if (x2 <= x1 || y2 <= y1) return 0;
+
+        double intersection = (double) (x2 - x1) * (y2 - y1);
+        double areaA = (double) ra[2] * ra[3];
+        double areaB = (double) rb[2] * rb[3];
+        return intersection / (areaA + areaB - intersection);
+    }
+
+    /**
+     * [Fix #5] 暴力穷举最优分配。
+     * 对 n×m 的 IoU 矩阵，穷举 min(n,m)! 种排列，取总 IoU 最大的分配。
+     * n,m ≤ 5 时最多 120 种，耗时可忽略。
+     *
+     * @return assignment[i] = 匹配到的 prev 索引，-1 表示未匹配
+     */
+    private int[] bruteForceOptimalMatch(double[][] iouMatrix, int n, int m) {
+        int[] bestAssignment = new int[n];
+        Arrays.fill(bestAssignment, -1);
+
+        // 生成 prev 索引的排列，分配给 curr 的前 min(n,m) 个
+        int permLen = Math.min(n, m);
+        int[] perm = new int[permLen];
+        boolean[] used = new boolean[m];
+
+        // 递归穷举
+        permuteAndEvaluate(iouMatrix, n, m, perm, used, 0, 0, bestAssignment, 0);
+        return bestAssignment;
+    }
+
+    /**
+     * 递归穷举排列并评估总 IoU。
+     */
+    private double permuteAndEvaluate(double[][] iouMatrix, int n, int m,
+            int[] perm, boolean[] used, int depth, double currentIou,
+            int[] bestAssignment, double bestTotalIou) {
+        if (depth == perm.length) {
+            if (currentIou > bestTotalIou) {
+                bestTotalIou = currentIou;
+                Arrays.fill(bestAssignment, -1);
+                for (int i = 0; i < perm.length; i++) {
+                    bestAssignment[i] = perm[i];
+                }
+            }
+            return bestTotalIou;
+        }
+        for (int j = 0; j < m; j++) {
+            if (used[j]) continue;
+            // 剪枝：IoU 为 0 的分配跳过（不可能成为最优）
+            if (iouMatrix[depth][j] <= 0 && currentIou <= bestTotalIou) continue;
+            used[j] = true;
+            perm[depth] = j;
+            bestTotalIou = permuteAndEvaluate(iouMatrix, n, m, perm, used,
+                depth + 1, currentIou + iouMatrix[depth][j], bestAssignment, bestTotalIou);
+            used[j] = false;
+        }
+        return bestTotalIou;
+    }
+
     /**
      * 在快照中查找与当前人脸空间位置最近的人脸。
      *
@@ -887,27 +1037,32 @@ public class DetectionPipeline {
      *
      * @param currentFace 当前帧的人脸
      * @param snapshot 上一帧的人脸快照
+     * @param matched 已匹配标记数组（跳过已匹配的快照人脸），null 表示不跳过
      * @return 空间位置最近的快照人脸，距离过远或无匹配时返回 null
      */
-    private FaceLandmarks findClosestFaceInSnapshot(FaceLandmarks currentFace, List<FaceLandmarks> snapshot) {
+    private FaceLandmarks findClosestFaceInSnapshot(FaceLandmarks currentFace,
+            List<FaceLandmarks> snapshot, boolean[] matched) {
         if (snapshot == null || snapshot.isEmpty()) {
             return null;
         }
 
         double[] currentCenter = estimateBBoxCenter(currentFace);
+        if (currentCenter == null) return null;
 
         FaceLandmarks bestMatch = null;
-        double bestDistance = Double.MAX_VALUE;
+        double bestDistance = SPATIAL_MATCH_THRESHOLD;
 
-        for (FaceLandmarks snapshotFace : snapshot) {
-            double[] snapshotCenter = estimateBBoxCenter(snapshotFace);
+        for (int j = 0; j < snapshot.size(); j++) {
+            if (matched != null && matched[j]) continue;
+            double[] snapshotCenter = estimateBBoxCenter(snapshot.get(j));
+            if (snapshotCenter == null) continue;
             double distance = Math.sqrt(
                     Math.pow(currentCenter[0] - snapshotCenter[0], 2) +
                     Math.pow(currentCenter[1] - snapshotCenter[1], 2));
 
-            if (distance < bestDistance && distance < SPATIAL_MATCH_THRESHOLD) {
+            if (distance < bestDistance) {
                 bestDistance = distance;
-                bestMatch = snapshotFace;
+                bestMatch = snapshot.get(j);
             }
         }
 

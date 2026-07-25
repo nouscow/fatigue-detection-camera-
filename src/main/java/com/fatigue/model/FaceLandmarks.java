@@ -67,6 +67,26 @@ public class FaceLandmarks {
     /** 人脸 embedding 向量（由 DetectionPipeline 异步提取后绑定，供注册功能使用） */
     private float[] faceEmbedding;
 
+    // ========== 多人脸优化 v3：逐脸跟踪与信号处理字段 ==========
+
+    /** 原始检测矩形 [x, y, w, h]（像素坐标），由 FaceDetectorService 写入，用于 IoU 匹配 */
+    private int[] detectionRect;
+
+    /** 跨帧稳定标识，-1 表示未分配。由 DetectionPipeline.assignFaceIds 写入 */
+    private int faceId = -1;
+
+    /** 经信号处理后的 EAR（由 Pipeline 逐脸处理填充，-1 表示无效） */
+    private double currentEar = -1;
+
+    /** EAR 是否有效 */
+    private boolean earValid = false;
+
+    /** 逐脸疲劳指数 0-100（由 Pipeline 逐脸处理填充） */
+    private double fatigueIndex = 0;
+
+    /** 逐脸疲劳状态（由 Pipeline 逐脸处理填充） */
+    private FatigueState fatigueState = FatigueState.NORMAL;
+
     public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
         this.allPoints = allPoints;
         this.imageWidth = imageWidth;
@@ -544,6 +564,68 @@ public class FaceLandmarks {
      */
     public void setFaceEmbedding(float[] embedding) {
         this.faceEmbedding = embedding;
+    }
+
+    // ========== 多人脸优化 v3：getter/setter ==========
+
+    /** 获取原始检测矩形 [x, y, w, h]（像素坐标） */
+    public int[] getDetectionRect() {
+        return detectionRect;
+    }
+
+    /** 设置原始检测矩形（由 FaceDetectorService 写入） */
+    public void setDetectionRect(int[] detectionRect) {
+        this.detectionRect = detectionRect;
+    }
+
+    /** 获取跨帧稳定人脸标识（-1 表示未分配） */
+    public int getFaceId() {
+        return faceId;
+    }
+
+    /** 设置跨帧稳定人脸标识（由 DetectionPipeline.assignFaceIds 写入） */
+    public void setFaceId(int faceId) {
+        this.faceId = faceId;
+    }
+
+    /** 获取经信号处理后的 EAR（-1 表示无效） */
+    public double getCurrentEar() {
+        return currentEar;
+    }
+
+    /** 设置经信号处理后的 EAR（由 Pipeline 逐脸处理填充） */
+    public void setCurrentEar(double currentEar) {
+        this.currentEar = currentEar;
+    }
+
+    /** EAR 是否有效 */
+    public boolean isEarValid() {
+        return earValid;
+    }
+
+    /** 设置 EAR 有效性 */
+    public void setEarValid(boolean earValid) {
+        this.earValid = earValid;
+    }
+
+    /** 获取逐脸疲劳指数 0-100 */
+    public double getFatigueIndex() {
+        return fatigueIndex;
+    }
+
+    /** 设置逐脸疲劳指数（由 Pipeline 逐脸处理填充） */
+    public void setFatigueIndex(double fatigueIndex) {
+        this.fatigueIndex = fatigueIndex;
+    }
+
+    /** 获取逐脸疲劳状态 */
+    public FatigueState getFatigueState() {
+        return fatigueState;
+    }
+
+    /** 设置逐脸疲劳状态（由 Pipeline 逐脸处理填充） */
+    public void setFatigueState(FatigueState fatigueState) {
+        this.fatigueState = fatigueState;
     }
 
     // ========== 眼睛锁定稳定性校验（D6 修复） ==========

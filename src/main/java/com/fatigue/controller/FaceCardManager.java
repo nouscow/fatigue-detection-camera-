@@ -30,10 +30,13 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.function.Function;
 
 import org.slf4j.Logger;
@@ -66,7 +69,7 @@ public class FaceCardManager {
      */
     public interface CardFactory {
 
-        FaceCardHolder createCard(int faceNum);
+        FaceCardHolder createCard(int faceId, int displayNum);
     }
 
     /** 默认卡片工厂 */
@@ -77,17 +80,23 @@ public class FaceCardManager {
     private final FatigueJudge fatigueJudge;
     private final FrameProcessingService frameProcessingService;
 
-    /** 人脸卡片 UI 节点缓存 */
+    /** 人脸卡片 UI 节点缓存（key = faceId） */
     private final Map<Integer, FaceCardHolder> faceCardHolders = new HashMap<>();
 
-    /** 每张脸的 EAR 历史记录 */
+    /** 每张脸的 EAR 历史记录（key = faceId） */
     private final Map<Integer, Queue<Boolean>> faceEarHistories = new HashMap<>();
 
-    /** 每张脸的疲劳指数缓存 */
+    /** 每张脸的疲劳指数缓存（key = faceId） */
     private final Map<Integer, Double> faceFatigueIndices = new HashMap<>();
 
-    /** 每张脸对应的人员身份（右键菜单判断已建档/未建档） */
+    /** 每张脸对应的人员身份（key = faceId，右键菜单判断已建档/未建档） */
     private final Map<Integer, Person> facePersonMap = new HashMap<>();
+
+    /** [Fix #6] faceId → 显示编号（按首次出现顺序分配 #1, #2, #3...） */
+    private final Map<Integer, Integer> faceIdToDisplayNum = new LinkedHashMap<>();
+
+    /** [Fix #6] 下一个显示编号（不回收，保证同一会话内编号唯一） */
+    private int nextDisplayNum = 1;
 
     /** 当前帧的人脸列表引用（由 updateFaceList 更新，供 handleCreateProfile 读取 embedding） */
     private List<FaceLandmarks> currentFaces;
@@ -208,24 +217,36 @@ public class FaceCardManager {
         int faceCount = faces.size();
         int displayedCount = 0;
 
-        faceCardHolders.keySet().removeIf(k -> {
-            if (k > faceCount) {
-                FaceCardHolder removed = faceCardHolders.get(k);
+        // 收集当前帧活跃的 faceId，用于清理不活跃的卡片
+        Set<Integer> activeFaceIds = new HashSet<>();
+        for (int fi = 0; fi < faces.size(); fi++) {
+            FaceLandmarks face = faces.get(fi);
+            if (face.getQuality() != FaceQuality.LOW && face.getQuality() != FaceQuality.INVALID) {
+                int fid = face.getFaceId();
+                if (fid < 0) fid = fi; // fallback：未经 pipeline 处理的人脸
+                activeFaceIds.add(fid);
+            }
+        }
+
+        // 清理不活跃的 faceId 对应的卡片和缓存
+        faceCardHolders.keySet().removeIf(id -> {
+            if (!activeFaceIds.contains(id)) {
+                FaceCardHolder removed = faceCardHolders.get(id);
                 if (removed != null)
                     faceListPane.getChildren().remove(removed.card);
                 return true;
             }
             return false;
         });
-        faceEarHistories.keySet().removeIf(k -> k > faceCount);
-        faceFatigueIndices.keySet().removeIf(k -> k > faceCount);
-        facePersonMap.keySet().removeIf(k -> k > faceCount);
+        faceEarHistories.keySet().removeIf(id -> !activeFaceIds.contains(id));
+        faceFatigueIndices.keySet().removeIf(id -> !activeFaceIds.contains(id));
+        facePersonMap.keySet().removeIf(id -> !activeFaceIds.contains(id));
+        faceIdToDisplayNum.keySet().removeIf(id -> !activeFaceIds.contains(id));
+        // 注意：nextDisplayNum 不回收，保证同一会话内编号唯一
 
         if (faceListPane.getChildren().isEmpty() && !faceCardHolders.isEmpty()) {
-            for (int i = 1; i <= faceCount; i++) {
-                FaceCardHolder h = faceCardHolders.get(i);
-                if (h != null)
-                    faceListPane.getChildren().add(h.card);
+            for (FaceCardHolder h : faceCardHolders.values()) {
+                faceListPane.getChildren().add(h.card);
             }
         }
 
@@ -237,7 +258,11 @@ public class FaceCardManager {
                 continue;
             }
 
-            int faceNum = fi + 1;
+            int faceId = face.getFaceId();
+            if (faceId < 0) faceId = fi; // fallback：未经 pipeline 处理的人脸（如演示模式）
+
+            // [Fix #6] 显示编号：按首次出现顺序分配，对用户有意义
+            int displayNum = faceIdToDisplayNum.computeIfAbsent(faceId, k -> nextDisplayNum++);
 
             double faceFatigueIndex;
             double displayEar = -1;
@@ -245,13 +270,13 @@ public class FaceCardManager {
             if (fi == 0) {
                 faceFatigueIndex = fatigueJudge.getFatigueIndex();
                 displayEar = currentSmoothedEar;
-                faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+                faceEarHistories.computeIfAbsent(faceId, k -> new LinkedList<>());
             } else {
                 double avgEar = earCalculator.calculateAverageEar(face);
                 displayEar = avgEar;
                 boolean faceEarValid = (avgEar >= 0);
 
-                Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceNum, k -> new LinkedList<>());
+                Queue<Boolean> history = faceEarHistories.computeIfAbsent(faceId, k -> new LinkedList<>());
                 double earThreshold = earCalculator.getCalibratedThreshold(AppConfig.getInstance().getEarThreshold());
                 if (faceEarValid) {
                     history.add(avgEar < earThreshold);
@@ -262,7 +287,7 @@ public class FaceCardManager {
                 long closedFrames = history.stream().filter(b -> b).count();
                 faceFatigueIndex = history.isEmpty() ? 0.0 : (double) closedFrames / history.size() * 100.0;
             }
-            faceFatigueIndices.put(faceNum, faceFatigueIndex);
+            faceFatigueIndices.put(faceId, faceFatigueIndex);
 
             double yellowThreshold = AppConfig.getInstance().getFatigueYellow();
             double redThreshold = AppConfig.getInstance().getFatigueRed();
@@ -275,18 +300,18 @@ public class FaceCardManager {
                 faceState = FatigueState.NORMAL;
             }
 
-            FaceCardHolder holder = faceCardHolders.get(faceNum);
+            FaceCardHolder holder = faceCardHolders.get(faceId);
             if (holder == null) {
-                holder = defaultCardFactory.createCard(faceNum);
-                faceCardHolders.put(faceNum, holder);
+                holder = defaultCardFactory.createCard(faceId, displayNum);
+                faceCardHolders.put(faceId, holder);
                 faceListPane.getChildren().add(holder.card);
             }
 
             // 优先从 FaceLandmarks 对象直接读取身份（已由 DetectionPipeline 异步绑定）
-            // 回退到 faceIdentities 映射（向后兼容）
+            // 回退到 faceIdentities 映射（向后兼容，key 现在是 faceId）
             Person person = face.getIdentifiedPerson();
             if (person == null && faceIdentities != null) {
-                person = faceIdentities.get(fi);
+                person = faceIdentities.get(faceId);
             }
             
             // 身份缓存策略：
@@ -295,15 +320,15 @@ public class FaceCardManager {
             // - 识别未运行（faceIdentities 为空）→ 保留手动注册的缓存
             if (person != null) {
                 // 识别到了人员，更新缓存
-                facePersonMap.put(faceNum, person);
+                facePersonMap.put(faceId, person);
             } else if (faceIdentities != null && !faceIdentities.isEmpty()) {
                 // 识别已运行但未识别到此人脸 → 清除旧缓存，避免身份粘滞
-                facePersonMap.remove(faceNum);
+                facePersonMap.remove(faceId);
             } else {
                 // 识别未运行（首帧或识别服务未启用）→ 保留手动注册的缓存
-                person = facePersonMap.get(faceNum);
+                person = facePersonMap.get(faceId);
             }
-            holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + faceNum);
+            holder.nameLabel.setText(person != null ? person.getName() : "人脸 #" + displayNum);
             holder.stateLabel.setText(faceState.getLabel());
             holder.progressBar.setProgress(faceFatigueIndex / 100.0);
             holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
@@ -354,6 +379,8 @@ public class FaceCardManager {
         faceFatigueIndices.clear();
         faceCardHolders.clear();
         facePersonMap.clear();
+        faceIdToDisplayNum.clear();
+        nextDisplayNum = 1;
         currentFaces = null;
         if (faceListPane != null) {
             faceListPane.getChildren().clear();
@@ -362,14 +389,16 @@ public class FaceCardManager {
 
     /**
      * 获取指定人脸的疲劳指数。
+     *
+     * @param faceId 人脸的跨帧稳定标识
      */
-    public double getFaceFatigueIndex(int faceNum) {
-        return faceFatigueIndices.getOrDefault(faceNum, 0.0);
+    public double getFaceFatigueIndex(int faceId) {
+        return faceFatigueIndices.getOrDefault(faceId, 0.0);
     }
 
     // ========== 卡片创建 ==========
 
-    private FaceCardHolder createDefaultFaceCard(int faceNum) {
+    private FaceCardHolder createDefaultFaceCard(int faceId, int displayNum) {
         VBox card = new VBox(8);
         card.getStyleClass().addAll("face-card", "face-card-normal");
 
@@ -378,21 +407,25 @@ public class FaceCardManager {
         MenuItem createItem = new MenuItem("新建档案");
         MenuItem deleteItem = new MenuItem("删除");
 
-        createItem.setOnAction(e -> handleCreateProfile(faceNum));
-        deleteItem.setOnAction(e -> handleDeleteFace(faceNum));
+        createItem.setOnAction(e -> handleCreateProfile(faceId));
+        deleteItem.setOnAction(e -> handleDeleteFace(faceId));
 
         contextMenu.getItems().addAll(createItem, new SeparatorMenuItem(), deleteItem);
         card.setOnContextMenuRequested(event -> {
-            Person person = facePersonMap.get(faceNum);
+            Person person = facePersonMap.get(faceId);
             boolean identified = (person != null);
             // 检查该人脸的 embedding 是否已就绪（异步识别完成后才有）
-            int faceIndex = faceNum - 1;
             boolean embeddingReady = false;
-            if (currentFaces != null && faceIndex < currentFaces.size()) {
-                embeddingReady = currentFaces.get(faceIndex).getFaceEmbedding() != null;
+            if (currentFaces != null) {
+                for (FaceLandmarks f : currentFaces) {
+                    if (f.getFaceId() == faceId) {
+                        embeddingReady = f.getFaceEmbedding() != null;
+                        break;
+                    }
+                }
             }
-            logger.info("[右键菜单] faceNum={}, identified={}, embeddingReady={}, faceRecognitionService={}",
-                    faceNum, identified, embeddingReady,
+            logger.info("[右键菜单] faceId={}, displayNum={}, identified={}, embeddingReady={}, faceRecognitionService={}",
+                    faceId, displayNum, identified, embeddingReady,
                     faceRecognitionService != null ? "OK" : "null");
             // 禁用条件：已建档 / 识别服务不可用 / embedding未就绪
             createItem.setDisable(identified || faceRecognitionService == null || !embeddingReady);
@@ -411,7 +444,7 @@ public class FaceCardManager {
         HBox header = new HBox(8);
         header.setAlignment(Pos.CENTER_LEFT);
 
-        Label nameLabel = new Label("人脸 #" + faceNum);
+        Label nameLabel = new Label("人脸 #" + displayNum);
         nameLabel.getStyleClass().add("face-number");
         nameLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
 
@@ -461,23 +494,27 @@ public class FaceCardManager {
      * 注册 embedding → 刷新缓存。
      * </p>
      *
-     * @param faceNum 人脸编号（从 1 开始）
+     * @param faceId 人脸的跨帧稳定标识
      */
-    private void handleCreateProfile(int faceNum) {
-        int faceIndex = faceNum - 1;
+    private void handleCreateProfile(int faceId) {
         // 1. 获取该人脸的最新 embedding
         // 优先从 FaceLandmarks 对象直接读取（已由 DetectionPipeline 通过空间匹配绑定，不受索引错位影响）
         float[] embedding = null;
-        logger.info("[注册诊断] faceNum={}, currentFaces={}, faceIndex={}",
-                faceNum, currentFaces != null ? currentFaces.size() : "null", faceIndex);
-        if (currentFaces != null && faceIndex < currentFaces.size()) {
-            FaceLandmarks targetFace = currentFaces.get(faceIndex);
-            embedding = targetFace.getFaceEmbedding();
-            logger.info("[注册诊断] FaceLandmarks.getFaceEmbedding() = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
+        int displayNum = faceIdToDisplayNum.getOrDefault(faceId, faceId);
+        logger.info("[注册诊断] faceId={}, displayNum={}, currentFaces={}",
+                faceId, displayNum, currentFaces != null ? currentFaces.size() : "null");
+        if (currentFaces != null) {
+            for (FaceLandmarks f : currentFaces) {
+                if (f.getFaceId() == faceId) {
+                    embedding = f.getFaceEmbedding();
+                    logger.info("[注册诊断] FaceLandmarks.getFaceEmbedding() = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
+                    break;
+                }
+            }
         }
-        // 回退到索引式 embeddingProvider（向后兼容）
+        // 回退到 faceId 式 embeddingProvider（向后兼容）
         if (embedding == null && embeddingProvider != null) {
-            embedding = embeddingProvider.apply(faceIndex);
+            embedding = embeddingProvider.apply(faceId);
             logger.info("[注册诊断] embeddingProvider回退 = {}", embedding != null ? "有(" + embedding.length + "维)" : "null");
         }
         if (embedding == null) {
@@ -490,7 +527,7 @@ public class FaceCardManager {
         // 2. 弹出输入对话框
         Dialog<String[]> dialog = new Dialog<>();
         dialog.setTitle("新建人员档案");
-        dialog.setHeaderText("为人脸 #" + (faceIndex + 1) + " 创建档案");
+        dialog.setHeaderText("为人脸 #" + displayNum + " 创建档案");
 
         ButtonType okBtn = new ButtonType("确定", ButtonBar.ButtonData.OK_DONE);
         ButtonType cancelBtn = new ButtonType("取消", ButtonBar.ButtonData.CANCEL_CLOSE);
@@ -560,13 +597,13 @@ public class FaceCardManager {
                             return;
                         }
                         // 用户确认继续，执行注册
-                        doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
+                        doRegister(name, eid, embeddingToRegister, faceId);
                     });
                     return;
                 }
 
                 // 无重复，直接注册
-                doRegister(name, eid, embeddingToRegister, faceNum, faceIndex);
+                doRegister(name, eid, embeddingToRegister, faceId);
             } catch (Exception ex) {
                 logger.error("注册人脸失败", ex);
                 new Alert(Alert.AlertType.ERROR, "注册失败: " + ex.getMessage()).showAndWait();
@@ -579,7 +616,7 @@ public class FaceCardManager {
      *
      * <p>由 {@link #handleCreateProfile(int)} 在查重通过后调用。</p>
      */
-    private void doRegister(String name, String eid, float[] embedding, int faceNum, int faceIndex) {
+    private void doRegister(String name, String eid, float[] embedding, int faceId) {
         try {
             Person person = new Person(name, eid.isEmpty() ? null : eid, null);
             long personId = faceDataRepository.insertPerson(person);
@@ -593,7 +630,7 @@ public class FaceCardManager {
                 if (onProfileChanged != null) onProfileChanged.run();
 
                 person.setId(personId);
-                facePersonMap.put(faceNum, person);
+                facePersonMap.put(faceId, person);
 
                 logger.info("人脸注册成功: personId={}, name={}", personId, name);
                 new Alert(Alert.AlertType.INFORMATION,
@@ -620,10 +657,10 @@ public class FaceCardManager {
      * 确认后删除该人员的人脸特征和数据库记录。
      * </p>
      *
-     * @param faceNum 人脸编号（从 1 开始）
+     * @param faceId 人脸的跨帧稳定标识
      */
-    private void handleDeleteFace(int faceNum) {
-        Person person = facePersonMap.get(faceNum);
+    private void handleDeleteFace(int faceId) {
+        Person person = facePersonMap.get(faceId);
         if (person == null || faceDataRepository == null) {
             return;
         }
@@ -642,7 +679,7 @@ public class FaceCardManager {
                     }
                     // 再删除人员记录
                     faceDataRepository.deletePerson(person.getId());
-                    facePersonMap.remove(faceNum);
+                    facePersonMap.remove(faceId);
                     if (onProfileChanged != null) onProfileChanged.run();
                     logger.info("已删除人员档案: personId={}, name={}", person.getId(), person.getName());
                 } catch (Exception ex) {
