@@ -277,7 +277,12 @@ public class FaceCardManager {
                 faceListPane.getChildren().add(holder.card);
             }
 
-            Person person = faceIdentities != null ? faceIdentities.get(fi) : null;
+            // 优先从 FaceLandmarks 对象直接读取身份（已由 DetectionPipeline 异步绑定）
+            // 回退到 faceIdentities 映射（向后兼容），再回退到 facePersonMap 缓存
+            Person person = face.getIdentifiedPerson();
+            if (person == null && faceIdentities != null) {
+                person = faceIdentities.get(fi);
+            }
             if (person != null) {
                 // 识别到了人员，更新缓存
                 facePersonMap.put(faceNum, person);

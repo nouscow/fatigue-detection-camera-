@@ -61,6 +61,9 @@ public class FaceLandmarks {
     /** 眼部关键点置信度（0~1，由关键点分布情况推算） */
     private double eyeLandmarkConfidence = 1.0;
 
+    /** 人脸识别结果（由 DetectionPipeline 异步识别后绑定，供 UI 层直接读取） */
+    private com.fatigue.db.entity.Person identifiedPerson;
+
     public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
         this.allPoints = allPoints;
         this.imageWidth = imageWidth;
@@ -493,6 +496,30 @@ public class FaceLandmarks {
 
     public void setEyeLandmarkConfidence(double eyeLandmarkConfidence) {
         this.eyeLandmarkConfidence = eyeLandmarkConfidence;
+    }
+
+    /**
+     * 获取绑定到此人脸的识别结果。
+     *
+     * <p>由 {@code DetectionPipeline} 异步识别后调用 {@link #setIdentifiedPerson} 绑定，
+     * UI 层（如 {@code FaceCardManager}）直接通过此方法读取，无需依赖外部索引映射。</p>
+     *
+     * @return 识别到的人员，未识别或尚未识别返回 null
+     */
+    public com.fatigue.db.entity.Person getIdentifiedPerson() {
+        return identifiedPerson;
+    }
+
+    /**
+     * 绑定识别结果到此人脸对象。
+     *
+     * <p>由 {@code DetectionPipeline} 的异步识别任务调用，将识别结果直接写入
+     * FaceLandmarks 对象，使身份信息与几何数据绑定，避免跨帧索引错位。</p>
+     *
+     * @param person 识别到的人员，null 表示未识别
+     */
+    public void setIdentifiedPerson(com.fatigue.db.entity.Person person) {
+        this.identifiedPerson = person;
     }
 
     // ========== 眼睛锁定稳定性校验（D6 修复） ==========
