@@ -166,6 +166,41 @@ class AgentClientTest {
             String result = client.buildContext(0.3, 50.0, "NORMAL", new double[]{0.3});
             assertEquals("context4", result);
         }
+
+        @Test
+        @Order(6)
+        @DisplayName("getSystemPrompt(severity)：委托给 DefaultPromptBuilder")
+        void getSystemPrompt_severity_shouldDelegateToDefault() {
+            // 默认 promptBuilder 是 DefaultPromptBuilder
+            String normalPrompt = client.getSystemPrompt("NORMAL");
+            String redPrompt = client.getSystemPrompt("RED");
+            assertNotNull(normalPrompt);
+            assertNotNull(redPrompt);
+            // NORMAL 应比 RED 短（精简版 vs 完整版）
+            assertTrue(normalPrompt.length() < redPrompt.length(),
+                    "NORMAL 提示词应比 RED 短");
+        }
+
+        @Test
+        @Order(7)
+        @DisplayName("getSystemPrompt(severity)：非 DefaultPromptBuilder 回退到 getSystemPrompt()")
+        void getSystemPrompt_severity_nonDefault_shouldFallback() {
+            when(mockPromptBuilder.getSystemPrompt()).thenReturn("fallback prompt");
+            client.setPromptBuilder(mockPromptBuilder);
+            String result = client.getSystemPrompt("RED");
+            assertEquals("fallback prompt", result);
+        }
+
+        @Test
+        @Order(8)
+        @DisplayName("buildContext(6参数含severity)：委托给 PromptBuilder")
+        void buildContext_withSeverity_shouldDelegate() {
+            when(mockPromptBuilder.buildContext(0.3, 50.0, "YELLOW", new double[]{0.3}, 10.0))
+                    .thenReturn("context with severity");
+            client.setPromptBuilder(mockPromptBuilder);
+            String result = client.buildContext(0.3, 50.0, "YELLOW", new double[]{0.3}, 10.0, "YELLOW");
+            assertEquals("context with severity", result);
+        }
     }
 
     // ========== 初始化 ==========

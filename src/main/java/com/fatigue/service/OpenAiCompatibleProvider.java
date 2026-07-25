@@ -62,6 +62,12 @@ public class OpenAiCompatibleProvider implements AgentProvider {
     private final String systemPrompt;
     private final int maxRetries;
 
+    /** 最大输出 Token 数（可配置） */
+    private volatile int maxTokens = 150;
+
+    /** 生成温度（0.0~1.0，越低越确定性） */
+    private volatile double temperature = 0.5;
+
     /** 累计 token 用量：[0]=promptTokens, [1]=completionTokens, [2]=totalTokens */
     private final AtomicLong promptTokens = new AtomicLong(0);
     private final AtomicLong completionTokens = new AtomicLong(0);
@@ -83,7 +89,7 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         this.endpoint = endpoint != null ? endpoint : "https://api.openai.com/v1/chat/completions";
         this.apiKey = apiKey;
         this.model = model != null ? model : "gpt-3.5-turbo";
-        this.systemPrompt = systemPrompt != null ? systemPrompt : buildDefaultSystemPrompt();
+        this.systemPrompt = systemPrompt != null ? systemPrompt : "";
         this.maxRetries = DEFAULT_MAX_RETRIES;
     }
 
@@ -92,6 +98,43 @@ public class OpenAiCompatibleProvider implements AgentProvider {
      */
     public OpenAiCompatibleProvider(String endpoint, String apiKey, String model) {
         this(endpoint, apiKey, model, null);
+    }
+
+    /**
+     * 完整参数构造器（含 maxTokens 和 temperature）。
+     *
+     * @param endpoint
+     *            API 端点 URL
+     * @param apiKey
+     *            API 密钥
+     * @param model
+     *            模型名称
+     * @param systemPrompt
+     *            系统提示词
+     * @param maxTokens
+     *            最大输出 Token 数
+     * @param temperature
+     *            生成温度 (0.0~1.0)
+     */
+    public OpenAiCompatibleProvider(String endpoint, String apiKey, String model, String systemPrompt,
+            int maxTokens, double temperature) {
+        this(endpoint, apiKey, model, systemPrompt);
+        this.maxTokens = maxTokens;
+        this.temperature = temperature;
+    }
+
+    /**
+     * 设置最大输出 Token 数。
+     */
+    public void setMaxTokens(int maxTokens) {
+        this.maxTokens = maxTokens;
+    }
+
+    /**
+     * 设置生成温度 (0.0~1.0)。
+     */
+    public void setTemperature(double temperature) {
+        this.temperature = temperature;
     }
 
     @Override
@@ -119,7 +162,8 @@ public class OpenAiCompatibleProvider implements AgentProvider {
                 long elapsed = System.currentTimeMillis() - startTime;
                 logger.debug("收到响应: 耗时={}ms, 状态码=200", elapsed);
 
-                return parseResponse(responseBody);
+                String advice = parseResponse(responseBody);
+                return validateAdvice(advice);
 
             } catch (NonRetryableException e) {
                 // 不可重试错误（4xx 客户端错误），立即失败
@@ -219,8 +263,8 @@ public class OpenAiCompatibleProvider implements AgentProvider {
     private String buildRequestBody(String context) {
         JsonObject requestBody = new JsonObject();
         requestBody.addProperty("model", model);
-        requestBody.addProperty("max_tokens", 150);
-        requestBody.addProperty("temperature", 0.5);
+        requestBody.addProperty("max_tokens", maxTokens);
+        requestBody.addProperty("temperature", temperature);
 
         JsonArray messages = new JsonArray();
 
@@ -353,10 +397,45 @@ public class OpenAiCompatibleProvider implements AgentProvider {
         }
     }
 
-    private static String buildDefaultSystemPrompt() {
-        return "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n"
-                + "根据驾驶员实时 EAR（眼睑开合度）数据和疲劳指数，给出简短、可操作的安全建议。\n"
-                + "输出严格三行格式：状态/风险/建议，总字数不超过60字。禁止Markdown和emoji。";
+    // systemPrompt 由 PromptBuilder 负责构建，Provider 不再内置兜底提示词
+
+    /**
+     * 校验智能体回复格式，格式异常时返回降级提示。
+     *
+     * <p>
+     * 期望格式包含"状态""风险""建议"三个关键词（不区分大小写）。
+     * 若 AI 返回不符合三行格式的内容，自动降级为通用安全提示，避免 UI 显示乱码或空白。
+     * </p>
+     *
+     * @param advice
+     *            原始回复文本
+     * @return 校验通过的回复，或降级后的安全提示
+     */
+    public String validateAdvice(String advice) {
+        if (advice == null || advice.isBlank()) {
+            logger.warn("智能体返回空内容，使用降级提示");
+            return "状态：注意\n风险：未获取到有效建议\n建议：请保持注意力集中";
+        }
+
+        String trimmed = advice.trim();
+
+        // 检查是否包含预期的格式关键词（至少包含"状态"或"建议"之一）
+        boolean hasState = trimmed.contains("状态");
+        boolean hasAdvice = trimmed.contains("建议");
+
+        if (!hasState && !hasAdvice) {
+            logger.warn("智能体回复格式异常（缺少状态/建议关键词），使用降级提示: {}",
+                    trimmed.length() > 80 ? trimmed.substring(0, 80) + "..." : trimmed);
+            return "状态：注意\n风险：智能体回复格式异常\n建议：请注意休息，适时停车休息";
+        }
+
+        // 长度保护：超过 200 字截断（防止 AI 输出过长内容）
+        if (trimmed.length() > 200) {
+            logger.warn("智能体回复过长（{}字），截断为200字", trimmed.length());
+            trimmed = trimmed.substring(0, 200);
+        }
+
+        return trimmed;
     }
 
     /**

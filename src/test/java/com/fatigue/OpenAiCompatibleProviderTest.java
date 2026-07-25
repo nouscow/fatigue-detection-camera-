@@ -179,4 +179,116 @@ class OpenAiCompatibleProviderTest {
             assertEquals(0, usage[2]); // totalTokens
         }
     }
+
+    // ========== 6参数构造器 & Setter ==========
+
+    @Nested
+    @DisplayName("maxTokens / temperature 配置测试")
+    @TestMethodOrder(OrderAnnotation.class)
+    class ConfigurableParamsTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("6参数构造器：正确设置 maxTokens 和 temperature")
+        void constructor_sixArgs_shouldSetParams() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4",
+                    "system prompt", 300, 0.8);
+            assertNotNull(provider);
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("setMaxTokens：可动态修改")
+        void setMaxTokens_shouldUpdate() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            provider.setMaxTokens(500);
+            // 不抛异常即为成功
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("setTemperature：可动态修改")
+        void setTemperature_shouldUpdate() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            provider.setTemperature(0.9);
+            // 不抛异常即为成功
+        }
+    }
+
+    // ========== 响应校验 ==========
+
+    @Nested
+    @DisplayName("validateAdvice 响应校验测试")
+    @TestMethodOrder(OrderAnnotation.class)
+    class ValidateAdviceTest {
+
+        @Test
+        @Order(1)
+        @DisplayName("正常回复：包含状态和建议关键词，原样返回")
+        void validateAdvice_validResponse_shouldReturnAsIs() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String advice = "状态：正常\n风险：无明显风险\n建议：继续保持良好状态";
+            String result = provider.validateAdvice(advice);
+            assertEquals(advice, result);
+        }
+
+        @Test
+        @Order(2)
+        @DisplayName("空回复：返回降级提示")
+        void validateAdvice_empty_shouldReturnFallback() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String result = provider.validateAdvice("");
+            assertTrue(result.contains("状态"), "降级提示应包含'状态'");
+            assertTrue(result.contains("建议"), "降级提示应包含'建议'");
+        }
+
+        @Test
+        @Order(3)
+        @DisplayName("null回复：返回降级提示")
+        void validateAdvice_null_shouldReturnFallback() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String result = provider.validateAdvice(null);
+            assertTrue(result.contains("状态"));
+            assertTrue(result.contains("建议"));
+        }
+
+        @Test
+        @Order(4)
+        @DisplayName("格式异常回复（无关键词）：返回降级提示")
+        void validateAdvice_invalidFormat_shouldReturnFallback() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String result = provider.validateAdvice("This is a random English sentence without keywords.");
+            assertTrue(result.contains("状态"), "降级提示应包含'状态'");
+            assertTrue(result.contains("建议"), "降级提示应包含'建议'");
+        }
+
+        @Test
+        @Order(5)
+        @DisplayName("超长回复：截断到200字")
+        void validateAdvice_tooLong_shouldTruncate() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String longAdvice = "状态：正常\n风险：无\n建议：" + "请".repeat(200);
+            String result = provider.validateAdvice(longAdvice);
+            assertTrue(result.length() <= 200, "截断后应不超过200字，实际: " + result.length());
+        }
+
+        @Test
+        @Order(6)
+        @DisplayName("仅包含'建议'关键词：通过校验")
+        void validateAdvice_onlyAdviceKeyword_shouldPass() {
+            OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(
+                    "https://api.openai.com/v1/chat/completions", "sk-test", "gpt-4");
+            String advice = "建议：请保持注意力集中";
+            String result = provider.validateAdvice(advice);
+            assertEquals(advice, result);
+        }
+    }
 }

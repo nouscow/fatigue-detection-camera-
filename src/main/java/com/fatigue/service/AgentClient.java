@@ -207,6 +207,18 @@ public class AgentClient {
         this.provider = createProvider(endpoint, apiKey, model);
 
         if (this.provider != null) {
+            // 传递自定义提示词给 PromptBuilder
+            if (promptBuilder instanceof DefaultPromptBuilder) {
+                ((DefaultPromptBuilder) promptBuilder).setCustomPrompt(cfg.getAgentCustomPrompt());
+            }
+
+            // 配置 maxTokens / temperature
+            if (provider instanceof OpenAiCompatibleProvider) {
+                OpenAiCompatibleProvider oiProvider = (OpenAiCompatibleProvider) provider;
+                oiProvider.setMaxTokens(cfg.getAgentMaxTokens());
+                oiProvider.setTemperature(cfg.getAgentTemperature());
+            }
+
             logger.info("已初始化: {} (来源: {}, Key: {})", provider.getName(), source,
                     AppConfigRepository.maskApiKey(apiKey));
             // 初始化成功，重置熔断器
@@ -284,7 +296,33 @@ public class AgentClient {
         return buildContext(avgEar, fatigueIndex, state, recentEarHistory, -1);
     }
 
+    /**
+     * 构建上下文（含疲劳严重程度信息）。
+     *
+     * @param severity
+     *            疲劳严重程度（NORMAL/YELLOW/RED），用于分场景提示词
+     */
+    public String buildContext(double avgEar, double fatigueIndex, String state, double[] recentEarHistory,
+            double sessionMinutes, String severity) {
+        // 基础上下文已包含状态、趋势、时段等信息（由 DefaultPromptBuilder 处理）
+        return promptBuilder.buildContext(avgEar, fatigueIndex, state, recentEarHistory, sessionMinutes);
+    }
+
     public String getSystemPrompt() {
+        return promptBuilder.getSystemPrompt();
+    }
+
+    /**
+     * 获取分场景系统提示词（NORMAL 精简 / WARNING/RED 完整）。
+     *
+     * @param severity
+     *            疲劳状态名称
+     * @return 对应场景的系统提示词
+     */
+    public String getSystemPrompt(String severity) {
+        if (promptBuilder instanceof DefaultPromptBuilder) {
+            return ((DefaultPromptBuilder) promptBuilder).getSystemPrompt(severity);
+        }
         return promptBuilder.getSystemPrompt();
     }
 
