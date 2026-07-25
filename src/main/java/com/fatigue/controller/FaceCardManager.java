@@ -372,13 +372,25 @@ public class FaceCardManager {
         card.setOnContextMenuRequested(event -> {
             Person person = facePersonMap.get(faceNum);
             boolean identified = (person != null);
-            logger.info("[右键菜单] faceNum={}, identified={}, faceRecognitionService={}, faceDataRepository={}",
-                    faceNum, identified,
-                    faceRecognitionService != null ? "OK" : "null",
-                    faceDataRepository != null ? "OK" : "null");
-            createItem.setDisable(identified || faceRecognitionService == null);
+            // 检查该人脸的 embedding 是否已就绪（异步识别完成后才有）
+            int faceIndex = faceNum - 1;
+            boolean embeddingReady = false;
+            if (currentFaces != null && faceIndex < currentFaces.size()) {
+                embeddingReady = currentFaces.get(faceIndex).getFaceEmbedding() != null;
+            }
+            logger.info("[右键菜单] faceNum={}, identified={}, embeddingReady={}, faceRecognitionService={}",
+                    faceNum, identified, embeddingReady,
+                    faceRecognitionService != null ? "OK" : "null");
+            // 禁用条件：已建档 / 识别服务不可用 / embedding未就绪
+            createItem.setDisable(identified || faceRecognitionService == null || !embeddingReady);
             deleteItem.setDisable(!identified || faceDataRepository == null);
-            createItem.setText(identified ? "已建档: " + person.getName() : "新建档案");
+            if (identified) {
+                createItem.setText("已建档: " + person.getName());
+            } else if (!embeddingReady) {
+                createItem.setText("新建档案（特征提取中…）");
+            } else {
+                createItem.setText("新建档案");
+            }
             contextMenu.show(card, event.getScreenX(), event.getScreenY());
             event.consume();
         });
