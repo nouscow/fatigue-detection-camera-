@@ -309,6 +309,19 @@ public class FaceCardManager {
             holder.progressLabel.setText(String.format("%.1f%%", faceFatigueIndex));
             holder.earLabel.setText(String.format("EAR: %.3f", displayEar));
 
+            // 更新 embedding 就绪状态
+            boolean hasEmbedding = face.getFaceEmbedding() != null;
+            if (person != null) {
+                holder.embeddingStatusLabel.setText("已建档");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #4CAF50;");
+            } else if (hasEmbedding) {
+                holder.embeddingStatusLabel.setText("特征就绪 · 右键可建档");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #4CAF50;");
+            } else {
+                holder.embeddingStatusLabel.setText("特征提取中…");
+                holder.embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #999;");
+            }
+
             // 卡片边框颜色随疲劳状态变化
             String targetClass;
             if (faceState == FatigueState.YELLOW) {
@@ -429,10 +442,15 @@ public class FaceCardManager {
         Label earLabel = new Label("EAR: -1.000");
         earLabel.getStyleClass().add("ear-value");
         earLabel.setStyle("-fx-font-size: 11px; -fx-text-fill: #888;");
-        VBox.setMargin(earLabel, new Insets(0, 8, 8, 8));
+        VBox.setMargin(earLabel, new Insets(0, 8, 0, 8));
 
-        card.getChildren().addAll(header, progressBox, earLabel);
-        return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel);
+        Label embeddingStatusLabel = new Label("特征提取中…");
+        embeddingStatusLabel.getStyleClass().add("embedding-status");
+        embeddingStatusLabel.setStyle("-fx-font-size: 10px; -fx-text-fill: #999;");
+        VBox.setMargin(embeddingStatusLabel, new Insets(0, 8, 8, 8));
+
+        card.getChildren().addAll(header, progressBox, earLabel, embeddingStatusLabel);
+        return new FaceCardHolder(card, nameLabel, stateLabel, progressBar, progressLabel, earLabel, embeddingStatusLabel);
     }
 
     /**
@@ -655,15 +673,17 @@ public class FaceCardManager {
         final ProgressBar progressBar;
         final Label progressLabel;
         final Label earLabel;
+        final Label embeddingStatusLabel;
 
         FaceCardHolder(VBox card, Label nameLabel, Label stateLabel, ProgressBar progressBar, Label progressLabel,
-                Label earLabel) {
+                Label earLabel, Label embeddingStatusLabel) {
             this.card = card;
             this.nameLabel = nameLabel;
             this.stateLabel = stateLabel;
             this.progressBar = progressBar;
             this.progressLabel = progressLabel;
             this.earLabel = earLabel;
+            this.embeddingStatusLabel = embeddingStatusLabel;
         }
     }
 }
