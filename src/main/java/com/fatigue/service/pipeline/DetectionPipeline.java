@@ -367,14 +367,19 @@ public class DetectionPipeline {
                             logger.info("异步识别任务开始, 总人脸={}, 本次识别={}", facesSnapshot.size(), facesToRecognizeFinal.size());
                             Map<Integer, Person> newIdentities = new HashMap<>();
                             Map<Integer, float[]> newEmbeddings = new HashMap<>();
-                            for (int i : facesToRecognizeFinal) {
+                            // 为所有人脸提取 embedding（供注册功能使用，不受识别数量限制）
+                            for (int i = 0; i < facesSnapshot.size(); i++) {
                                 float[] embedding = extractFaceEmbedding(frameClone, facesSnapshot.get(i));
                                 if (embedding != null) {
                                     newEmbeddings.put(i, embedding);
+                                    facesSnapshot.get(i).setFaceEmbedding(embedding);
                                 }
+                            }
+                            // 只对需要识别的人脸做身份匹配（性能优化：最多3张）
+                            for (int i : facesToRecognizeFinal) {
+                                float[] embedding = newEmbeddings.get(i);
                                 Person p = identifyFace(embedding, facesSnapshot.get(i));
                                 newIdentities.put(i, p);
-                                // 将识别结果直接绑定到 FaceLandmarks 对象
                                 facesSnapshot.get(i).setIdentifiedPerson(p);
                             }
                             // 原子更新缓存结果
@@ -397,7 +402,7 @@ public class DetectionPipeline {
 
                 // 使用异步缓存的识别结果 — 通过空间匹配绑定到当前帧的人脸对象
                 // 上一帧的异步识别结果已通过 setIdentifiedPerson() 写入快照的 FaceLandmarks 对象
-                // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息
+                // 当前帧需要用空间匹配找到对应的快照人脸，复制身份信息和 embedding
                 faceIdentities = new HashMap<>();
                 List<FaceLandmarks> snapshot = lastRecognizedSnapshot;
                 if (snapshot != null && !snapshot.isEmpty()) {
@@ -405,10 +410,16 @@ public class DetectionPipeline {
                         FaceLandmarks currentFace = faces.get(i);
                         // 在快照中找空间位置最近的人脸
                         FaceLandmarks bestMatch = findClosestFaceInSnapshot(currentFace, snapshot);
-                        if (bestMatch != null && bestMatch.getIdentifiedPerson() != null) {
-                            // 将身份从快照人脸复制到当前帧人脸
-                            currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
-                            faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                        if (bestMatch != null) {
+                            // 复制身份信息
+                            if (bestMatch.getIdentifiedPerson() != null) {
+                                currentFace.setIdentifiedPerson(bestMatch.getIdentifiedPerson());
+                                faceIdentities.put(i, bestMatch.getIdentifiedPerson());
+                            }
+                            // 复制 embedding（供右键注册使用）
+                            if (bestMatch.getFaceEmbedding() != null) {
+                                currentFace.setFaceEmbedding(bestMatch.getFaceEmbedding());
+                            }
                         }
                     }
                 }
