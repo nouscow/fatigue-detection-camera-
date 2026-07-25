@@ -31,6 +31,42 @@ SCRFD 500M 模型文件（2.5MB）与代码的输出格式解析不匹配。`ses
 
 ---
 
+## 2026-07-25 — fix: 人脸识别身份绑定修复与多人脸优化
+
+分支：`fix/face-recognition-binding`
+
+### 问题 1：人脸识别结果与人脸对象不绑定
+
+**根因**：异步识别使用 `Map<Integer, Person>` 按列表索引映射身份，但前后帧人脸进出或顺序变化时索引错位，导致卡片显示错误人名。`FaceLandmarks` 没有身份字段，身份完全依赖外部索引映射。
+
+**修复**：
+- `FaceLandmarks` 新增 `identifiedPerson` 字段（Person 引用），身份与几何数据绑定
+- `DetectionPipeline` 异步识别后直接调用 `setIdentifiedPerson()` 写入快照对象
+- 主线程通过 bbox 中心空间匹配（阈值 `SPATIAL_MATCH_THRESHOLD=0.15`）跨帧传递身份
+- `FaceCardManager` 优先从 `face.getIdentifiedPerson()` 读取，回退到 map 和缓存
+
+### 问题 2：身份缓存粘滞
+
+**根因**：注册人脸后 `facePersonMap` 缓存永久保留，即使识别返回 null（新面孔未建档），仍回退到旧缓存显示注册者名字。
+
+**修复**：识别已运行但返回 null 时清除该位置缓存，不再回退到旧身份。仅当识别未运行（首帧或服务未启用）时保留手动注册的缓存。
+
+### 优化：多人脸识别独立调度与性能优化
+
+**性能优化**：单次异步识别最多处理 3 张人脸（`MAX_FACES_TO_RECOGNIZE`），按质量排序优先识别最佳人脸，超出部分延迟或跳过。
+
+**独立调度**：新增 `FaceRecognitionState` 内部类，每张人脸独立追踪识别状态（帧计数器、连续相同识别次数、bbox 追踪、动态间隔）。通过空间匹配跨帧继承状态，稳定识别的人脸降低频率（30帧），新面孔或变化大的人脸提高频率（3帧）。
+
+**匹配精度**：空间匹配使用固定阈值 0.15（归一化坐标），移除基于脸宽的动态阈值。
+
+**删除全局调度字段**：`faceRecognitionFrameCount`、`consecutiveSameIdentity`、`lastBBoxArea`、`lastBBoxCenter`、`currentRecognitionInterval` 改为 per-face 独立管理。
+
+### 编译验证
+
+249 个测试全部通过。
+
+---
+
 ## 2026-07-25 — fix: P0 三缺陷修复（智能体配置/反馈/会话关联）
 
 分支：`fix/p0-agent-session-bugs`
