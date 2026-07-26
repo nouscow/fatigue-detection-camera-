@@ -35,8 +35,8 @@
   },
   "agent": {
     "enabled": false,
-    "endpoint": "",
-    "model": "",
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "model": "gpt-3.5-turbo",
     "customPrompt": "",
     "maxTokens": 150,
     "temperature": 0.5
@@ -54,6 +54,6 @@
     "user": "fatigue",
     "password": "fatigue123",
     "maxPoolSize": 5,
-    "fallbackUrl": "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL"
+    "fallbackUrl": "jdbc:h2:file:./data/fatigue;MODE\u003dPostgreSQL"
   }
 }

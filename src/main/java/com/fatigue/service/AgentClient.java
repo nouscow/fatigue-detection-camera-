@@ -201,17 +201,17 @@ public class AgentClient {
             return;
         }
 
+        // 先设置自定义提示词，确保 createProvider 中 getSystemPrompt() 返回完整内容
+        if (promptBuilder instanceof DefaultPromptBuilder) {
+            ((DefaultPromptBuilder) promptBuilder).setCustomPrompt(cfg.getAgentCustomPrompt());
+        }
+
         // OCP: 通过工厂列表匹配并创建 Provider
         this.enabled = true;
         this.configSource = source;
         this.provider = createProvider(endpoint, apiKey, model);
 
         if (this.provider != null) {
-            // 传递自定义提示词给 PromptBuilder
-            if (promptBuilder instanceof DefaultPromptBuilder) {
-                ((DefaultPromptBuilder) promptBuilder).setCustomPrompt(cfg.getAgentCustomPrompt());
-            }
-
             // 配置 maxTokens / temperature
             if (provider instanceof OpenAiCompatibleProvider) {
                 OpenAiCompatibleProvider oiProvider = (OpenAiCompatibleProvider) provider;

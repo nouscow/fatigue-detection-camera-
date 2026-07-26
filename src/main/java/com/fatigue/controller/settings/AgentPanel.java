@@ -2,6 +2,7 @@ package com.fatigue.controller.settings;
 
 import com.fatigue.config.AppConfig;
 import com.fatigue.service.OpenAiCompatibleProvider;
+import com.fatigue.service.agent.DefaultPromptBuilder;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
@@ -66,11 +67,11 @@ public class AgentPanel implements SettingsPanel {
 
         agentCustomPrompt = new TextArea();
         agentCustomPrompt.setPrefWidth(280);
-        agentCustomPrompt.setPrefRowCount(3);
+        agentCustomPrompt.setPrefRowCount(8);
         agentCustomPrompt.setWrapText(true);
-        agentCustomPrompt.setPromptText("例如：请用中文回复，语气更加关切...");
+        agentCustomPrompt.setPromptText("输入完整的系统提示词...");
         agentCustomPrompt.getStyleClass().add("settings-hint");
-        SettingsUtils.addRow(root, row++, "自定义提示词", agentCustomPrompt, "追加到系统提示词末尾，定制 AI 回复风格");
+        SettingsUtils.addRow(root, row++, "系统提示词", agentCustomPrompt, "完全自定义系统提示词，留空则使用内置默认");
 
         testConnBtn = new Button("测试连接");
         testConnBtn.getStyleClass().add("btn-settings");
@@ -97,7 +98,7 @@ public class AgentPanel implements SettingsPanel {
                     agentEndpoint.setText("https://api.openai.com/v1/chat/completions");
                     agentApiKey.clear();
                     agentModel.setText("gpt-3.5-turbo");
-                    agentCustomPrompt.clear();
+                    agentCustomPrompt.setText(DefaultPromptBuilder.FULL_SYSTEM_PROMPT);
                     testConnResult.setText("");
                 }
             });
@@ -165,7 +166,11 @@ public class AgentPanel implements SettingsPanel {
             agentApiKey.clear();
         }
         String customPrompt = cfg.getAgentCustomPrompt();
-        agentCustomPrompt.setText(customPrompt != null ? customPrompt : "");
+        if (customPrompt != null && !customPrompt.isEmpty()) {
+            agentCustomPrompt.setText(customPrompt);
+        } else {
+            agentCustomPrompt.setText(DefaultPromptBuilder.FULL_SYSTEM_PROMPT);
+        }
         testConnResult.setText("");
     }
 
@@ -176,6 +181,10 @@ public class AgentPanel implements SettingsPanel {
         String newApiKey = agentApiKey.getText().trim();
         String newModel = agentModel.getText().trim();
         String newCustomPrompt = agentCustomPrompt.getText() != null ? agentCustomPrompt.getText().trim() : "";
+        // 内容与内置默认相同时存储空字符串（等价于使用默认，减少 config.json 体积）
+        if (newCustomPrompt.equals(DefaultPromptBuilder.FULL_SYSTEM_PROMPT.trim())) {
+            newCustomPrompt = "";
+        }
 
         boolean changed = cfg.isAgentEnabled() != agentEnabled.isSelected()
                 || !cfg.getAgentEndpoint().equals(newEndpoint)

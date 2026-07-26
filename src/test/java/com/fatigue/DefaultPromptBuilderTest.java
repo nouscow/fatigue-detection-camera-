@@ -248,12 +248,12 @@ class DefaultPromptBuilderTest {
 
         @Test
         @Order(2)
-        @DisplayName("设置自定义提示词后追加到系统提示词")
-        void setCustomPrompt_shouldAppend() {
+        @DisplayName("设置自定义提示词后完全替换系统提示词")
+        void setCustomPrompt_shouldReplace() {
             builder.setCustomPrompt("请用关切语气回复");
             String prompt = builder.getSystemPrompt();
-            assertTrue(prompt.contains("补充要求"), "应包含'补充要求'标题");
-            assertTrue(prompt.contains("请用关切语气回复"), "应包含自定义内容");
+            assertEquals("请用关切语气回复", prompt, "自定义提示词应完全替换系统提示词");
+            assertFalse(prompt.contains("疲劳驾驶预警系统"), "不应包含内置默认内容");
         }
 
         @Test

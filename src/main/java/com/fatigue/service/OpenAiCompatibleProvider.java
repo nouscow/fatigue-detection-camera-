@@ -85,7 +85,7 @@ public class OpenAiCompatibleProvider implements AgentProvider {
      *            系统提示词，null 时使用内置默认提示词
      */
     public OpenAiCompatibleProvider(String endpoint, String apiKey, String model, String systemPrompt) {
-        this.endpoint = endpoint != null ? endpoint : "https://api.openai.com/v1/chat/completions";
+        this.endpoint = normalizeEndpoint(endpoint);
         this.apiKey = apiKey;
         this.model = model != null ? model : "gpt-3.5-turbo";
         this.systemPrompt = systemPrompt != null ? systemPrompt : "";
@@ -358,6 +358,55 @@ public class OpenAiCompatibleProvider implements AgentProvider {
             logger.debug("testConnection: 被中断");
             return false;
         }
+    }
+
+    /**
+     * 规范化 API 端点 URL，自动补全用户可能省略的部分。
+     *
+     * <p>
+     * 处理规则：
+     * <ul>
+     * <li>null/空 → 返回 OpenAI 默认端点</li>
+     * <li>缺少协议头 → 补 {@code https://}</li>
+     * <li>已包含 {@code /chat/completions} → 原样返回</li>
+     * <li>路径以 {@code /v1} 结尾 → 追加 {@code /chat/completions}</li>
+     * <li>其他 → 追加 {@code /v1/chat/completions}（OpenAI 兼容标准路径）</li>
+     * </ul>
+     * </p>
+     *
+     * @param raw
+     *            用户输入的端点（可能不完整）
+     * @return 规范化后的完整端点 URL
+     */
+    static String normalizeEndpoint(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "https://api.openai.com/v1/chat/completions";
+        }
+
+        String ep = raw.trim();
+
+        // 补协议头
+        if (!ep.startsWith("http://") && !ep.startsWith("https://")) {
+            ep = "https://" + ep;
+        }
+
+        // 去掉末尾斜杠
+        while (ep.endsWith("/")) {
+            ep = ep.substring(0, ep.length() - 1);
+        }
+
+        // 已经包含完整路径
+        if (ep.contains("/chat/completions")) {
+            return ep;
+        }
+
+        // 以 /v1 结尾 → 追加 /chat/completions
+        if (ep.endsWith("/v1")) {
+            return ep + "/chat/completions";
+        }
+
+        // 其他情况 → 追加标准路径
+        return ep + "/v1/chat/completions";
     }
 
     /**

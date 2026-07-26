@@ -624,6 +624,7 @@ public class AppConfig {
         agent.addProperty("enabled", false);
         agent.addProperty("endpoint", "");
         agent.addProperty("model", "");
+        agent.addProperty("customPrompt", "");
         root.add("agent", agent);
 
         // ui（界面外观）
