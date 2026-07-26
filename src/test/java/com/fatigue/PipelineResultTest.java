@@ -664,4 +664,142 @@ class PipelineResultTest {
             assertNull(result.getIdentifiedPersonFor(0));
         }
     }
+
+    // ==================================================================
+    // 13. empty() factory method
+    // ==================================================================
+    @Nested
+    @DisplayName("empty() 空结果工厂")
+    class EmptyFactoryTests {
+
+        @Test
+        @DisplayName("empty() 返回安全的空结果")
+        void emptyFactoryReturnsDefaults() {
+            PipelineResult r = PipelineResult.empty();
+            assertNotNull(r);
+            assertTrue(r.isNoFace());
+            assertEquals(-1.0, r.getAverageEar());
+            assertFalse(r.isEarValid());
+            assertEquals(FaceQuality.INVALID, r.getBestFaceQuality());
+            assertEquals(0.0, r.getFatigueIndex());
+            assertEquals(FatigueState.NORMAL, r.getFatigueState());
+            assertEquals(-1.0, r.getMar());
+            assertEquals(0, r.getYawnCount());
+            assertFalse(r.isYawning());
+            assertNull(r.getHeadPose());
+            assertNull(r.getGaze());
+        }
+    }
+
+    // ==================================================================
+    // 14. 17-arg constructor & new feature getters
+    // ==================================================================
+    @Nested
+    @DisplayName("17-arg 完整构造 & 新增特征")
+    class FullConstructorAndNewFeatures {
+
+        private PipelineResult createFull(double[] headPose, double[] gaze) {
+            return new PipelineResult(
+                    List.of(faceWithQuality(FaceQuality.HIGH)),
+                    0.25, true, FaceQuality.HIGH,
+                    15.0, FatigueState.YELLOW, 0.22, 0.7,
+                    0.23, null, null,
+                    0.35, 3, true,
+                    headPose, gaze,
+                    0.12, 0.15);
+        }
+
+        @Test
+        @DisplayName("MAR / yawnCount / isYawning getters")
+        void marAndYawnGetters() {
+            PipelineResult r = createFull(new double[]{10, -5, 2}, new double[]{0.3, -0.1});
+            assertEquals(0.35, r.getMar(), 1e-10);
+            assertEquals(3, r.getYawnCount());
+            assertTrue(r.isYawning());
+        }
+
+        @Test
+        @DisplayName("headPose 非空: getYaw/Pitch/Roll 返回正确值")
+        void headPoseNonNull() {
+            PipelineResult r = createFull(new double[]{15.0, -10.0, 5.0}, null);
+            assertNotNull(r.getHeadPose());
+            assertEquals(15.0, r.getHeadYaw(), 1e-10);
+            assertEquals(-10.0, r.getHeadPitch(), 1e-10);
+            assertEquals(5.0, r.getHeadRoll(), 1e-10);
+        }
+
+        @Test
+        @DisplayName("headPose 为 null: getYaw/Pitch/Roll 返回 0")
+        void headPoseNull() {
+            PipelineResult r = createFull(null, null);
+            assertNull(r.getHeadPose());
+            assertEquals(0.0, r.getHeadYaw());
+            assertEquals(0.0, r.getHeadPitch());
+            assertEquals(0.0, r.getHeadRoll());
+        }
+
+        @Test
+        @DisplayName("gaze 非空: getGazeX/Y 返回正确值")
+        void gazeNonNull() {
+            PipelineResult r = createFull(null, new double[]{0.5, -0.3});
+            assertNotNull(r.getGaze());
+            assertEquals(0.5, r.getGazeX(), 1e-10);
+            assertEquals(-0.3, r.getGazeY(), 1e-10);
+        }
+
+        @Test
+        @DisplayName("gaze 为 null: getGazeX/Y 返回 0")
+        void gazeNull() {
+            PipelineResult r = createFull(null, null);
+            assertNull(r.getGaze());
+            assertEquals(0.0, r.getGazeX());
+            assertEquals(0.0, r.getGazeY());
+        }
+
+        @Test
+        @DisplayName("browEyeDist getters")
+        void browEyeDist() {
+            PipelineResult r = createFull(null, null);
+            assertEquals(0.12, r.getLeftBrowEyeDist(), 1e-10);
+            assertEquals(0.15, r.getRightBrowEyeDist(), 1e-10);
+        }
+
+        @Test
+        @DisplayName("isHeadTilted: headPose 为 null → false")
+        void isHeadTiltedNull() {
+            PipelineResult r = createFull(null, null);
+            assertFalse(r.isHeadTilted(20.0, 15.0));
+        }
+
+        @Test
+        @DisplayName("isHeadTilted: yaw 超过阈值 → true")
+        void isHeadTiltedYawExceeds() {
+            PipelineResult r = createFull(new double[]{25.0, 0.0, 0.0}, null);
+            assertTrue(r.isHeadTilted(20.0, 15.0));
+        }
+
+        @Test
+        @DisplayName("isHeadTilted: pitch 超过阈值 → true")
+        void isHeadTiltedPitchExceeds() {
+            PipelineResult r = createFull(new double[]{0.0, -20.0, 0.0}, null);
+            assertTrue(r.isHeadTilted(20.0, 15.0));
+        }
+
+        @Test
+        @DisplayName("isHeadTilted: 均未超阈值 → false")
+        void isHeadTiltedWithinLimits() {
+            PipelineResult r = createFull(new double[]{10.0, 5.0, 0.0}, null);
+            assertFalse(r.isHeadTilted(20.0, 15.0));
+        }
+
+        @Test
+        @DisplayName("toString 包含 pose 信息")
+        void toStringWithPose() {
+            PipelineResult r = createFull(new double[]{10.0, -5.0, 2.0}, null);
+            String str = r.toString();
+            assertTrue(str.contains("yaw=10.0"));
+            assertTrue(str.contains("pitch=-5.0"));
+            assertTrue(str.contains("mar="));
+        }
+    }
 }

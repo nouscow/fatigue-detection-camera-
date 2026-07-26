@@ -61,6 +61,32 @@ public class FaceLandmarks {
     /** 眼部关键点置信度（0~1，由关键点分布情况推算） */
     private double eyeLandmarkConfidence = 1.0;
 
+    /** 人脸识别结果（由 DetectionPipeline 异步识别后绑定，供 UI 层直接读取） */
+    private com.fatigue.db.entity.Person identifiedPerson;
+
+    /** 人脸 embedding 向量（由 DetectionPipeline 异步提取后绑定，供注册功能使用） */
+    private float[] faceEmbedding;
+
+    // ========== 多人脸优化 v3：逐脸跟踪与信号处理字段 ==========
+
+    /** 原始检测矩形 [x, y, w, h]（像素坐标），由 FaceDetectorService 写入，用于 IoU 匹配 */
+    private int[] detectionRect;
+
+    /** 跨帧稳定标识，-1 表示未分配。由 DetectionPipeline.assignFaceIds 写入 */
+    private int faceId = -1;
+
+    /** 经信号处理后的 EAR（由 Pipeline 逐脸处理填充，-1 表示无效） */
+    private double currentEar = -1;
+
+    /** EAR 是否有效 */
+    private boolean earValid = false;
+
+    /** 逐脸疲劳指数 0-100（由 Pipeline 逐脸处理填充） */
+    private double fatigueIndex = 0;
+
+    /** 逐脸疲劳状态（由 Pipeline 逐脸处理填充） */
+    private FatigueState fatigueState = FatigueState.NORMAL;
+
     public FaceLandmarks(List<Point> allPoints, int imageWidth, int imageHeight) {
         this.allPoints = allPoints;
         this.imageWidth = imageWidth;
@@ -493,6 +519,113 @@ public class FaceLandmarks {
 
     public void setEyeLandmarkConfidence(double eyeLandmarkConfidence) {
         this.eyeLandmarkConfidence = eyeLandmarkConfidence;
+    }
+
+    /**
+     * 获取绑定到此人脸的识别结果。
+     *
+     * <p>由 {@code DetectionPipeline} 异步识别后调用 {@link #setIdentifiedPerson} 绑定，
+     * UI 层（如 {@code FaceCardManager}）直接通过此方法读取，无需依赖外部索引映射。</p>
+     *
+     * @return 识别到的人员，未识别或尚未识别返回 null
+     */
+    public com.fatigue.db.entity.Person getIdentifiedPerson() {
+        return identifiedPerson;
+    }
+
+    /**
+     * 绑定识别结果到此人脸对象。
+     *
+     * <p>由 {@code DetectionPipeline} 的异步识别任务调用，将识别结果直接写入
+     * FaceLandmarks 对象，使身份信息与几何数据绑定，避免跨帧索引错位。</p>
+     *
+     * @param person 识别到的人员，null 表示未识别
+     */
+    public void setIdentifiedPerson(com.fatigue.db.entity.Person person) {
+        this.identifiedPerson = person;
+    }
+
+    /**
+     * 获取人脸 embedding 向量。
+     *
+     * <p>由 {@code DetectionPipeline} 异步提取后绑定，供右键注册功能使用。
+     * 通过空间匹配跨帧传递，确保当前帧的 FaceLandmarks 对象始终有最新 embedding。</p>
+     *
+     * @return 512 维 embedding 向量，或 null（尚未提取）
+     */
+    public float[] getFaceEmbedding() {
+        return faceEmbedding;
+    }
+
+    /**
+     * 绑定 embedding 向量到此人脸对象。
+     *
+     * @param embedding 512 维 embedding 向量
+     */
+    public void setFaceEmbedding(float[] embedding) {
+        this.faceEmbedding = embedding;
+    }
+
+    // ========== 多人脸优化 v3：getter/setter ==========
+
+    /** 获取原始检测矩形 [x, y, w, h]（像素坐标） */
+    public int[] getDetectionRect() {
+        return detectionRect;
+    }
+
+    /** 设置原始检测矩形（由 FaceDetectorService 写入） */
+    public void setDetectionRect(int[] detectionRect) {
+        this.detectionRect = detectionRect;
+    }
+
+    /** 获取跨帧稳定人脸标识（-1 表示未分配） */
+    public int getFaceId() {
+        return faceId;
+    }
+
+    /** 设置跨帧稳定人脸标识（由 DetectionPipeline.assignFaceIds 写入） */
+    public void setFaceId(int faceId) {
+        this.faceId = faceId;
+    }
+
+    /** 获取经信号处理后的 EAR（-1 表示无效） */
+    public double getCurrentEar() {
+        return currentEar;
+    }
+
+    /** 设置经信号处理后的 EAR（由 Pipeline 逐脸处理填充） */
+    public void setCurrentEar(double currentEar) {
+        this.currentEar = currentEar;
+    }
+
+    /** EAR 是否有效 */
+    public boolean isEarValid() {
+        return earValid;
+    }
+
+    /** 设置 EAR 有效性 */
+    public void setEarValid(boolean earValid) {
+        this.earValid = earValid;
+    }
+
+    /** 获取逐脸疲劳指数 0-100 */
+    public double getFatigueIndex() {
+        return fatigueIndex;
+    }
+
+    /** 设置逐脸疲劳指数（由 Pipeline 逐脸处理填充） */
+    public void setFatigueIndex(double fatigueIndex) {
+        this.fatigueIndex = fatigueIndex;
+    }
+
+    /** 获取逐脸疲劳状态 */
+    public FatigueState getFatigueState() {
+        return fatigueState;
+    }
+
+    /** 设置逐脸疲劳状态（由 Pipeline 逐脸处理填充） */
+    public void setFatigueState(FatigueState fatigueState) {
+        this.fatigueState = fatigueState;
     }
 
     // ========== 眼睛锁定稳定性校验（D6 修复） ==========

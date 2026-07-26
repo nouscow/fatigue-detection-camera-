@@ -36,7 +36,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
     /** 模型文件路径 */
     private static final String MODEL_PATH = "models/face_mesh.onnx";
 
-    /** 输入尺寸：256×256 */
+    /** 输入尺寸：256×256（MediaPipe FaceMesh 标准） */
     private static final int INPUT_SIZE = 256;
 
     private OrtEnvironment ortEnv;
@@ -55,7 +55,7 @@ public class MediaPipeFaceMeshModel implements FaceDetectionModel {
 
     @Override
     public boolean load() {
-        // 关键点引擎始终使用 FaceMesh 模型
+        // 关键点引擎始终使用 FaceMesh 模型，不受 config.json 中 model.path（SCRFD）影响
         File modelFile = FileResolver.resolve(MODEL_PATH);
         if (!modelFile.exists()) {
             logger.error("FaceMesh 模型文件未找到: {}", modelFile.getAbsolutePath());

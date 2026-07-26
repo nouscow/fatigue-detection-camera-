@@ -6,6 +6,30 @@
 ---
 ## 2026-07-24 · v3 方案拟定
 
+## 2026-07-24 · 阶段四 Part C：config 包单元测试补全（AppConfigTest + ThemeManagerTest）
+
+**参与人**：coder 李（QoderWork 辅助）
+
+### 变更概述
+
+补全 `com.fatigue.config` 包的单元测试，新增 AppConfigTest（101 测试）和 ThemeManagerTest（59 测试），加上此前已完成的 ThemeTest（71 测试），config 包共 232 测试全部通过。
+
+### 核心改动
+
+| 文件 | 改动说明 |
+|------|---------|
+| `AppConfigTest.java` | 新增：单例管理、默认值常量（9 项）、config=null 默认值（30 项）、Setter/Getter 配对（23 项）、load/reload 生命周期（8 项）、save 持久化（4 项）、secrets.properties 读写（7 项）、亮度钳位（8 项）、Agent 回退逻辑（5 项）、内置音效（8 项）、ensureGroup（3 项）、边界场景（8 项） |
+| `ThemeManagerTest.java` | 新增：单例管理（3 项）、初始状态（3 项）、initialize 主题加载（7 项）、监听器管理（7 项）、主题切换（12 项）、可用主题列表（4 项）、当前主题（3 项）、Scene 注册 null 防护（3 项）、综合场景（3 项） |
+
+### 技术要点
+
+- **Path.of() 路径陷阱**：`System.setProperty("user.dir", tempDir)` 不影响 `Path.of()` 的路径解析（JVM 启动时缓存工作目录）。解决方案：文件 I/O 测试使用 `Path.of("config.json").toAbsolutePath()` 获取实际路径 + 备份/还原机制；非文件 I/O 测试通过 `sun.misc.Unsafe` 直接注入 JsonObject，绕过文件系统。
+- **Unsafe 反射**：AppConfig/ThemeManager 的 `private static instance` 字段通过 `Unsafe.staticFieldOffset()` + `putObject()` 重置；AppConfig 的 `volatile JsonObject config` 通过 `Unsafe.objectFieldOffset()` 注入。
+- **Surefire argLine**：需配置 `--add-reads com.fatigue=jdk.unsupported` 和 `--add-opens jdk.unsupported/sun.misc=com.fatigue` 以允许测试代码使用 Unsafe。
+
+---
+
+## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
 ## 2026-07-25 — refactor: 移除 SCRFD 500M，统一使用 Haar 级联检测
 
 ### 背景
@@ -28,6 +52,42 @@ SCRFD 500M 模型文件（2.5MB）与代码的输出格式解析不匹配。`ses
 
 - `models/scrfd_500m.onnx` 物理文件保留（可能将来修复），仅从代码中移除引用
 - `FaceDetectionModel.java` 接口保留（`MediaPipeFaceMeshModel` 仍实现它）
+
+---
+
+## 2026-07-25 — fix: 人脸识别身份绑定修复与多人脸优化
+
+分支：`fix/face-recognition-binding`
+
+### 问题 1：人脸识别结果与人脸对象不绑定
+
+**根因**：异步识别使用 `Map<Integer, Person>` 按列表索引映射身份，但前后帧人脸进出或顺序变化时索引错位，导致卡片显示错误人名。`FaceLandmarks` 没有身份字段，身份完全依赖外部索引映射。
+
+**修复**：
+- `FaceLandmarks` 新增 `identifiedPerson` 字段（Person 引用），身份与几何数据绑定
+- `DetectionPipeline` 异步识别后直接调用 `setIdentifiedPerson()` 写入快照对象
+- 主线程通过 bbox 中心空间匹配（阈值 `SPATIAL_MATCH_THRESHOLD=0.15`）跨帧传递身份
+- `FaceCardManager` 优先从 `face.getIdentifiedPerson()` 读取，回退到 map 和缓存
+
+### 问题 2：身份缓存粘滞
+
+**根因**：注册人脸后 `facePersonMap` 缓存永久保留，即使识别返回 null（新面孔未建档），仍回退到旧缓存显示注册者名字。
+
+**修复**：识别已运行但返回 null 时清除该位置缓存，不再回退到旧身份。仅当识别未运行（首帧或服务未启用）时保留手动注册的缓存。
+
+### 优化：多人脸识别独立调度与性能优化
+
+**性能优化**：单次异步识别最多处理 3 张人脸（`MAX_FACES_TO_RECOGNIZE`），按质量排序优先识别最佳人脸，超出部分延迟或跳过。
+
+**独立调度**：新增 `FaceRecognitionState` 内部类，每张人脸独立追踪识别状态（帧计数器、连续相同识别次数、bbox 追踪、动态间隔）。通过空间匹配跨帧继承状态，稳定识别的人脸降低频率（30帧），新面孔或变化大的人脸提高频率（3帧）。
+
+**匹配精度**：空间匹配使用固定阈值 0.15（归一化坐标），移除基于脸宽的动态阈值。
+
+**删除全局调度字段**：`faceRecognitionFrameCount`、`consecutiveSameIdentity`、`lastBBoxArea`、`lastBBoxCenter`、`currentRecognitionInterval` 改为 per-face 独立管理。
+
+### 编译验证
+
+249 个测试全部通过。
 
 ---
 

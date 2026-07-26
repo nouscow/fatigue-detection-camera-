@@ -366,6 +366,7 @@ public class FaceDetectorService {
         logger.info("[诊断] 关键点数量={}, 质量评估中", mappedPoints.size());
 
         FaceLandmarks face = new FaceLandmarks(mappedPoints, imgW, imgH);
+        face.setDetectionRect(fr.clone()); // 原始检测矩形，clone 防止 EMA 平滑修改污染
 
         // 质量评估（含图像画质检查：模糊度 + 对比度）
         FaceQuality quality = assessQuality(resized, mappedPoints, imgW, imgH, isEdgeClipped, clipRatio);

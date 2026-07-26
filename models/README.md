@@ -6,13 +6,18 @@
 
 MediaPipe Face Mesh 的 ONNX 格式模型，用于 478 个面部关键点检测（含轮廓关键点）。
 
-下载地址（任选其一）：
+下载地址（程序会自动从 Gitee 下载，也可手动获取）：
 
-1. GitHub 社区转换版（推荐）：
-   https://github.com/hpc203/MediaPipe-opencv-dnn-cpp/releases
+1. Gitee 自托管仓库（推荐，256×256 版本，~4.9MB）：
+   https://gitee.com/dekao_nous/team-emergency-Food/raw/main/models/face_mesh.onnx
 
-2. Google AI Studio 官方 TFLite（需要自行转换为 ONNX）：
-   https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker
+```bash
+# 在项目根目录执行
+curl -L -o models/face_mesh.onnx https://gitee.com/dekao_nous/team-emergency-Food/raw/main/models/face_mesh.onnx
+```
+
+> 注意：HuggingFace 上 hayashiLin/deepfacelivemodels 的 FaceMesh.onnx 为 192×192 版本（~2.3MB），
+> 与本项目要求的 256×256 不兼容，请勿使用。
 
 模型参数：
 - 输入：**256×256** NHWC `[1, 256, 256, 3]` RGB 图像，像素值 0–1

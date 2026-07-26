@@ -389,6 +389,59 @@ public class AppConfig {
         ensureGroup("agent").addProperty("model", val);
     }
 
+    /** 获取智能体自定义提示词（追加到系统提示词末尾） */
+    public String getAgentCustomPrompt() {
+        return getString("agent", "customPrompt", "");
+    }
+
+    /** 设置智能体自定义提示词 */
+    public void setAgentCustomPrompt(String val) {
+        ensureGroup("agent").addProperty("customPrompt", val != null ? val : "");
+    }
+
+    /** 获取智能体请求 max_tokens */
+    public int getAgentMaxTokens() {
+        return getInt("agent", "maxTokens", 150);
+    }
+
+    /** 设置智能体请求 max_tokens */
+    public void setAgentMaxTokens(int val) {
+        ensureGroup("agent").addProperty("maxTokens", val);
+    }
+
+    /** 获取智能体请求 temperature */
+    public double getAgentTemperature() {
+        return getDouble("agent", "temperature", 0.5);
+    }
+
+    /** 设置智能体请求 temperature */
+    public void setAgentTemperature(double val) {
+        ensureGroup("agent").addProperty("temperature", val);
+    }
+
+    // ========== 管线配置（多人脸优化 v3） ==========
+
+    /** 是否启用稳定 faceId 跨帧跟踪 */
+    public boolean isStableFaceIdEnabled() {
+        return getBoolean("pipeline", "stableFaceId", false);
+    }
+
+    public void setStableFaceIdEnabled(boolean val) {
+        ensureGroup("pipeline").addProperty("stableFaceId", val);
+    }
+
+    /**
+     * 是否启用逐脸 EAR 信号处理。
+     * 强制依赖 stableFaceId：faceId=faceIndex（位置索引）时逐脸处理器 key 每帧错位，信号处理被污染。
+     */
+    public boolean isPerFaceEarEnabled() {
+        return getBoolean("pipeline", "perFaceEar", false) && isStableFaceIdEnabled();
+    }
+
+    public void setPerFaceEarEnabled(boolean val) {
+        ensureGroup("pipeline").addProperty("perFaceEar", val);
+    }
+
     // ========== 数据库配置 ==========
 
     /** 是否启用数据库 */
@@ -573,12 +626,24 @@ public class AppConfig {
         agent.addProperty("model", "");
         root.add("agent", agent);
 
+        // ui（界面外观）
+        JsonObject ui = new JsonObject();
+        ui.addProperty("theme", "DEFAULT");
+        root.add("ui", ui);
+
+        // pipeline（检测管线特性开关，默认关闭以保持兼容）
+        JsonObject pipeline = new JsonObject();
+        pipeline.addProperty("stableFaceId", false);
+        pipeline.addProperty("perFaceEar", false);
+        root.add("pipeline", pipeline);
+
         // database（默认启用 PostgreSQL + H2 降级）
+        // 注意：密码不写入 config.json，请在 secrets.properties 中设置 db.password
         JsonObject database = new JsonObject();
         database.addProperty("enabled", true);
         database.addProperty("url", "jdbc:postgresql://localhost:5432/fatigue");
         database.addProperty("user", "fatigue");
-        database.addProperty("password", "fatigue123");
+        database.addProperty("password", "");
         database.addProperty("maxPoolSize", 5);
         database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL");
         root.add("database", database);

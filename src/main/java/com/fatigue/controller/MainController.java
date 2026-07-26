@@ -274,7 +274,7 @@ public class MainController implements Initializable {
                         : latestFaces;
                 if (!currentFaces.isEmpty()) {
                     double avgEar = earCalculator.calculateAverageEar(currentFaces.get(0));
-                    double fatigueIndex = faceCardManager.getFaceFatigueIndex(1);
+                    double fatigueIndex = faceCardManager.getFaceFatigueIndex(currentFaces.get(0).getFaceId());
                     String context = agentClient.buildContext(avgEar, fatigueIndex, "RED", null);
                     agentClient.getAdviceAsync(context);
                 }
