@@ -79,7 +79,6 @@ models/arcface.onnx
 
 # Sensitive files (API keys etc.)
 secrets.properties
-config.json
 
 # WorkBuddy
 .workbuddy/

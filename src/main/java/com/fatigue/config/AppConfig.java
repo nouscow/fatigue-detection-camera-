@@ -638,12 +638,12 @@ public class AppConfig {
         root.add("pipeline", pipeline);
 
         // database（默认启用 PostgreSQL + H2 降级）
-        // 注意：密码不写入 config.json，请在 secrets.properties 中设置 db.password
+        // 密码与 docker-compose.yml 中 POSTGRES_PASSWORD 保持一致
         JsonObject database = new JsonObject();
         database.addProperty("enabled", true);
         database.addProperty("url", "jdbc:postgresql://localhost:5432/fatigue");
         database.addProperty("user", "fatigue");
-        database.addProperty("password", "");
+        database.addProperty("password", "fatigue123");
         database.addProperty("maxPoolSize", 5);
         database.addProperty("fallbackUrl", "jdbc:h2:file:./data/fatigue;MODE=PostgreSQL");
         root.add("database", database);
