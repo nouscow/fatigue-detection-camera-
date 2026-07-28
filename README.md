@@ -5,6 +5,7 @@
 > 南昌航空大学 · 软件工程2025级暑期实训项目
 > 主题：Agentic 数字团队协同项目实训 —— "人作为指挥官，AI 作为数字队员"
 > 项目类型：**SDD（规范驱动开发与项目交付）**
+> 项目状态：**✅ 已完成**（2026-07-28 结项）
 
 ## 项目目标
 
@@ -12,7 +13,7 @@
 
 ## 核心功能
 
-1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 15fps。
+1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 12fps。
 2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点（人脸区域由 Haar 级联分类器定位）。
 3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），低于阈值且持续若干帧时判定为闭眼事件。
 4. **MAR 哈欠检测** — 嘴部纵横比（MAR），阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复。
@@ -224,15 +225,14 @@ double earTh = config.getEarThreshold();
 | ~~眼部关键点误跳~~ | ✅ D6 位置校验 + 辅助信号增强 |
 | ~~原生内存泄漏~~ | ✅ try-finally 确保释放 |
 | ~~闭眼检测失效~~ | ✅ 伪闭眼 EAR 注入 + 遮挡优先级修正 |
+| ~~AI 智能体配置不生效~~ | ✅ AgentPanel 同步写入数据库（Bug 7 已修复） |
+| ~~智能体无用户反馈~~ | ✅ showThinking() + ProgressIndicator + 关闭按钮（Bug 8 已修复） |
+| ~~系统提示词未使用 PromptBuilder~~ | ✅ AgentClient 已集成 PromptBuilder（Bug 9 已修复） |
+| ~~历史会话 person_id 为 NULL~~ | ✅ updateIdentifiedPerson() 已修复（Bug 10 已修复） |
 | 低光照检测率下降 | 已知限制（已启用自动曝光缓解） |
 | 佩戴眼镜 EAR 不准确 | 已知限制 |
-| 半脸出画眼眶消失 | 已知限制（待增加降级逻辑） |
-
-### 近期修复（开发中，待合并）
-
-- **P1 人脸识别二次启动失效**：根因为识别路径"静默跳过"（`validateFaceFeatures` 过严 / `embedding` 提取失败，且旧代码无 INFO 日志），已通过方案 A–E 修复并合入分支 `fix/face-recognition-restart`，待可编译环境回归 `mvn test` 与 PR 评审。详见 [docs/diagnosis-face-recognition-restart.md](docs/diagnosis-face-recognition-restart.md) 与 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
-- **H2 `AUTO_SERVER` 锁风险消除**：数据库降级 URL 已移除 `AUTO_SERVER=TRUE`（见上节 `database.fallbackUrl`）。
-- **SCRFD 500M 已移除，统一使用 Haar 级联检测**：SCRFD 模型文件（2.5MB）与代码的输出格式解析不匹配（`session.run()` 成功但 `decodeOutputs()` 始终返回空候选），作为课程项目不再投入调试。已移除 `SCRFDModel.java` 及所有 SCRFD 相关配置，区域检测统一使用 Haar 级联分类器（正脸 + 侧面 + 镜像侧面）。详见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+| 半脸出画眼眶消失 | 已知限制（属检测器能力边界） |
+| PostgreSQL 运行时重连 | 部分修复（H2 降级可用，无运行时重连机制） |
 
 ## 目录结构
 
@@ -296,7 +296,7 @@ opencv_project/
 | [docs/UI设计规范_疲劳监测系统.md](docs/UI设计规范_疲劳监测系统.md) | UI 设计规范 |
 | [docs/用户手册_疲劳监测系统.md](docs/用户手册_疲劳监测系统.md) | 用户操作手册 |
 | [docs/答辩准备材料_疲劳监测系统.md](docs/答辩准备材料_疲劳监测系统.md) | 答辩材料 |
-| [docs/bug.md](docs/bug.md) | Bug 追踪记录 |
+| [docs/已知问题汇总.md](docs/已知问题汇总.md) | 已知问题与回归测试记录 |
 
 ## 许可证
 

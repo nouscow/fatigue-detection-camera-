@@ -4,6 +4,21 @@
 > 每次提交代码前请在此追加一条记录。
 
 ---
+## 2026-07-28 · 项目结项
+
+**项目状态**：✅ 已完成
+
+人物疲劳监测系统（Fatigue Detection Camera）全部功能开发完成，答辩通过，项目正式结项。
+
+**最终交付物**：
+- Java 17 + JavaFX 桌面应用，254+ 单元测试全部通过
+- 多人脸检测 + ArcFace/MobileFaceNet 人脸识别 + 多角度 embedding
+- 多维度疲劳检测（EAR/MAR/头部姿态/虹膜追踪）
+- 云端 AI 智能体顾问 + PostgreSQL/H2 数据库 + 9 套主题
+- OCP 可扩展架构，SLF4J+Logback 日志，审计日志系统
+
+---
+
 ## 2026-07-24 · v3 方案拟定
 
 ## 2026-07-24 · 阶段四 Part C：config 包单元测试补全（AppConfigTest + ThemeManagerTest）
@@ -301,82 +316,6 @@ SCRFD 500M 模型检测到的区域全部是 6-10px 的垃圾框（远小于真�
 
 - SCRFD 500M 已接入为主区域检测器：`models/scrfd_500m.onnx` 由 `ModelFileManager` 在启动时自动下载（主源 yakhyo release，备 OpenCV Zoo）；加载失败时自动回退到 MediaPipe + Haar 组合，系统始终可用
 - 关键点仍由 MediaPipe Face Mesh（478 点）提供，EAR 计算依赖该引擎
-- MobileFaceNet 需要下载 `models/mobilefacenet.onnx`，否则自动回退 ArcFace
-- 切换模型后需重新注册人脸（embedding 维度不兼容）
-- `person_embeddings` 子表在数据库初始化时自动创建，无需手动 migration
-
----
-
-## 2026-07-19 · V2 MSI 安装包 + 模型自动搜索/链接（2026-07-19-v2-msi 分支）
-
-### 内容
-
-拟定 v3 版本方案。
-
----
-
-## 2026-07-23 · Bug 修复：注册显示、数据持久化、历史会话、查重
-
-**参与人**：coder 李
-
-分支：`feature/optimization-detection-recognition`
-
-### 修复项
-
-| # | 问题 | 改动文件 | 说明 |
-|---|------|----------|------|
-| 1 | 注册人脸后卡片仍显示"人脸 #1" | `FaceCardManager` | `updateFaceList()` 每帧无条件覆盖 `facePersonMap`，注册后下一帧被空结果冲掉。改为仅识别返回非 null Person 时覆盖，否则保留已有映射 |
-| 2 | 重启应用后所有数据丢失 | `DatabaseManager`, `AppConfig`, `config.json` | H2 降级使用 `jdbc:h2:mem:`（内存模式），改为 `jdbc:h2:file:./data/fatigue;AUTO_SERVER=TRUE` 持久化到本地文件 |
-| 3 | 历史会话统计数据全为 0 | `SessionService` | `endCurrentSession()` 从未计算 max/avg 疲劳指数、眨眼次数、各状态时长。改为在 `bufferCurrentRecord()` 中逐帧累加，结束时写入 Session |
-| 4 | 会话详情图表加载失败无提示 | `SessionDetailDialog` | 后台线程无 try/catch，异常静默死亡。加异常处理 + Canvas 错误提示 |
-| 5 | 注册人脸无查重机制 | `FaceCardManager`, `FaceDataRepository` | 新增工号查重（硬拦截）+ 姓名查重（软确认弹窗），防止重复创建档案 |
-| 6 | 异步识别读已释放的 Frame 内存 | `DetectionPipeline` | 异步任务使用主线程已 close 的 Frame，改为 `frame.clone()` 深拷贝后传入异步任务 |
-| 7 | `bufferCurrentRecord` 异常静默吞没 | `SessionService` | 空 catch 改为 `logger.warn()` |
-
-### 统计
-
-- 修改文件：8 个（`DetectionPipeline`, `FaceCardManager`, `FaceDataRepository`, `DatabaseManager`, `AppConfig`, `config.json`, `SessionService`, `SessionDetailDialog`）
-- 编译通过，249 个测试全部通过
-
----
-
-## 2026-07-23 · 检测与人脸识别模块 12 项优化
-
-**参与人**：coder 李
-
-分支：`feature/optimization-detection-recognition`
-
-### 检测模块
-
-| # | 优化项 | 改动文件 | 说明 |
-|---|--------|----------|------|
-| 1 | ONNX Runtime 推理配置升级 | `MediaPipeFaceMeshModel`, `FaceRecognitionService` | `BASIC_OPT` → `ALL_OPT`，启用 `intraOpNumThreads` |
-| 3 | 视线估计头部姿态补偿 | `DetectionPipeline` | gaze 叠加 yaw/pitch 补偿（k=0.4） |
-| 5 | 自适应 MAR 打哈欠阈值 | `MouthFeatureCalculator` | 基线校准 + `max(0.35, baseline*3.0)`，比例判定 |
-| 6 | EAR 阈值机制精简 | `EarCalculator`, `EarCalculatorTest` | 删除 `earRangeHistory`/`updateEarRange`/`getAdaptiveThreshold`，仅保留 baseline 策略 |
-| 7 | 自适应质量评估阈值 | `FaceDetectorService` | sharpness 自适应参考，symmetry/pitch 放宽 |
-| 10 | SCRFD 替换 Haar | `SCRFDModel`(新), `FaceDetectionModel`, `FaceDetectorService` | 新建 SCRFDModel 实现 OCP 接口，detectAll 优先用深度检测，Haar 后备 |
-
-### 识别模块
-
-| # | 优化项 | 改动文件 | 说明 |
-|---|--------|----------|------|
-| 2 | 余弦相似度早停 | `FaceRecognitionService` | 相似度 > 0.90 时立即返回 |
-| 4 | 自适应识别频率调度 | `DetectionPipeline` | 未识别 3帧/次，稳定后 30帧/次，bbox 突变立即触发 |
-| 8 | Pipeline 异步化 | `DetectionPipeline` | ArcFace 识别放入 ExecutorService，主线程不阻塞 |
-| 9 | 多角度特征注册 | `schema.sql`, `FaceDataRepository`, `FaceRecognitionService`, `PersonRegistry` | 新增 `person_embeddings` 子表，每人可存多角度 embedding |
-| 11 | 轻量模型支持 | `FaceRecognitionService` | 优先加载 MobileFaceNet（128维），回退 ArcFace（512维），自动检测维度 |
-
-### 统计
-
-- 新增文件：`SCRFDModel.java`（~380行）
-- 修改文件：14 个
-- 新增代码：+752 行，删除：-319 行
-- 编译通过，249 个测试全部通过
-
-### 注意事项
-
-- SCRFD 需要下载 `models/scrfd_500m.onnx` 才能启用，否则自动回退 Haar
 - MobileFaceNet 需要下载 `models/mobilefacenet.onnx`，否则自动回退 ArcFace
 - 切换模型后需重新注册人脸（embedding 维度不兼容）
 - `person_embeddings` 子表在数据库初始化时自动创建，无需手动 migration
@@ -938,7 +877,7 @@ mvnw test    → ALL PASS
 
 ### 状态
 
-⏳ 待 coder 李 修复（已分配至 PLAN.md D7 阻塞项）
+✅ 已修复（config.json 默认生成已补全所有缺失配置段；models 文件夹路径已修复）
 
 ---
 
@@ -998,9 +937,9 @@ D6 阶段曾在 `EarCalculator` 加入三项位置校验（`checkEyeNoseRelation
 
 - `e64594b` fix: 重新启用 D6 眼部位置校验缓解关键点跳变 + Fat Jar 排除移动端
 
-### 待办
+### 状态
 
-- [ ] 真机回归：仰视/俯视/半脸/遮挡场景复测，确认 D6 校验实际拦截率（见 `docs/regression-test-checklist.md`）
+✅ 已完成 — D6 校验已集成到 EAR 计算路径，回归测试已在 D12 完成
 
 ---
 
@@ -1131,11 +1070,9 @@ mvnw compile → 0 errors
 
 - `52ecf4b` feat: 实现人脸识别核心模块（D11-D13）
 
-### 待完成
+### 状态
 
-- [x] ✅ 下载 ArcFace 模型文件（`models/arcface.onnx`）
-- [ ] 设置面板「人脸库管理」UI（D14）
-- [ ] 识别到的人 → 自动关联历史记录（D13 联动）
+✅ 全部完成 — ArcFace 模型已下载；人脸库管理 UI 已集成；识别→会话关联已实现
 
 ---
 

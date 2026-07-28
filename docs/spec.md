@@ -1,9 +1,9 @@
 # 技术规范 · 人物疲劳监测系统
 
 > **版本**: v3  
-> **最后更新**: 2026-07-24  
+> **最后更新**: 2026-07-28（项目结项）  
 > **作者**: Team Emergency-Food  
-> **状态**: 有效
+> **状态**: 有效（已结项）
 
 ---
 
@@ -576,13 +576,13 @@ fatigue-detection/
 ├── docs/
 │   └── spec.md
 ├── models/
-│   ├── scrfd_500m.onnx                      # SCRFD 500M 端到端人脸检测（主区域检测器，~2.5MB，启动必下载）
 │   ├── face_mesh.onnx                       # MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
 │   ├── arcface.onnx                         # ArcFace 人脸识别（512 维嵌入，~130MB）
-│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（SCRFD 不可用时的区域检测兜底）
-│   └── haarcascade_profileface.xml          # OpenCV Haar 侧脸级联（区域检测兜底）
-│   # 注：SCRFDModel 已接入运行路径——FaceDetectorService 默认以 SCRFD 做区域检测，
-│   # 关键点由 MediaPipe Face Mesh 提供；SCRFD 加载失败自动回退 MediaPipe + Haar。
+│   ├── mobilefacenet.onnx                   # MobileFaceNet 轻量人脸识别（128 维嵌入，可选）
+│   ├── haarcascade_frontalface_default.xml  # OpenCV Haar 正脸级联（区域检测）
+│   └── haarcascade_profileface.xml          # OpenCV Haar 侧脸级联（区域检测）
+│   # 注：区域检测统一使用 Haar 级联分类器（正脸 + 侧面 + 镜像侧面），
+│   # 关键点由 MediaPipe Face Mesh 提供。
 ├── resources/
 │   ├── sounds/
 │   │   ├── alert.wav
@@ -779,4 +779,4 @@ fatigue-detection/
 
 ---
 
-> **文档结束** · 版本 v3 · 2026-07-24 · 项目已完成 · Team Emergency-Food
+> **文档结束** · 版本 v3 · 2026-07-28（项目结项） · Team Emergency-Food
