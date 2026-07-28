@@ -13,28 +13,55 @@
 
 ## 核心功能
 
-1. **摄像头实时画面显示** — JavaFX 界面中嵌入摄像头画面，帧率 ≥ 12fps。
-2. **人脸关键点检测** — 基于 ONNX Runtime 加载 MediaPipe Face Mesh ONNX 模型，提取面部 478 个关键点（人脸区域由 Haar 级联分类器定位）。
-3. **EAR 闭眼检测** — 计算 Eye Aspect Ratio（眼纵横比），低于阈值且持续若干帧时判定为闭眼事件。
-4. **MAR 哈欠检测** — 嘴部纵横比（MAR），阈值 0.40 持续 15 帧触发哈欠判定，90 帧冷却防重复。
-5. **头部姿态估计** — 基于 6 个面部参考点比值估计 yaw/pitch/roll。
-6. **虹膜视线追踪** — 利用 MediaPipe 虹膜关键点计算虹膜中心偏移，输出 gazeX/gazeY ∈ [-1,1]。
-7. **多维度疲劳指数** — 综合 EAR + MAR + 头部姿态 + 虹膜多维度加权计算疲劳等级（清醒/轻度/中度/重度）。
-8. **预警弹窗与声音告警** — 疲劳指数超过阈值时，界面闪烁预警提示并播放提示音（Handler 链模式，可扩展）。
-9. **多人脸检测与监测列表** — Haar 级联分类器（正脸 + 侧面 + 镜像）定位人脸区域，MediaPipe Face Mesh 逐脸提取 478 关键点。卡片式多脸监测区域实时展示。
-10. **人脸识别** — ArcFace ONNX 模型提取 512 维 embedding，余弦相似度比对，已识别人脸显示姓名。多人脸独立调度（每张人脸独立追踪识别间隔，稳定识别降频、新面孔提频），单次最多识别 3 张人脸（按质量排序优先），空间匹配跨帧绑定身份。
-11. **人脸注册与人员管理** — 支持从照片或实时画面注册人脸，设置面板提供人脸库管理 UI。
-12. **遮挡提示** — 区分无人脸、眼部遮挡、画面质量差三种空状态，5 帧防抖机制精准提示。
-13. **离线演示模式** — 支持从视频文件加载帧源，FrameSource 接口抽象摄像头与视频文件。
-14. **多主题切换** — 10 套主题配色方案（薰衣草暖阳、深海静谧、森林清新等），实时切换。
-15. **自动曝光调节** — 基于 P 控制器 + EMA 平滑，适应不同光照环境。
-16. **数据持久化** — PostgreSQL 16 + H2 文件数据库降级，存储人员、会话与检测记录。
-17. **AI 智能体顾问** — 当疲劳状态首次进入危险（RED）时，自动向云端 AI 发送当前 EAR、疲劳指数、EAR 趋势等上下文，AI 返回三行建议（状态/风险/建议）显示在界面底部，15 秒自动隐藏。支持 OpenAI 兼容 API（通义千问、文心等），配置三级优先级：数据库 > secrets.properties > config.json，API Key 加密存储。异步调用不阻塞主线程，含"正在思考"动画与错误提示。工厂模式可扩展（`AgentProviderFactory` 接口）。
-18. **数据导出** — 会话记录导出为 CSV 格式，支持按人员筛选。
-19. **会话管理** — 自动关联已识别人员，汇总统计最高疲劳指数、总帧数等。
-20. **审计日志** — 记录 15+ 种事件，输出到独立 audit.log 文件。
-21. **系统托盘后台运行** — 最小化时缩至系统托盘继续监测。
-22. **OCP 可扩展架构** — 告警 Handler 链、检测模型接口、AI 提供者工厂、帧源抽象，新增功能无需修改现有代码。
+### 1. 多人脸检测与识别
+
+系统支持同时检测并识别画面中的多张人脸，为每位已注册人员独立维护疲劳状态。
+
+- **检测层**：Haar 级联分类器（正脸+侧面+镜像）定位人脸区域，MediaPipe Face Mesh 逐脸提取 478 个关键点
+- **识别层**：ArcFace ONNX 模型（512 维 embedding，余弦相似度阈值 0.6），支持多角度 embedding 存储
+- **独立管线**：每张人脸拥有独立的 EAR 计算、疲劳判断、状态显示管线
+
+### 2. 多维度疲劳检测
+
+| 算法 | 功能 | 参数 |
+|------|------|------|
+| EAR 闭眼检测 | 眼纵横比，EMA 自适应基线 | 阈值 0.2，校准 30 帧 |
+| MAR 哈欠检测 | 嘴纵横比 | 阈值 0.40，持续 15 帧，90 帧冷却 |
+| 头部姿态估计 | yaw/pitch/roll 三轴 | 比值法，避免 solvePnP |
+| 虹膜视线追踪 | gazeX/gazeY ∈ [-1,1] | 虹膜中心偏移，头部姿态补偿 k=0.4 |
+
+疲劳综合指数 = w1×EAR + w2×MAR + w3×HeadPose + w4×Iris，四档阈值：清醒/轻度/中度/重度。
+
+### 3. 预警系统
+
+- 状态栏颜色变化（薄荷→浅琥珀→珊瑚粉）
+- 窗口闪烁 + 报警音效
+- Handler 链模式，可扩展（短信/振动/推送）
+
+### 4. 云端 AI 智能体
+
+当疲劳状态首次进入红色时，自动向云端 AI 发送当前 EAR、疲劳指数等上下文，AI 返回三行建议（状态/风险/建议）。支持 OpenAI 兼容 API（通义千问、文心等），异步调用不阻塞主线程。配置三级优先级：数据库 > secrets.properties > config.json。
+
+### 5. 人脸识别与人员管理
+
+支持从照片或实时画面注册人脸，ArcFace 512 维 embedding 余弦相似度匹配，多人脸独立调度（稳定识别降频、新面孔提频），单次最多识别 3 张人脸（按质量排序优先）。
+
+### 6. 9 套主题切换
+
+薰衣草暖阳、简约清爽、森林清新、极简纯净、活力橙黄、科技蓝境、莫兰迪灰粉、赛博霓虹、高对比无障碍。CSS 变量体系，实时切换，config.json 持久化。
+
+### 7. 数据持久化
+
+PostgreSQL 16 + H2 文件数据库降级，存储人员、会话与检测记录。自动 schema 初始化，异步批量写入（每 30 帧 flush）。
+
+### 8. 其他功能
+
+- **离线演示模式** — 支持从视频文件加载帧源
+- **自动曝光调节** — P 控制器 + EMA 平滑
+- **审计日志** — 20 种事件类型，输出到独立 audit.log
+- **系统托盘** — 最小化时缩至系统托盘继续监测
+- **数据导出** — CSV 格式，支持按人员筛选
+- **OCP 可扩展架构** — 告警 Handler 链、检测模型接口、AI 提供者工厂、帧源抽象
 
 ## 技术架构
 
@@ -46,17 +73,10 @@
 │  └──────┬─────┘  └────┬─────┘  └────┬───┘  └──────┬───────┘  │
 │         └──────────────┴─────────────┴─────────────┘          │
 │                       Controller 层                            │
-│                        │                                       │
 │   ┌─────────────────── Service 层 ──────────────────────┐     │
 │   │  帧源抽象 │ 人脸检测 │ 扩展特征(MAR/姿态/虹膜) │ 疲劳判定 │     │
 │   │  人脸识别 │ 数据库(Pg/H2) │ AI智能体(工厂模式)          │     │
 │   └───────────────────────────────────────────────┘          │
-│                        │                                      │
-│   ┌──────────────── 基础设施 ───────────────────────┐        │
-│   │  DetectionPipeline │ ServiceRegistry             │        │
-│   │  AuditLogger │ ErrorCode │ SLF4J+Logback          │        │
-│   └───────────────────────────────────────────────────┘        │
-│                        │                                      │
 │   ┌──────────────── Databases ─────────────────────┐          │
 │   │  PostgreSQL 16 │ H2 (fallback)                   │          │
 │   └─────────────────────────────────────────────────┘         │
@@ -68,43 +88,16 @@
 | 类别 | 技术 | 版本 | 用途 |
 |------|------|------|------|
 | 开发语言 | Java | 17 (LTS) | 主语言 |
-| GUI 框架 | JavaFX | 17.0.6 | 桌面界面、CSS 美化、FXML 布局 |
+| GUI 框架 | JavaFX | 17.0.6 | 桌面界面、CSS 美化 |
 | 计算机视觉 | JavaCV (OpenCV) | 1.5.10 | 摄像头采集、图像处理 |
-| 模型推理 | ONNX Runtime | 1.17.0 | Face Mesh 关键点 + ArcFace 人脸识别推理 |
-| 构建工具 | Maven | 3.8+ | 依赖管理、打包（内置 Wrapper） |
-| 日志框架 | SLF4J + Logback | 2.0.13 / 1.5.6 | 结构化日志、文件归档 |
-| 配置序列化 | Gson | 2.11.0 | config.json 读写 |
-| 数据库 | PostgreSQL + H2 | 42.7.3 / 2.2.224 | 持久化 + 降级方案 |
-| 连接池 | HikariCP | 5.1.0 | 数据库连接池管理 |
-| 单元测试 | JUnit 5 + Mockito | 5.10.2 / 5.11.0 | 测试框架（254+ 用例） |
-| 代码质量 | SpotBugs + PMD + Spotless | 4.8.5 / 3.23 / 2.43 | 静态分析 + 格式化 |
-
-### 核心算法
-
-**EAR（眼纵横比）**：
-
-```
-EAR = (|P2-P6| + |P3-P5|) / (2 × |P1-P4|)
-```
-
-睁眼时 EAR ≈ 0.25–0.35，闭眼时 < 0.2。低于阈值且持续 ≥ 8 帧判定为闭眼事件。
-
-**疲劳综合指数**：
-
-```
-FatigueIndex = w1×EAR_score + w2×MAR_score + w3×HeadPose_score + w4×Iris_score
-```
-
-| 等级 | 指数范围 | 状态 | 响应 |
-|------|----------|------|------|
-| 0 | 0.0 – 0.3 | 清醒 | 无 |
-| 1 | 0.3 – 0.5 | 轻微疲劳 | 状态栏提示 |
-| 2 | 0.5 – 0.7 | 中度疲劳 | 通知弹窗 + 声音 |
-| 3 | 0.7 – 1.0 | 重度疲劳 | 持续告警 + 自动截图 |
+| 模型推理 | ONNX Runtime | 1.17.0 | Face Mesh + ArcFace 推理 |
+| 构建工具 | Maven | 3.8+ | 依赖管理（内置 Wrapper） |
+| 日志框架 | SLF4J + Logback | 2.0.13 / 1.5.6 | 结构化日志 |
+| 数据库 | PostgreSQL + H2 | 42.7.3 / 2.2.224 | 持久化 + 降级 |
+| 单元测试 | JUnit 5 + Mockito | 5.10.2 / 5.11.0 | 254+ 用例 |
+| 代码质量 | SpotBugs + PMD + Spotless | 4.8.5 / 3.23 / 2.43 | 静态分析 |
 
 ## 安装步骤
-
-[GitHub 仓库](https://github.com/nouscow/fatigue-detection-camera-) 有 v1 的 msi 安装包。
 
 ### 1. 环境要求
 
@@ -115,22 +108,22 @@ FatigueIndex = w1×EAR_score + w2×MAR_score + w3×HeadPose_score + w4×Iris_sco
 | 操作系统 | Windows 10/11（主要测试） | 理论支持 Linux / macOS |
 | 摄像头 | USB / 内置 | 或使用离线演示模式 |
 | 内存 | ≥ 4 GB | ONNX Runtime 推理较占 CPU |
-| 模型文件 | 见步骤 3 | 缺失时自动下载（也可手动预置） |
+| 模型文件 | 见步骤 2 | 缺失时自动下载 |
 | 数据库（可选） | PostgreSQL 16 | 不安装时自动降级为 H2 |
 
 ### 2. 安装模型文件
 
-从 `models/README.md` 获取下载地址，或将以下文件放入 `models/` 目录。程序启动时 `ModelFileManager` 会自动下载缺失的模型（HTTPS，含主源与备源），**通常无需手动操作**：
+程序启动时 `ModelFileManager` 会自动下载缺失的模型，**通常无需手动操作**：
 
-- `face_mesh.onnx` — MediaPipe Face Mesh（478 关键点，关键点引擎，主模型）
+- `face_mesh.onnx` — MediaPipe Face Mesh（478 关键点，必需）
 - `arcface.onnx` — ArcFace 人脸识别（512 维 embedding，可选）
-- `haarcascade_frontalface_default.xml` — Haar 正脸级联（人脸区域检测）
-- `haarcascade_profileface.xml` — Haar 侧脸级联（人脸区域检测）
+- `haarcascade_frontalface_default.xml` — Haar 正脸级联
+- `haarcascade_profileface.xml` — Haar 侧脸级联
 
 ### 3. 构建与运行
 
 ```bash
-# 编译打包（内置 Maven Wrapper，无需单独安装 Maven）
+# 编译打包（内置 Maven Wrapper）
 ./mvnw clean package        # Linux/Mac
 mvnw.cmd clean package      # Windows
 
@@ -144,7 +137,7 @@ mvnw.cmd javafx:run         # Windows
 
 ### 4. 配置参数（config.json）
 
-> **`config.json` 由程序自动管理**：该文件已被 `.gitignore` 忽略，**首次运行由 `AppConfig` 自动生成**（含完整的 `database` 配置），无需手动创建。如需自定义，直接编辑已生成的文件即可。
+> `config.json` 由程序自动管理，首次运行自动生成，无需手动创建。
 
 ```json
 {
@@ -155,7 +148,6 @@ mvnw.cmd javafx:run         # Windows
   "fatigue": { "yellow": 30.0, "red": 60.0 },
   "face": { "lostTimeout": 180 },
   "alarm": { "sound": "audio/beep.wav", "trimStart": -1.0, "trimEnd": -1.0 },
-  "notification": { "enabled": true },
   "agent": { "enabled": false, "endpoint": "", "model": "" },
   "database": {
     "enabled": true,
@@ -169,70 +161,52 @@ mvnw.cmd javafx:run         # Windows
 }
 ```
 
-> **数据库降级说明**：`database.fallbackUrl` 为 H2 **文件库**（`MODE=PostgreSQL` 兼容模式，数据持久化到本地 `./data/fatigue`），**非内存库**。已移除 `AUTO_SERVER=TRUE`，以避免程序被强杀/崩溃后锁文件与子进程残留，导致二次启动数据库初始化失败。
-> **旧配置迁移**：若你本地已有的 `config.json` 中 `database.fallbackUrl` 仍含 `AUTO_SERVER=TRUE`（早于本次修复的版本），请删除该文件一次，程序会自动重新生成干净配置。
->
-> 也可通过界面右上角齿轮按钮打开设置面板，运行时修改参数即时生效。
+> **数据库降级**：`database.fallbackUrl` 为 H2 文件库（`MODE=PostgreSQL` 兼容），已移除 `AUTO_SERVER=TRUE`。也可通过界面齿轮按钮打开设置面板，运行时修改参数即时生效。
 
-## 使用示例
+## 使用指南
 
-### 计算 EAR
+### 首次启动
 
-```java
-import com.fatigue.model.FaceLandmarks;
-import com.fatigue.service.EarCalculator;
+1. 确认摄像头已连接（或准备演示视频文件）
+2. 双击运行程序，主窗口出现
+3. 点击顶部「开始监测」按钮
+4. 摄像头画面出现在窗口中央，右侧人脸监测卡片列表开始显示数据
 
-EarCalculator calculator = new EarCalculator();
-FaceLandmarks.Point[] openEye = {
-    new FaceLandmarks.Point(10, 50), new FaceLandmarks.Point(30, 35),
-    new FaceLandmarks.Point(50, 35), new FaceLandmarks.Point(70, 50),
-    new FaceLandmarks.Point(50, 65), new FaceLandmarks.Point(30, 65),
-};
-double ear = calculator.calculateEar(openEye);  // 睁眼约 0.25–0.35
-```
+### 离线演示模式（无摄像头时）
 
-### 疲劳判定
+点击工具栏「选择文件」或在设置面板→「演示」中选择视频文件（mp4/avi/mkv），系统将以视频帧替代摄像头画面进行疲劳检测。
 
-```java
-import com.fatigue.service.FatigueJudge;
-import com.fatigue.model.FatigueState;
+### 预警说明
 
-FatigueJudge judge = new FatigueJudge();
-for (int i = 0; i < 80; i++) judge.update(0.30);  // 睁眼
-for (int i = 0; i < 20; i++) judge.update(0.15);  // 闭眼
-double index = judge.getFatigueIndex();
-FatigueState state = judge.getCurrentState();  // NORMAL / YELLOW / RED
-```
+| 状态 | 区间 | 颜色 | 预警行为 |
+|------|------|------|----------|
+| 正常 | 0–29 | 薄荷 #A8E6CF | 无 |
+| 轻度疲劳 | 30–59 | 浅琥珀 #FFD3B6 | 界面顶部提示 |
+| 重度疲劳 | 60–100 | 珊瑚粉 #FF8B94 | 窗口闪烁 + 报警音 |
 
-### 读取配置
+### 人脸注册
 
-```java
-import com.fatigue.config.AppConfig;
-AppConfig config = AppConfig.getInstance();
-config.load();
-int cameraIndex = config.getCameraIndex();
-double earTh = config.getEarThreshold();
-```
+设置面板→「档案」→添加人员→从照片或实时画面注册人脸。工号重复硬拦截，姓名重复软确认。
+
+### 云端智能体配置
+
+设置面板→「智能体」→勾选启用→填写 API 地址和 API Key→保存。触发条件：疲劳指数 ≥ 30（轻度疲劳阈值）。
 
 ## 风险与对策
 
 | 风险 | 对策 |
 |------|------|
-| ~~MediaPipe Java 绑定不可用~~ | ✅ 改用 ONNX Runtime Java API + Face Mesh ONNX |
+| ~~MediaPipe Java 绑定不可用~~ | ✅ ONNX Runtime Java API + Face Mesh ONNX |
 | ~~摄像头 Frame → Image 卡顿~~ | ✅ FrameConverter 双缓冲 + PixelWriter |
 | ~~不同光照 EAR 误判~~ | ✅ 自适应基线校准 + 滑动平均滤波 |
 | ~~ONNX NCHW/NHWC 不兼容~~ | ✅ 原生支持 NHWC 输入 |
 | ~~眼部关键点误跳~~ | ✅ D6 位置校验 + 辅助信号增强 |
 | ~~原生内存泄漏~~ | ✅ try-finally 确保释放 |
-| ~~闭眼检测失效~~ | ✅ 伪闭眼 EAR 注入 + 遮挡优先级修正 |
-| ~~AI 智能体配置不生效~~ | ✅ AgentPanel 同步写入数据库（Bug 7 已修复） |
-| ~~智能体无用户反馈~~ | ✅ showThinking() + ProgressIndicator + 关闭按钮（Bug 8 已修复） |
-| ~~系统提示词未使用 PromptBuilder~~ | ✅ AgentClient 已集成 PromptBuilder（Bug 9 已修复） |
-| ~~历史会话 person_id 为 NULL~~ | ✅ updateIdentifiedPerson() 已修复（Bug 10 已修复） |
+| ~~AI 智能体配置不生效~~ | ✅ AgentPanel 同步写入数据库 |
+| ~~历史会话 person_id 为 NULL~~ | ✅ updateIdentifiedPerson() 已修复 |
 | 低光照检测率下降 | 已知限制（已启用自动曝光缓解） |
 | 佩戴眼镜 EAR 不准确 | 已知限制 |
-| 半脸出画眼眶消失 | 已知限制（属检测器能力边界） |
-| PostgreSQL 运行时重连 | 部分修复（H2 降级可用，无运行时重连机制） |
+| 半脸出画眼眶消失 | 已知限制（检测器能力边界） |
 
 ## 目录结构
 
@@ -241,42 +215,29 @@ opencv_project/
 ├── src/main/java/com/fatigue/
 │   ├── App.java / Launcher.java         # 应用入口
 │   ├── controller/                       # 控制器层（10 个文件）
-│   │   ├── MainController.java           # 视频帧处理、事件分发
-│   │   ├── SettingsDialog.java           # 设置面板
-│   │   ├── VideoRenderer.java            # 视频渲染器
-│   │   ├── FaceCardManager.java          # 人脸卡片管理
-│   │   ├── SystemTrayManager.java        # 系统托盘
-│   │   └── settings/ (11 files)          # 设置子面板
 │   ├── service/                          # 服务层（27 个文件）
 │   │   ├── lifecycle/                    # 服务生命周期（OCP）
 │   │   ├── alarm/                        # 告警子系统（Handler 链）
 │   │   ├── detection/                    # 人脸检测抽象（OCP）
 │   │   ├── agent/                        # AI 智能体（工厂模式）
 │   │   ├── audit/                        # 审计日志
-│   │   ├── pipeline/                     # 检测流水线编排
-│   │   ├── EarCalculator.java            # EAR 计算
-│   │   ├── FatigueJudge.java             # 疲劳判定
-│   │   ├── MouthFeatureCalculator.java   # MAR 哈欠检测
-│   │   ├── HeadPoseEstimator.java        # 头部姿态估计
-│   │   ├── IrisTracker.java              # 虹膜视线追踪
-│   │   ├── FaceRecognitionService.java   # ArcFace 人脸识别
-│   │   └── ... (15 more)
+│   │   └── pipeline/                     # 检测流水线编排
 │   ├── model/ (6 files)                  # 数据模型
 │   ├── db/ (4 files)                     # 数据库层
 │   ├── config/ (3 files)                 # 配置管理
 │   ├── exception/ (2 files)              # 异常体系
-│   ├── util/ (5 files)                   # 工具类
-│   └── tools/ (1 file)                   # 声音生成
+│   └── util/ (5 files)                   # 工具类
 ├── src/main/resources/
 │   ├── fxml/main.fxml                    # FXML 布局
-│   ├── css/ (10 themes)                  # 主题样式
+│   ├── css/ (9 themes)                   # 主题样式
 │   ├── audio/ (4 wav)                    # 报警音效
-│   ├── sql/schema.sql                    # 建表脚本
-│   └── logback.xml                       # 日志配置
-├── src/test/java/com/fatigue/            # 单元测试（12 类，254+ 用例）
+│   └── sql/schema.sql                    # 建表脚本
+├── src/test/java/com/fatigue/            # 单元测试（254+ 用例）
 ├── models/                               # ONNX 模型文件
-├── docs/                                 # 项目文档（17 个 md，含合规审计/诊断报告）
-├── config.json                           # 运行时配置（首次运行自动生成，已 gitignore）
+├── docs/
+│   ├── CHANGELOG.md                      # 变更日志 + 迭代计划
+│   └── spec.md                           # 技术规范
+├── config.json                           # 运行时配置（自动生成）
 ├── pom.xml                               # Maven 依赖
 └── README.md
 ```
@@ -285,18 +246,46 @@ opencv_project/
 
 | 文档 | 说明 |
 |------|------|
-| [docs/spec.md](docs/spec.md) | 技术规范 v3 |
-| [docs/PLAN.md](docs/PLAN.md) | 迭代计划 + 团队分工 + 贡献指南 |
-| [docs/task.md](docs/task.md) | 任务清单与进度追踪 |
-| [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更日志 |
-| [docs/系统设计说明书_疲劳监测系统.md](docs/系统设计说明书_疲劳监测系统.md) | 系统设计说明书 |
-| [docs/软件需求规格说明书_简版.md](docs/软件需求规格说明书_简版.md) | 需求规格说明书 |
-| [docs/软件项目计划_简版.md](docs/软件项目计划_简版.md) | 项目计划 |
-| [docs/项目立项报告.md](docs/项目立项报告.md) | 立项分析报告 |
-| [docs/UI设计规范_疲劳监测系统.md](docs/UI设计规范_疲劳监测系统.md) | UI 设计规范 |
-| [docs/用户手册_疲劳监测系统.md](docs/用户手册_疲劳监测系统.md) | 用户操作手册 |
-| [docs/答辩准备材料_疲劳监测系统.md](docs/答辩准备材料_疲劳监测系统.md) | 答辩材料 |
-| [docs/已知问题汇总.md](docs/已知问题汇总.md) | 已知问题与回归测试记录 |
+| [docs/spec.md](docs/spec.md) | 技术规范（架构/算法/配置/UI/已知问题） |
+| [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更日志 + 迭代计划 + 团队分工 |
+
+## 常见问题
+
+**Q1：启动后提示「Java 不是内部或外部命令」？**
+请先安装 JDK 17。
+
+**Q2：点击「开始监测」没有画面？**
+检查摄像头是否被其他程序占用，或在设置面板中将摄像头编号改为 1。
+
+**Q3：画面很卡？**
+ONNX Runtime 推理较消耗 CPU。建议关闭其他程序，或降低摄像头分辨率。
+
+**Q4：戴上眼镜后检测不准确？**
+眼镜可能有反光。适当调整 `ear.threshold` 值，建议取下墨镜使用。
+
+**Q5：提示「模型文件未找到」？**
+程序会自动下载缺失模型。若网络受限，请手动将模型文件放入 `models/`。
+
+**Q6：报警没有声音？**
+确保 `audio/` 目录下有 `alert.wav`，检查系统音量。
+
+**Q7：多人脸检测时每个人都能独立追踪吗？**
+是的。每张人脸拥有独立的 EAR 计算、疲劳指数和预警判定。
+
+**Q8：关闭窗口后程序还在运行吗？**
+最小化按钮缩至系统托盘继续运行。右键托盘图标选择「退出」完全退出。
+
+**Q9：设置面板修改参数后需要重启吗？**
+不需要。保存后通过 AppConfig 热重载，参数立即生效。
+
+**Q10：没有摄像头可以使用吗？**
+可以。使用离线演示模式，选择视频文件即可。
+
+**Q11：系统会录制视频或存储人脸数据吗？**
+不会。仅在内存中实时处理视频帧，不保存视频，不存储人脸图像。
+
+**Q12：如何配置 API Key？**
+在设置面板中直接填写，或编辑 `secrets.properties` 文件。
 
 ## 许可证
 
