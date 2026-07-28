@@ -7,14 +7,19 @@ import java.time.format.DateTimeFormatter;
  * 默认提示词构建器 — 基于模板的上下文格式化。
  *
  * <p>
- * 职责：构建系统提示词和用户上下文消息。支持自定义提示词追加、分场景提示词、
- * 丰富上下文（趋势/持续时长/时段）。
+ * 职责：构建系统提示词和用户上下文消息。支持完全自定义系统提示词（替换模式）、
+ * 分场景提示词、丰富上下文（趋势/持续时长/时段）。
+ * </p>
+ *
+ * <p>
+ * 提示词模式：用户设置的 customPrompt 非空时，直接作为完整系统提示词使用（替换模式）；
+ * 为空时使用内置默认提示词。
  * </p>
  */
 public class DefaultPromptBuilder implements PromptBuilder {
 
-    /** 完整系统提示词（用于 WARNING/RED 状态） */
-    private static final String FULL_SYSTEM_PROMPT =
+    /** 完整系统提示词（内置默认，用于 WARNING/RED 状态） */
+    public static final String FULL_SYSTEM_PROMPT =
             "你是「疲劳驾驶预警系统」的车载 AI 安全助手。\n"
                     + "\n"
                     + "## 职责\n"
@@ -47,7 +52,7 @@ public class DefaultPromptBuilder implements PromptBuilder {
     private static final String COMPACT_SYSTEM_PROMPT =
             "你是车载 AI 安全助手。根据 EAR 和疲劳指数给出三行建议（状态/风险/建议），不超过 60 字，禁止 Markdown 和 emoji。";
 
-    /** 用户可追加的自定义提示词 */
+    /** 用户自定义系统提示词（非空时完全替换内置默认） */
     private volatile String customPrompt = "";
 
     /** 上一次的状态（用于计算持续时长） */
@@ -65,7 +70,8 @@ public class DefaultPromptBuilder implements PromptBuilder {
      * 根据疲劳严重程度获取不同版本的系统提示词。
      *
      * <p>
-     * NORMAL 使用精简版（省 Token），WARNING/RED 使用完整版（需要更详细建议）。
+     * 用户自定义提示词非空时，所有状态统一使用用户版本（完全替换模式）。
+     * 使用内置默认时，NORMAL 使用精简版（省 Token），WARNING/RED 使用完整版。
      * </p>
      *
      * @param severity
@@ -73,12 +79,14 @@ public class DefaultPromptBuilder implements PromptBuilder {
      * @return 系统提示词
      */
     public String getSystemPrompt(String severity) {
-        String base = "NORMAL".equals(severity) ? COMPACT_SYSTEM_PROMPT : FULL_SYSTEM_PROMPT;
-        return buildFullPrompt(base);
+        if (customPrompt != null && !customPrompt.isEmpty()) {
+            return customPrompt;
+        }
+        return "NORMAL".equals(severity) ? COMPACT_SYSTEM_PROMPT : FULL_SYSTEM_PROMPT;
     }
 
     /**
-     * 设置自定义提示词（追加到系统提示词末尾）。
+     * 设置自定义系统提示词（非空时完全替换内置默认提示词）。
      */
     public void setCustomPrompt(String customPrompt) {
         this.customPrompt = customPrompt != null ? customPrompt : "";
@@ -133,13 +141,14 @@ public class DefaultPromptBuilder implements PromptBuilder {
     // ========== 内部方法 ==========
 
     /**
-     * 拼接基础提示词 + 自定义提示词。
+     * 构建最终系统提示词。
+     * 自定义提示词非空时直接返回（替换模式），否则返回内置基础提示词。
      */
     private String buildFullPrompt(String basePrompt) {
-        if (customPrompt == null || customPrompt.isEmpty()) {
-            return basePrompt;
+        if (customPrompt != null && !customPrompt.isEmpty()) {
+            return customPrompt;
         }
-        return basePrompt + "\n\n## 补充要求\n" + customPrompt;
+        return basePrompt;
     }
 
     /**
